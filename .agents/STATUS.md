@@ -28,6 +28,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 | jarvis-desktop-rework | S5 | done (PR pending) | feat/jarvis-desktop-rework-s5 | specs/jarvis-desktop-rework-adr.md (D14) | 2026-11-28 |
 | jarvis-desktop-rework | S4 | done (PR pending) | feat/jarvis-desktop-rework-s4 | specs/jarvis-desktop-rework-adr.md | 2026-11-28 |
 | jarvis-desktop-rework | S6 (fix: repeated identical tool call) | done (PR pending) | fix/jarvis-duplicate-tool-calls | specs/jarvis-desktop-rework-adr.md (D16) | 2026-11-28 |
+| devboard | 2.13 (JARVIS remembers confirmation; addon in ../HomeApps.DevBoard) | done (PR pending; review 2 rounds, DA approved; Docker API tests NOT RUN) | feat/devboard-preapproved-tools | specs/devboard-adr.md | 2026-11-29 |
 
 ## Decisions
 - 2026-11-21 (owner): agy roles run directly from the Coordinator, never through a Claude subagent. Devil's Advocate on agy uses `gemini-4-argon-<effort>`.
@@ -37,6 +38,8 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 - 2026-11-26 (owner): release-3.0 Stage 1 includes the web UI; 2.11 zone propagation (JARVIS prompt, HomeMixContext, plugin header) deferred until its contract is defined.
 - 2026-11-26 (owner): release-3.0 Stage 3: raise HomeMix board MaxWidth 3 -> 8 so the editor's widths 1-8 can be saved.
 - 2026-11-26 (owner): fix-3.0-post-release: nowy dodatek nie dodaje się sam na zapisaną tablicę (admin dodaje z palety); odinstalowany dodatek znika z siatki.
+
+- 2026-11-29 (owner): devboard: no HomeMix core changes (GitHub refresh and push only from the open board; authorName from settings); tool `summary` ships as `devboard_overview`.
 
 ## Blockers
 - Argon quality as a gate, Haiku as developer and agy token measurement are not measured yet (pilots).
