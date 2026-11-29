@@ -174,6 +174,23 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                     b.ToTable("JarvisLlmSettings", (string)null);
                 });
 
+            modelBuilder.Entity("Jarvis.Domain.Settings.UserPreApprovedTool", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ToolName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "ToolName");
+
+                    b.ToTable("UserPreApprovedTools", (string)null);
+                });
+
             modelBuilder.Entity("Jarvis.Domain.ToolCalls.ToolCall", b =>
                 {
                     b.Property<Guid>("Id")

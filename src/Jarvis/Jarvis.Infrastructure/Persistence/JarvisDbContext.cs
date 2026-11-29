@@ -22,4 +22,6 @@ public sealed class JarvisDbContext(DbContextOptions<JarvisDbContext> options, I
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
 
     public DbSet<JarvisLlmSettings> LlmSettings => Set<JarvisLlmSettings>();
+
+    public DbSet<UserPreApprovedTool> PreApprovedTools => Set<UserPreApprovedTool>();
 }
