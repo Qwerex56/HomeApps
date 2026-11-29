@@ -15,6 +15,7 @@ public sealed class DecideHandlerTests
     private readonly FakeRunRepository _runs = new();
     private readonly FakeToolCallRepository _calls = new();
     private readonly FakeBus _bus = new();
+    private readonly FakePreApprovedToolStore _store = new();
     private readonly Clock _time = new(Now);
     private readonly Guid _person = Guid.NewGuid();
 
@@ -41,7 +42,7 @@ public sealed class DecideHandlerTests
         var call = ToolCall.AwaitConfirmation(run.Id, _person, "tool", "{}", _time);
         _calls.Add(call);
 
-        var result = await new DecideHandler(_calls, _runs, new Executor(), _bus, _time)
+        var result = await new DecideHandler(_calls, _runs, new Executor(), _store, _bus, _time)
             .Handle(new DecideCommand(_person, call.Id, true), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -61,7 +62,7 @@ public sealed class DecideHandlerTests
         var call = ToolCall.AwaitConfirmation(run.Id, _person, "tool", "{}", _time);
         _calls.Add(call);
 
-        var result = await new DecideHandler(_calls, _runs, new Executor(), _bus, _time)
+        var result = await new DecideHandler(_calls, _runs, new Executor(), _store, _bus, _time)
             .Handle(new DecideCommand(_person, call.Id, false), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -81,10 +82,64 @@ public sealed class DecideHandlerTests
         var call = ToolCall.AwaitConfirmation(run.Id, _person, "tool", "{}", _time);
         _calls.Add(call);
 
-        await new DecideHandler(_calls, _runs, new Executor(), _bus, _time)
+        await new DecideHandler(_calls, _runs, new Executor(), _store, _bus, _time)
             .Handle(new DecideCommand(_person, call.Id, false), CancellationToken.None);
 
         Assert.Empty(_bus.Published);
+    }
+
+    [Theory]
+    [InlineData(true, true, 1)]
+    [InlineData(true, false, 0)]
+    [InlineData(false, true, 0)]
+    public async Task Only_an_approval_with_remember_keeps_the_tool(bool approve, bool remember, int kept)
+    {
+        var call = ToolCall.AwaitConfirmation(Guid.NewGuid(), _person, "devboard_entry_move", "{}", _time);
+        _calls.Add(call);
+
+        var result = await new DecideHandler(_calls, _runs, new Executor(), _store, _bus, _time)
+            .Handle(new DecideCommand(_person, call.Id, approve, remember), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(kept, _store.Items.Count(x => x.UserId == _person && x.ToolName == "devboard_entry_move"));
+    }
+
+    [Fact]
+    public async Task Forgetting_a_user_drops_their_remembered_tools_only()
+    {
+        var other = Guid.NewGuid();
+        await _store.AddAsync(_person, "a", CancellationToken.None);
+        await _store.AddAsync(other, "a", CancellationToken.None);
+
+        await new Jarvis.Application.Accounts.ForgetUser.ForgetUserHandler(_runs, new NoConversations(), _store)
+            .Handle(new Jarvis.Application.Accounts.ForgetUser.ForgetUserCommand(_person), CancellationToken.None);
+
+        Assert.Equal(other, Assert.Single(_store.Items).UserId);
+    }
+
+    private sealed class NoConversations : IConversationRepository
+    {
+        public Task<Jarvis.Domain.Conversations.Conversation?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult<Jarvis.Domain.Conversations.Conversation?>(null);
+
+        public Task<IReadOnlyList<Jarvis.Domain.Conversations.Conversation>> ListForOwnerAsync(Guid ownerId, string? search, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Jarvis.Domain.Conversations.Conversation>>([]);
+
+        public Task<IReadOnlyList<Jarvis.Domain.Conversations.ConversationMessage>> MessagesAsync(Guid conversationId, int count, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Jarvis.Domain.Conversations.ConversationMessage>>([]);
+
+        public void Add(Jarvis.Domain.Conversations.Conversation conversation)
+        {
+        }
+
+        public void Add(Jarvis.Domain.Conversations.ConversationMessage message)
+        {
+        }
+
+        public void Remove(Jarvis.Domain.Conversations.Conversation conversation)
+        {
+        }
+
+        public Task ForgetAsync(Guid ownerId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task ForgetSatelliteMessagesAsync(DateTimeOffset before, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class Executor : IToolExecutor

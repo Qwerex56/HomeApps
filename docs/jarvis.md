@@ -57,6 +57,16 @@ Settings (`Jarvis`):
   run's channel, so an external card updates live; a repeated decision on a card that is already settled gets `409`.
   The gateway keeps a tool's annotations 5 minutes per person, except a device's: those are read from Devices on every
   call, so a device's "Pytaj" / "Nie pytaj" switch works at once (H-4c).
+- **Tools without asking ("Tak, nie pytaj więcej"):** when a person confirms an action with "remember" (the button on the
+  action card, `POST /jarvis/api/v1/confirmations/{id}` with `{approve: true, remember: true}`, or the voice phrase below), the
+  tool is added to that person's own list in `UserPreApprovedTools` (`homeapps_jarvis`). Later calls of that tool run without
+  asking; the decision is saved only when the action is approved and the tool runs. The list is per person and per tool, is
+  erased on `UserErased`, and changes only through these endpoints:
+  `GET /jarvis/api/v1/preapproved-tools` (`{toolName, createdAt}` list) and `DELETE /jarvis/api/v1/preapproved-tools/{tool}`
+  (204; the tool asks again). The Settings dialog of the JARVIS page ("Ustawienia JARVIS", "Narzędzia bez pytania") shows
+  the list with "Znów pytaj o: {tool}" to remove an entry. Both endpoints refuse connected apps (403 `jarvis.forbidden`)
+  and assistants' tokens (the list is the person's own, so assistants and connected apps cannot change it).
+  The list does not change the device switch: a device's "Pytaj" / "Nie pytaj" still decides on each call.
 - **Computer tools (H-4c, H-7):** Devices marks the tools of a person's own computer with `_meta` `"homeapps/purpose": "computer"`
   (trusted only from the Devices source). A satellite run (`AssistantRun.Satellite`, also a turn lent to a person by PIN)
   does not list them and a call fails with "This tool is on a person's own computer and cannot be used from a satellite."
@@ -126,6 +136,9 @@ agent and text to speech all happen on the server. Plan: `plans/features/jarvis-
 - **Confirmations by voice:** when `awaiting` is true, the listener records the next answer without the wake word. A
   short "tak / potwierdzam / zrób to" confirms the waiting actions, "nie / anuluj" cancels them (without the model);
   anything longer is a new request. The buttons on the JARVIS page keep working.
+- **Remember by voice:** "tak, nie pytaj więcej", "tak nie pytaj więcej", "zawsze tak", "zrób i nie pytaj" or "tak, nie pytaj"
+  confirm and add the tool to the person's list of tools without asking (see the agent section above). A phrase with "nie,"
+  at the start or with "anuluj" cancels instead.
 - **Household satellites (S-1c):** a satellite's token (`household_id`, see devices.md) fixes the session to its
   household (`householdId` in `hello` is ignored). Its own turns go to the satellite's conversation, which JARVIS keeps
   for 7 days (the retention job) and forgets when the satellite is unpaired; it is not a household member; plugins see it as the household assistant, with the role of its access level (H-1).

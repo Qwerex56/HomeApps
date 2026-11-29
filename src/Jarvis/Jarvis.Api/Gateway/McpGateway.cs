@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using HomeApps.BuildingBlocks.Mcp;
 using Jarvis.Application.Actions.GetActionResult;
+using Jarvis.Application.Abstractions;
 using Jarvis.Application.Gateway;
 using Jarvis.Application.ToolCalls.AwaitConfirmation;
 using Jarvis.Application.ToolCalls.AwaitExternalConfirmation;
@@ -29,7 +30,7 @@ namespace Jarvis.Api.Gateway;
 /// <c>destructiveHint</c> defaults to true, so an unmarked change counts as destructive.
 /// </para>
 internal sealed partial class McpGateway(
-    IToolSources sources, IHouseholdCeilings ceilings, SourceConnector connector, Caller caller, ISender sender, IMemoryCache cache, ILogger<McpGateway> logger)
+    IToolSources sources, IHouseholdCeilings ceilings, SourceConnector connector, Caller caller, ISender sender, IPreApprovedToolStore preApproved, IMemoryCache cache, ILogger<McpGateway> logger)
 {
     public const string ActionResultTool = "jarvis_action_result";
     private static readonly JsonElement ActionResultSchema = JsonElement.Parse("""{"type":"object","properties":{"id":{"type":"string","description":"The action id."}},"required":["id"]}""");
@@ -193,7 +194,8 @@ internal sealed partial class McpGateway(
                 }
 
                 // H-7: external MCP client calling a computer action that asks: await confirmation in a closed run with notification
-                if (onComputer && tool?.Annotations is not { ReadOnlyHint: true } && tool?.Annotations?.DestructiveHint != false)
+                if (onComputer && tool?.Annotations is not { ReadOnlyHint: true } && tool?.Annotations?.DestructiveHint != false
+                    && !await preApproved.IsPreApprovedAsync(caller.UserId, request.Name, cancellationToken))
                 {
                     var arguments = request.Arguments is null ? null : JsonSerializer.Serialize(request.Arguments);
                     var deviceName = DeviceNameOf(request.Name);
@@ -231,7 +233,7 @@ internal sealed partial class McpGateway(
         var arguments = request.Arguments is null ? null : JsonSerializer.Serialize(request.Arguments);
         var readOnly = annotations?.ReadOnlyHint == true;
 
-        if (!readOnly && annotations?.DestructiveHint != false)
+        if (!readOnly && annotations?.DestructiveHint != false && !await preApproved.IsPreApprovedAsync(userId, request.Name, cancellationToken))
         {
             var waiting = await sender.Send(new AwaitConfirmationCommand(runId, userId, request.Name, arguments), cancellationToken);
             return waiting.IsFailed

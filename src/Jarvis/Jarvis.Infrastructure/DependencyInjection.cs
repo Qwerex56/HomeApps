@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<IRunRepository, RunRepository>();
         services.AddScoped<IToolCallRepository, ToolCallRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();
+        services.AddScoped<IPreApprovedToolStore, PreApprovedToolStore>();
         services.AddSingleton<RunFeed>();
         services.AddSingleton<IRunFeed>(sp => sp.GetRequiredService<RunFeed>());
 

@@ -1020,7 +1020,16 @@
     "send": "Wyślij",
     "actions": "Co zrobił JARVIS",
     "confirm": "Potwierdź",
+    "confirmAlways": "Tak, nie pytaj więcej",
     "cancel": "Anuluj",
+    "settings": {
+      "open": "Ustawienia JARVIS",
+      "title": "Ustawienia JARVIS",
+      "preApproved": "Narzędzia bez pytania",
+      "emptyPreApproved": "Brak zapamiętanych narzędzi. JARVIS pyta o potwierdzenie każdej modyfikującej akcji.",
+      "remove": "Znów pytaj o: {tool}",
+      "removeFailed": "Nie udało się usunąć narzędzia z listy."
+    },
     "until": "do {time}",
     "expired": "Wygasło, poproś jeszcze raz.",
     "status": {

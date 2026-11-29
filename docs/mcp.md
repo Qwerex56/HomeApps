@@ -56,7 +56,8 @@ Rules:
 - **Names** in `snake_case`, a verb first (`add_task`, `my_tasks`). The JARVIS gateway prefixes them with the source.
 - **Descriptions** say what the tool does and what each argument is, for a model that has never seen the code.
 - **Annotations**: `ReadOnly = true` for queries, `Destructive = true` for anything that deletes or cannot be undone
-  (JARVIS asks the person to confirm those, JV9), `OpenWorld = false` (HomeApps data only).
+  (JARVIS asks the person to confirm those, JV9; a tool the person chose to remember under "Tak, nie pytaj więcej" runs
+  without asking, see docs/jarvis.md), `OpenWorld = false` (HomeApps data only).
 - **Answers are plain text**, short, no JSON and no Markdown (JARVIS may read them aloud). A failed `Result` becomes an
   error result with the API's codes: `Not allowed (plugin.forbidden): ...`, `Invalid Text: ...`.
 - **Names over ids** where a person would use a name ("the shopping list", "Ewa"); when a name matches several things,
