@@ -5,6 +5,7 @@ using HomeApps.BuildingBlocks.Api.Results;
 using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.BuildingBlocks.Domain.Errors;
 using Jarvis.Api.Requests;
+using Jarvis.Application.Abstractions;
 using Jarvis.Application.Actions.Decide;
 using Jarvis.Application.Actions.ListPendingConfirmations;
 using Jarvis.Application.Common;
@@ -59,9 +60,33 @@ internal sealed class AssistantEndpoints : IEndpoint
                 return Result.Fail(ConnectedAppForbidden).ToHttpResult();
             }
 
-            return (await sender.Send(new DecideCommand(user.RequiredUserId, id, body.Approve), ct)).ToHttpResult();
+            return (await sender.Send(new DecideCommand(user.RequiredUserId, id, body.Approve, body.Remember), ct)).ToHttpResult();
         })
         .Produces<ActionView>();
+
+        // The list is the person's own: no AllowAssistant(), so an assistant's token is refused by the kit's guard (spec 2.14).
+        api.MapGet("/preapproved-tools", async (HttpContext http, ICurrentUser user, IPreApprovedToolStore store, IOptions<JwtOptions> jwt, CancellationToken ct) =>
+        {
+            if (IsConnectedApp(http, jwt.Value))
+            {
+                return Result.Fail(ConnectedAppForbidden).ToHttpResult();
+            }
+
+            var list = await store.ListAsync(user.RequiredUserId, ct);
+            return HttpResults.Ok(list.Select(x => new PreApprovedToolView(x.ToolName, x.CreatedAt)).ToList());
+        })
+        .Produces<IReadOnlyList<PreApprovedToolView>>();
+
+        api.MapDelete("/preapproved-tools/{tool}", async (string tool, HttpContext http, ICurrentUser user, IPreApprovedToolStore store, IOptions<JwtOptions> jwt, CancellationToken ct) =>
+        {
+            if (IsConnectedApp(http, jwt.Value))
+            {
+                return Result.Fail(ConnectedAppForbidden).ToHttpResult();
+            }
+
+            await store.RemoveAsync(user.RequiredUserId, tool, ct);
+            return HttpResults.NoContent();
+        });
     }
 
     private static bool IsConnectedApp(HttpContext context, JwtOptions jwt) =>

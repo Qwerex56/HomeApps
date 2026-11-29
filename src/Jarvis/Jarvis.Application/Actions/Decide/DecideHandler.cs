@@ -8,7 +8,7 @@ using Jarvis.Domain.ToolCalls;
 
 namespace Jarvis.Application.Actions.Decide;
 
-internal sealed class DecideHandler(IToolCallRepository calls, IRunRepository runs, IToolExecutor executor, IEventBus events, TimeProvider time)
+internal sealed class DecideHandler(IToolCallRepository calls, IRunRepository runs, IToolExecutor executor, IPreApprovedToolStore preApprovedTools, IEventBus events, TimeProvider time)
     : ICommandHandler<DecideCommand, ActionView>
 {
     public async Task<Result<ActionView>> Handle(DecideCommand command, CancellationToken cancellationToken)
@@ -27,6 +27,11 @@ internal sealed class DecideHandler(IToolCallRepository calls, IRunRepository ru
 
         if (command.Approve)
         {
+            if (command.Remember)
+            {
+                await preApprovedTools.AddAsync(command.UserId, call.Tool, cancellationToken);
+            }
+
             var outcome = await executor.CallAsync(command.UserId, call.Tool, call.Arguments, cancellationToken);
             call.Complete(outcome.Text, outcome.Failed);
         }
