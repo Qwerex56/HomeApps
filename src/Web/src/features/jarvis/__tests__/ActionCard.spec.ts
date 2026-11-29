@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
 import { i18n } from '@/shared/i18n'
@@ -17,7 +18,7 @@ const waiting = {
 } as Action
 
 function render(actions: Action[]) {
-  return mount(ActionCard, { props: { actions }, global: { plugins: [i18n, PrimeVue, ToastService] } })
+  return mount(ActionCard, { props: { actions }, global: { plugins: [i18n, PrimeVue, ToastService, VueQueryPlugin] } })
 }
 
 describe('JARVIS action confirmation', () => {
