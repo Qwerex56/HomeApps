@@ -32,11 +32,10 @@ internal sealed class PreApprovedToolStore(JarvisDbContext db, IMemoryCache cach
 
     public async Task AddAsync(Guid userId, string toolName, CancellationToken cancellationToken)
     {
-        if (!await db.PreApprovedTools.AnyAsync(x => x.UserId == userId && x.ToolName == toolName, cancellationToken))
-        {
-            db.PreApprovedTools.Add(new UserPreApprovedTool(userId, toolName, time.GetUtcNow()));
-            await db.SaveChangesAsync(cancellationToken);
-        }
+        var now = time.GetUtcNow();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"""INSERT INTO "UserPreApprovedTools" ("UserId", "ToolName", "CreatedAt") VALUES ({userId}, {toolName}, {now}) ON CONFLICT ("UserId", "ToolName") DO NOTHING""",
+            cancellationToken);
 
         cache.Remove(Key(userId, toolName));
     }

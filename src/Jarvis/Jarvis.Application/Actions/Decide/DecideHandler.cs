@@ -27,13 +27,12 @@ internal sealed class DecideHandler(IToolCallRepository calls, IRunRepository ru
 
         if (command.Approve)
         {
+            var outcome = await executor.CallAsync(command.UserId, call.Tool, call.Arguments, cancellationToken);
+            call.Complete(outcome.Text, outcome.Failed);
             if (command.Remember)
             {
                 await preApprovedTools.AddAsync(command.UserId, call.Tool, cancellationToken);
             }
-
-            var outcome = await executor.CallAsync(command.UserId, call.Tool, call.Arguments, cancellationToken);
-            call.Complete(outcome.Text, outcome.Failed);
         }
         else
         {

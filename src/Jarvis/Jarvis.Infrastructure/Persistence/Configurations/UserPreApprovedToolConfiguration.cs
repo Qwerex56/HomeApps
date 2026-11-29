@@ -10,6 +10,6 @@ internal sealed class UserPreApprovedToolConfiguration : IEntityTypeConfiguratio
     {
         builder.ToTable("UserPreApprovedTools");
         builder.HasKey(x => new { x.UserId, x.ToolName });
-        builder.Property(x => x.ToolName).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.ToolName).HasMaxLength(128).IsRequired();
     }
 }

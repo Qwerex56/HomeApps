@@ -11,9 +11,16 @@ public sealed class VoiceTurnConsentTests
     [InlineData("zawsze tak")]
     [InlineData("zrób i nie pytaj")]
     [InlineData("tak, nie pytaj")]
-    [InlineData("nie pytaj więcej")]
     public void A_remember_phrase_confirms_and_remembers(string said) =>
         Assert.Equal(new ConsentResult(true, true), Consent.Evaluate(said));
+
+    [Theory]
+    [InlineData("nie pytaj więcej")]
+    [InlineData("nie, nie pytaj więcej")]
+    [InlineData("nie pytaj więcej, anuluj")]
+    [InlineData("anuluj, zawsze tak")]
+    public void A_refusal_or_bare_phrase_never_approves(string said) =>
+        Assert.NotEqual(true, Consent.Evaluate(said).Approved);
 
     [Theory]
     [InlineData("tak", true)]
