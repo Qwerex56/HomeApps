@@ -30,10 +30,10 @@ function statusOf(action: Action): ActionStatus {
     : action.status
 }
 
-async function decide(action: Action, approve: boolean) {
+async function decide(action: Action, approve: boolean, remember = false) {
   busy.value = action.id
   try {
-    emit('decided', await jarvisApi.decide(action.id, approve))
+    emit('decided', await jarvisApi.decide(action.id, approve, remember))
   } catch (error) {
     toast.add({ severity: 'error', summary: errorMessage(toProblem(error)), life: 6000 })
   } finally {
@@ -53,14 +53,21 @@ async function decide(action: Action, approve: boolean) {
         <span class="flex-1 break-words">{{ action.description }}</span>
         <span class="shrink-0 text-xs text-muted-color">{{ t(`jarvis.status.${statusOf(action)}`) }}</span>
       </div>
-      <div v-if="statusOf(action) === 'NeedsConfirmation' && !props.readonly" class="flex items-center gap-2 pl-6">
-        <Button :label="t('jarvis.confirm')" size="small" :loading="busy === action.id" @click="decide(action, true)" />
+      <div v-if="statusOf(action) === 'NeedsConfirmation' && !props.readonly" class="flex flex-wrap items-center gap-2 pl-6">
+        <Button :label="t('jarvis.confirm')" size="small" :loading="busy === action.id" @click="decide(action, true, false)" />
+        <Button
+          :label="t('jarvis.confirmAlways')"
+          size="small"
+          severity="secondary"
+          :disabled="busy === action.id"
+          @click="decide(action, true, true)"
+        />
         <Button
           :label="t('jarvis.cancel')"
           size="small"
           severity="secondary"
           :disabled="busy === action.id"
-          @click="decide(action, false)"
+          @click="decide(action, false, false)"
         />
         <span v-if="action.confirmBy" class="text-xs text-muted-color">{{
           t('jarvis.until', { time: d(new Date(action.confirmBy), 'time') })

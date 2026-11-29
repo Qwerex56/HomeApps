@@ -13,6 +13,7 @@ import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
 import { useCurrentHousehold } from '@/features/households/useCurrentHousehold'
 import ActionCard from './ActionCard.vue'
+import JarvisSettingsDialog from './JarvisSettingsDialog.vue'
 import { AnswerError, jarvisApi, jarvisKeys, type Action, type ChatMessage } from './api'
 
 // JARVIS (jarvis-v1.md 2.4): my conversations on the left, the open one on the right, answers as they come.
@@ -38,6 +39,7 @@ const { data: messages, isPending: messagesPending } = useQuery({
   enabled: computed(() => !!openId.value),
 })
 
+const settingsOpen = ref(false)
 const draft = ref('')
 const sending = ref(false)
 /** The answer being written: my message, JARVIS's text so far and the card so far. */
@@ -199,6 +201,15 @@ const title = computed(
           t('jarvis.household', { name: household.name })
         }}</span>
         <Button
+          icon="pi pi-cog"
+          severity="secondary"
+          text
+          rounded
+          :aria-label="t('jarvis.settings.open')"
+          data-testid="jarvis-settings"
+          @click="settingsOpen = true"
+        />
+        <Button
           v-if="openId && !renaming"
           icon="pi pi-pencil"
           severity="secondary"
@@ -273,5 +284,6 @@ const title = computed(
         />
       </form>
     </section>
+    <JarvisSettingsDialog v-model:visible="settingsOpen" />
   </div>
 </template>

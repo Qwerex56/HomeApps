@@ -29,18 +29,28 @@ describe('JARVIS action confirmation', () => {
     await wrapper.findAll('button')[0]!.trigger('click')
     await flushPromises()
 
-    expect(decide).toHaveBeenCalledWith('a1', true)
+    expect(decide).toHaveBeenCalledWith('a1', true, false)
     expect(wrapper.emitted('decided')).toHaveLength(1)
   })
 
   it('sends a refusal from the cancel button and shows no buttons once expired', async () => {
     const decide = vi.spyOn(jarvisApi, 'decide').mockResolvedValue({ ...waiting, status: 'Denied' })
     const wrapper = render([waiting])
-    await wrapper.findAll('button')[1]!.trigger('click')
+    await wrapper.findAll('button')[2]!.trigger('click')
     await flushPromises()
-    expect(decide).toHaveBeenCalledWith('a1', false)
+    expect(decide).toHaveBeenCalledWith('a1', false, false)
 
     const expired = render([{ ...waiting, confirmBy: new Date(Date.now() - 1000).toISOString() }])
     expect(expired.findAll('button')).toHaveLength(0)
+  })
+
+  it('remembers the decision from "Tak, nie pytaj więcej"', async () => {
+    const decide = vi.spyOn(jarvisApi, 'decide').mockResolvedValue({ ...waiting, status: 'Done' })
+    const wrapper = render([waiting])
+
+    await wrapper.findAll('button')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(decide).toHaveBeenCalledWith('a1', true, true)
   })
 })

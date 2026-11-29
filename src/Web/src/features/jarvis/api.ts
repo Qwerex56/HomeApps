@@ -10,9 +10,16 @@ export type ChatMessage = Schemas['MessageView']
 export type Action = Schemas['ActionView']
 export type ActionStatus = Schemas['ToolCallStatus']
 
+/** A tool the person let JARVIS run without asking ("Narzędzia bez pytania"). */
+export interface PreApprovedTool {
+  toolName: string
+  createdAt: string
+}
+
 export const jarvisKeys = {
   conversations: ['jarvis', 'conversations'] as const,
   search: (q: string) => ['jarvis', 'conversations', 'search', q] as const,
+  preApproved: ['jarvis', 'preapproved-tools'] as const,
   messages: (id: string) => ['jarvis', 'conversations', id, 'messages'] as const,
 }
 
@@ -52,8 +59,16 @@ export const jarvisApi = {
     return (await http.get<ChatMessage[]>(`/jarvis/api/v1/conversations/${id}/messages`)).data
   },
 
-  async decide(actionId: string, approve: boolean) {
-    return (await http.post<Action>(`/jarvis/api/v1/confirmations/${actionId}`, { approve })).data
+  async decide(actionId: string, approve: boolean, remember: boolean = false) {
+    return (await http.post<Action>(`/jarvis/api/v1/confirmations/${actionId}`, { approve, remember })).data
+  },
+
+  async preApprovedTools() {
+    return (await http.get<PreApprovedTool[]>('/jarvis/api/v1/preapproved-tools')).data
+  },
+
+  async removePreApprovedTool(tool: string) {
+    await http.delete(`/jarvis/api/v1/preapproved-tools/${encodeURIComponent(tool)}`)
   },
 
   /**
