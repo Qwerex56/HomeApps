@@ -65,7 +65,7 @@ wpisy i komentarze; osoby niedodane jej nie widzą.
 
 ### 2.7 Na żywo i powiadomienia
 - **Given** otwarta tablica **When** inny członek albo czyjś JARVIS doda lub zmieni wpis albo komentarz **Then** widzę zmianę bez odświeżania, z kropką „nowe”.
-- **When** członek tablicy doda wpis lub komentarz **Then** pozostali członkowie tablicy dostają push („Ania dodała: <tytuł>” / „JARVIS Ani skomentował: <tytuł>”), jeden na tablicę na osobę (kolejne zastępują poprzedni), chyba że ktoś wyłączył to u siebie w ustawieniach dodatku. Push nie trafia do osób spoza tablicy ani do autora zmiany.
+- **When** członek tablicy doda wpis lub komentarz **Then** pozostali członkowie tablicy dostają push („Ania dodała: <tytuł>” / „JARVIS Ani skomentował: <tytuł>”), jeden na tablicę na osobę (kolejne zastępują poprzedni), chyba że ktoś wyciszył „Tablicę dev” w tym domu w ustawieniach powiadomień HomeApps (decyzja właściciela 2026-12-01, ADR 1.2; dodatek nie ma własnego przełącznika dla domu). Push nie trafia do osób spoza tablicy ani do autora zmiany.
 - Ograniczenie z 1.0 zostaje: push wysyła się z otwartej aplikacji osoby, która zmianę zrobiła (albo w imieniu której działał JARVIS); jeśli jej aplikacja jest zamknięta, push nie wyjdzie, a zmiana będzie widoczna przy otwarciu tablicy.
 
 ### 2.8 JARVIS w domu
@@ -95,7 +95,7 @@ wpisy i komentarze; osoby niedodane jej nie widzą.
 2. Tablica: jak w 1.0; czytelnik nie widzi szybkiego pola, przeciągania ani pola komentarza (tylko podgląd i „Eksport”).
 3. Ustawienia tablicy → zakładka „Członkowie”: lista z rolą, „Dodaj osobę” (wybór z domowników, rola), zmiana roli, usunięcie, „Przekaż tablicę”; informacja z 2.9.
 4. Karta i panel wpisu: autor wpisu, autorzy komentarzy, historia przeniesień z osobą.
-5. Ustawienia dodatku (osobiste): token GitHuba, push.
+5. Ustawienia dodatku (osobiste): token GitHuba (push w domu wycisza się w ustawieniach powiadomień HomeApps).
 
 **Komunikaty i teksty:** po polsku, `@home-apps/css` / `@home-apps/vue`, jasny i ciemny motyw, telefon jak w 1.0.
 **JARVIS:** jak w 2.8.
