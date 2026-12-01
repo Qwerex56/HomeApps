@@ -5,6 +5,24 @@ Powiązane: `specs/household-jarvis-devices.md` (H-0..H-9 zrobione), `docs/devic
 `firmware/homeapps-device/` (komponent ESP-IDF z H-6), `firmware/examples/weather-station/`.
 Repo: **HomeApps** (reguła: urządzenia i firmware zostają w rdzeniu).
 
+## 0. Stan na 2026-12-01 (master b5b5996)
+
+Większa część planu weszła w `jarvis-desktop-rework` (ADR D12, etapy S2 i S3):
+
+| Punkt planu | Stan |
+| --- | --- |
+| E-2 ustawienia dla śpiących (serwer + Web) | ✅ `b844fcb`..`962dc7c`: `/devices/report` zwraca `{results, settings}`, `pendingSettings` w API i SSE, w UI „Czeka na urządzenie” |
+| E-0 aplikacja testowa | ✅ częściowo `c19e6f5`: `firmware/tests/c3-power-lab/`, losowe temp/wilgotność/ciśnienie/bateria, tryby deep / modem / bez oszczędzania, CI buduje na C3 (zielone); `docs/c3-power-lab.md` z tabelą metryk i procedurą PPK2 |
+| Komponent: odbiór `settings` z odpowiedzi raportu | ❌ `homeapps_flush()` ignoruje ciało odpowiedzi, `on_set` nie jest wołany: śpiące urządzenie nigdy nie dostanie ustawienia |
+| Kontrolka interwału w power lab | ❌ brak kontrolek i `on_set`, okres tylko z Kconfig |
+| Tryb light sleep (P3), zdarzenia `cycle`/`boot`, eksport CSV | ❌ brak (log szeregowy `wake_to_send_ms` zamiast zdarzeń) |
+| Szyfrowanie NVS na płytce testowej (E7) | ⚠️ włączone w `sdkconfig.defaults` power lab: pierwszy flash wypala eFuse (nieodwracalne) |
+| Build na prawdziwej płytce | ⚠️ tylko CI, nigdy nie flashowane |
+
+Brakujący etap **E-1b** (mały, tylko firmware): odczyt `settings` w `homeapps_flush()` → `on_set`, kontrolka
+`interval_s` w power lab z zapisem w RTC/NVS, wyłączenie NVS encryption w power lab, opcjonalnie light sleep i
+zdarzenie `cycle`.
+
 ## 1. Cel
 
 Pierwsze prawdziwe urządzenie na prawdziwej płytce. Tani ESP32-C3:
