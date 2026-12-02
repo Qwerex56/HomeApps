@@ -13,11 +13,11 @@ public sealed class ServerSettingsTests(HouseholdsApiFactory api) : IClassFixtur
         using var admin = api.SignedIn(await api.UserAsync(), "Admin");
         using var user = api.SignedIn(await api.UserAsync());
 
-        using var refused = await admin.PutAsJsonAsync("/admin/v1/households/settings", new { maxBusEventDays = 14 });
-        using var invalid = await owner.PutAsJsonAsync("/admin/v1/households/settings", new { maxBusEventDays = 31 });
-        using var saved = await owner.PutAsJsonAsync("/admin/v1/households/settings", new { maxBusEventDays = 14 });
-        using var read = await admin.GetAsync("/admin/v1/households/settings");
-        using var forbidden = await user.GetAsync("/admin/v1/households/settings");
+        using var refused = await admin.PutAsJsonAsync("/admin/households/v1/settings", new { maxBusEventDays = 14 });
+        using var invalid = await owner.PutAsJsonAsync("/admin/households/v1/settings", new { maxBusEventDays = 31 });
+        using var saved = await owner.PutAsJsonAsync("/admin/households/v1/settings", new { maxBusEventDays = 14 });
+        using var read = await admin.GetAsync("/admin/households/v1/settings");
+        using var forbidden = await user.GetAsync("/admin/households/v1/settings");
 
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);

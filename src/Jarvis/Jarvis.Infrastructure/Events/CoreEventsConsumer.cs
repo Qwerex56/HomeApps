@@ -15,7 +15,7 @@ namespace Jarvis.Infrastructure.Events;
 /// household-events 2.6, 2.7, 2.12: the messages the core already sends become bus events; their senders and other
 /// consumers are unchanged. Device state is never recorded (2.5), and "forget me" only removes (<c>UserErasedConsumer</c>).
 /// </summary>
-public sealed class CoreEventsConsumer(ISender sender) :
+public sealed class CoreEventsConsumer(ISender sender, TimeProvider time) :
     IConsumer<DeviceEventOccurred>,
     IConsumer<DeviceRemoved>,
     IConsumer<InviteCreated>,
@@ -119,7 +119,7 @@ public sealed class CoreEventsConsumer(ISender sender) :
         }
     }
 
-    private static RecordBusEventCommand Member(
+    private RecordBusEventCommand Member(
         ConsumeContext context, Guid householdId, Guid userId, string type, string summary, EventVisibility visibility, object data) =>
         new(EventScope.Household, householdId, userId, "households", type, summary, visibility, At(context), JsonSerializer.Serialize(data, Json));
 
@@ -160,8 +160,8 @@ public sealed class CoreEventsConsumer(ISender sender) :
         return JsonSerializer.Serialize(data, Json);
     }
 
-    private static DateTimeOffset At(ConsumeContext context) =>
-        context.SentTime is { } sent ? new DateTimeOffset(DateTime.SpecifyKind(sent, DateTimeKind.Utc)) : DateTimeOffset.UtcNow;
+    private DateTimeOffset At(ConsumeContext context) =>
+        context.SentTime is { } sent ? new DateTimeOffset(DateTime.SpecifyKind(sent, DateTimeKind.Utc)) : time.GetUtcNow();
 
     private Task<Result> SendAsync(ConsumeContext context, RecordBusEventCommand command) => sender.Send(command, context.CancellationToken);
 }

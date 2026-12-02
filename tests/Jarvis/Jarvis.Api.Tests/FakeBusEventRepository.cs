@@ -9,6 +9,9 @@ internal sealed class FakeBusEventRepository : IBusEventRepository
 
     public void Add(BusEvent busEvent) => Events.Add(busEvent);
 
+    public Task<bool> IsRecordedAsync(string source, Guid messageId, CancellationToken cancellationToken) =>
+        Task.FromResult(Events.Any(e => e.Source == source && e.SourceMessageId == messageId));
+
     public Task<IReadOnlyList<Guid>> ListHouseholdsAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Guid>>([.. Events.Where(e => e.HouseholdId != null).Select(e => e.HouseholdId!.Value).Distinct()]);
 

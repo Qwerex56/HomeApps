@@ -126,6 +126,7 @@ public sealed class BusEventUnitTests
         var sender = new RecordingSender();
         await using var provider = new ServiceCollection()
             .AddSingleton<ISender>(sender)
+            .AddSingleton(TimeProvider.System)
             .AddMassTransitTestHarness(bus => bus.AddConsumer<CoreEventsConsumer>())
             .BuildServiceProvider(true);
         var harness = provider.GetRequiredService<ITestHarness>();
@@ -158,6 +159,7 @@ public sealed class BusEventUnitTests
         var sender = new RecordingSender();
         await using var provider = new ServiceCollection()
             .AddSingleton<ISender>(sender)
+            .AddSingleton(TimeProvider.System)
             .AddMassTransitTestHarness(bus => bus.AddConsumer<CoreEventsConsumer>())
             .BuildServiceProvider(true);
         var harness = provider.GetRequiredService<ITestHarness>();
@@ -175,6 +177,42 @@ public sealed class BusEventUnitTests
         Assert.Equal((EventScope.Household, (Guid?)household, "devices", EventVisibility.Member), (removed.Scope, removed.HouseholdId, removed.Source, removed.Visibility));
         var invite = Assert.Single(sent, c => c.Type == "invite.created");
         Assert.Equal((EventScope.Household, (Guid?)author, "households", EventVisibility.Admin), (invite.Scope, invite.UserId, invite.Source, invite.Visibility));
+    }
+
+    [Fact]
+    public async Task A_redelivered_message_is_recorded_and_announced_once()
+    {
+        var events = new FakeBusEventRepository();
+        var bus = new FakeBus();
+        var handler = new RecordBusEventHandler(events, bus, new FixedTime(Now));
+        var command = new RecordBusEventCommand(
+            EventScope.Household, Guid.NewGuid(), null, "notes", "t", "s", EventVisibility.Member, Now, SourceMessageId: Guid.NewGuid());
+
+        await handler.Handle(command, CancellationToken.None);
+        await handler.Handle(command, CancellationToken.None);
+        await handler.Handle(command with { Source = "todo" }, CancellationToken.None);
+
+        Assert.Equal(["notes", "todo"], events.Events.Select(e => e.Source));
+        Assert.Equal(2, bus.Published.Count);
+    }
+
+    [Fact]
+    public async Task A_queue_that_does_not_get_ready_is_stopped_and_tried_again()
+    {
+        var connector = new FailingConnector();
+        await using var provider = new ServiceCollection().BuildServiceProvider();
+        using var bridge = new PluginEventsHostedBridge(
+            connector,
+            new ManifestClients(JsonSerializer.Serialize(new { events = new { publishes = new List<string> { "Notes.NoteAdded" } } })),
+            Options.Create(new GatewayOptions { Plugins = "notes" }),
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System,
+            NullLogger<PluginEventsHostedBridge>.Instance);
+
+        await bridge.BindAsync(CancellationToken.None);
+        await bridge.BindAsync(CancellationToken.None);
+
+        Assert.Equal((2, 2), (connector.Connected, connector.Stopped));
     }
 
     [Fact]
@@ -198,7 +236,9 @@ public sealed class BusEventUnitTests
         await bridge.BindAsync(CancellationToken.None);
         var household = Guid.NewGuid();
 
-        await harness.Bus.Publish(new PluginNoteAdded(household, "Zakupy"));
+        var messageId = Guid.NewGuid();
+
+        await harness.Bus.Publish(new PluginNoteAdded(household, "Zakupy"), context => context.MessageId = messageId);
 
         for (var i = 0; i < 100 && sender.Sent.IsEmpty; i++)
         {
@@ -207,5 +247,6 @@ public sealed class BusEventUnitTests
 
         var command = Assert.IsType<RecordBusEventCommand>(Assert.Single(sender.Sent));
         Assert.Equal((EventScope.Household, (Guid?)household, "notes", "plugin_note_added"), (command.Scope, command.HouseholdId, command.Source, command.Type));
+        Assert.Equal(messageId, command.SourceMessageId);
     }
 }

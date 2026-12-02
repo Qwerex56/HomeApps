@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Jarvis.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(JarvisDbContext))]
-    [Migration("20261202213525_AddEventBus")]
+    [Migration("20261202215938_AddEventBus")]
     partial class AddEventBus
     {
         /// <inheritdoc />
@@ -121,6 +121,9 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<Guid?>("SourceMessageId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Summary")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -144,6 +147,9 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                     b.HasIndex("ExpiresAt");
 
                     b.HasIndex("HouseholdId", "Id");
+
+                    b.HasIndex("SourceMessageId", "Source")
+                        .IsUnique();
 
                     b.HasIndex("UserId", "Id");
 

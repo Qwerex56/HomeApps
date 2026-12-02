@@ -8,6 +8,9 @@ internal sealed class BusEventRepository(JarvisDbContext db) : IBusEventReposito
 {
     public void Add(BusEvent busEvent) => db.BusEvents.Add(busEvent);
 
+    public Task<bool> IsRecordedAsync(string source, Guid messageId, CancellationToken cancellationToken) =>
+        db.BusEvents.AnyAsync(e => e.SourceMessageId == messageId && e.Source == source, cancellationToken);
+
     public async Task<IReadOnlyList<Guid>> ListHouseholdsAsync(CancellationToken cancellationToken) =>
         await db.BusEvents.Where(e => e.HouseholdId != null).Select(e => e.HouseholdId!.Value).Distinct().ToListAsync(cancellationToken);
 

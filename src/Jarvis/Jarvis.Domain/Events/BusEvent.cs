@@ -49,9 +49,13 @@ public sealed class BusEvent
 
     public DateTimeOffset ExpiresAt { get; private set; }
 
+    /// <summary>The broker's message id, when the event is deduplicated by it; unique per <see cref="Source"/>.</summary>
+    public Guid? SourceMessageId { get; private set; }
+
     public static BusEvent Record(
         EventScope scope, Guid? householdId, Guid? userId, string source, string type, string summary,
-        EventVisibility visibility, bool isLocation, string? dataJson, DateTimeOffset occurredAt, DateTimeOffset now)
+        EventVisibility visibility, bool isLocation, string? dataJson, DateTimeOffset occurredAt, DateTimeOffset now,
+        Guid? sourceMessageId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
@@ -75,6 +79,7 @@ public sealed class BusEvent
             IsLocation = isLocation,
             DataJson = Usable(dataJson),
             OccurredAt = at,
+            SourceMessageId = sourceMessageId,
             ExpiresAt = at + (scope == EventScope.Household ? HouseholdLifetime : AccountLifetime),
         };
     }

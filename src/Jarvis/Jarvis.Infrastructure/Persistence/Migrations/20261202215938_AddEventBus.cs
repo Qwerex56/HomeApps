@@ -26,7 +26,8 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                     IsLocation = table.Column<bool>(type: "boolean", nullable: false),
                     DataJson = table.Column<string>(type: "jsonb", nullable: true),
                     OccurredAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    SourceMessageId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -42,6 +43,12 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                 name: "IX_BusEvents_HouseholdId_Id",
                 table: "BusEvents",
                 columns: new[] { "HouseholdId", "Id" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_BusEvents_SourceMessageId_Source",
+                table: "BusEvents",
+                columns: new[] { "SourceMessageId", "Source" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_BusEvents_UserId_Id",

@@ -20,5 +20,8 @@ internal sealed class BusEventConfiguration : IEntityTypeConfiguration<BusEvent>
         builder.HasIndex(e => new { e.HouseholdId, e.Id });
         builder.HasIndex(e => new { e.UserId, e.Id });
         builder.HasIndex(e => e.ExpiresAt);
+
+        // Events without a message id (NULL) are distinct to Postgres.
+        builder.HasIndex(e => new { e.SourceMessageId, e.Source }).IsUnique();
     }
 }

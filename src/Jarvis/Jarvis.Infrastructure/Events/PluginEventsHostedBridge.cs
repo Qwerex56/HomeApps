@@ -94,7 +94,16 @@ internal sealed partial class PluginEventsHostedBridge(
 
             endpoint.Handler<PluginEnvelope>(context => RecordAsync(pluginId, typeName, context));
         });
-        await handle.Ready.WaitAsync(cancellationToken);
+        try
+        {
+            await handle.Ready.WaitAsync(cancellationToken);
+        }
+        catch
+        {
+            // Left connected, it would keep its queue's name and every later attempt would fail on it.
+            await handle.StopAsync(CancellationToken.None);
+            throw;
+        }
     }
 
     private async Task RecordAsync(string pluginId, string typeName, ConsumeContext<PluginEnvelope> context)
@@ -104,6 +113,8 @@ internal sealed partial class PluginEventsHostedBridge(
         {
             return;
         }
+
+        command = command with { SourceMessageId = envelope.MessageId ?? context.MessageId };
 
         // A scope of its own: BusEventRecorded leaves with the bus's serializer, not this endpoint's raw one.
         await using var scope = scopes.CreateAsyncScope();

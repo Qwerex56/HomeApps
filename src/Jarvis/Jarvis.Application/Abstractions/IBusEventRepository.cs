@@ -6,6 +6,9 @@ public interface IBusEventRepository
 {
     void Add(BusEvent busEvent);
 
+    /// <summary>Whether this message of the source is already in the history.</summary>
+    Task<bool> IsRecordedAsync(string source, Guid messageId, CancellationToken cancellationToken);
+
     /// <summary>The households that have history.</summary>
     Task<IReadOnlyList<Guid>> ListHouseholdsAsync(CancellationToken cancellationToken);
 
