@@ -30,6 +30,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 | jarvis-desktop-rework | S6 (fix: repeated identical tool call) | done (PR pending) | fix/jarvis-duplicate-tool-calls | specs/jarvis-desktop-rework-adr.md (D16) | 2026-11-28 |
 | devboard | 2.13 (JARVIS remembers confirmation; addon in ../HomeApps.DevBoard) | done (PR pending; review 2 rounds, DA approved; Docker API tests NOT RUN) | feat/devboard-preapproved-tools | specs/devboard-adr.md | 2026-11-29 |
 | household-events | ADR (spec-debate) | done | | specs/household-events-adr.md (stages S1-S6; S6 also ../HomeApps.Chat) | 2026-12-02 |
+| household-events | S1 | done (PR pending; Docker tests NOT RUN; docs and retro after last stage) | feat/household-events-s1 | specs/household-events-adr.md | 2026-12-02 |
 
 ## Decisions
 - 2026-11-21 (owner): agy roles run directly from the Coordinator, never through a Claude subagent. Devil's Advocate on agy uses `gemini-4-argon-<effort>`.
@@ -42,6 +43,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 - 2026-12-02 (owner): household-events: górny limit historii zdarzeń domu edytowalny także w panelu admina (Owner serwera); automatyzacja Membera "dla siebie" działa od razu; webhook jako akcja dla Admina i Membera (Member tylko "dla siebie"); jeden przełącznik zgody na zdarzenia lokalizacji.
 
 - 2026-11-29 (owner): devboard: no HomeMix core changes (GitHub refresh and push only from the open board; authorName from settings); tool `summary` ships as `devboard_overview`.
+- 2026-12-02 (owner): household-events S1: add new DeviceRemoved (Devices) and InviteCreated (Households) messages. S2 must use the real route /admin/households/v1/settings (ADR path is wrong).
 
 ## Blockers
 - Argon quality as a gate, Haiku as developer and agy token measurement are not measured yet (pilots).
