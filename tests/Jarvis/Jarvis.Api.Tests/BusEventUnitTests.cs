@@ -1,0 +1,132 @@
+using System.Text.Json;
+using HomeApps.Contracts.Devices;
+using HomeApps.Contracts.Households;
+using HomeApps.Contracts.Notifications;
+using Jarvis.Application.Events;
+using Jarvis.Application.Events.RecordBusEvent;
+using Jarvis.Application.Gateway;
+using Jarvis.Application.Housekeeping.ApplyRetention;
+using Jarvis.Domain.Events;
+using Jarvis.Infrastructure.Events;
+using MassTransit;
+using MassTransit.Testing;
+using MediatR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+namespace Jarvis.Api.Tests;
+
+/// <summary>household-events S1 without a database: the event's rules, the core consumer and the plugin bridge.</summary>
+public sealed class BusEventUnitTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 2, 20, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void A_recorded_event_is_cut_cleaned_and_expires_by_its_scope()
+    {
+        var household = BusEvent.Record(EventScope.Household, Guid.NewGuid(), null, "devices", "device.event.button",
+            "a\n" + new string('b', 300), EventVisibility.Member, false, "not json", Now.AddHours(1).ToOffset(TimeSpan.FromHours(1)), Now);
+        var account = BusEvent.Record(EventScope.Account, Guid.NewGuid(), Guid.NewGuid(), "accounts", "account.disabled",
+            "x", EventVisibility.OwnerOnly, false, "{}", Now, Now);
+
+        Assert.Equal(BusEvent.MaxSummaryLength, household.Summary.Length);
+        Assert.StartsWith("a b", household.Summary, StringComparison.Ordinal);
+        Assert.Null(household.DataJson);
+        Assert.Equal((Now, TimeSpan.Zero, Now.AddDays(30)), (household.OccurredAt, household.OccurredAt.Offset, household.ExpiresAt));
+        Assert.Null(account.HouseholdId);
+        Assert.Equal(Now.AddDays(7), account.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task Retention_follows_each_households_days_and_waits_while_households_is_silent()
+    {
+        var (week, month, silent) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var events = new FakeBusEventRepository();
+        foreach (var household in new[] { week, month, silent })
+        {
+            events.Add(BusEvent.Record(EventScope.Household, household, null, "devices", "t", "s", EventVisibility.Member, false, null, Now.AddDays(-10), Now.AddDays(-10)));
+        }
+
+        var ceilings = new FakeCeilings();
+        ceilings.Set[week] = HouseholdCeiling.Closed;
+        ceilings.Set[month] = HouseholdCeiling.Closed with { BusEventDays = 30 };
+        ceilings.Set[silent] = HouseholdCeiling.Unavailable;
+        var handler = new ApplyRetentionHandler(new FakeRunRepository(), new DecideHandlerTests.NoConversations(), events, ceilings, new FixedTime(Now));
+
+        await handler.Handle(new ApplyRetentionCommand(), CancellationToken.None);
+
+        Assert.Equal([month, silent], events.Events.Select(e => e.HouseholdId!.Value));
+    }
+
+    [Theory]
+    [InlineData("HomeApps.Todo.Contracts.TaskCompleted", "HomeApps.Todo.Contracts:TaskCompleted")]
+    [InlineData("HomeApps.Contracts.Assistant.AssistantInvoked", null)]
+    [InlineData("HomeApps.Contracts.Notifications.NotificationRequested", null)]
+    public void Only_plugins_own_messages_are_bound(string type, string? exchange) =>
+        Assert.Equal(exchange, PluginEventTranslation.ExchangeOf(type));
+
+    [Fact]
+    public async Task Core_messages_become_bus_events_and_notifications_one_per_recipient()
+    {
+        var sender = new RecordingSender();
+        await using var provider = new ServiceCollection()
+            .AddSingleton<ISender>(sender)
+            .AddMassTransitTestHarness(bus => bus.AddConsumer<CoreEventsConsumer>())
+            .BuildServiceProvider(true);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+        var (household, first, second) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        await harness.Bus.Publish(new NotificationRequested([first, second, first], "chat", "message", "Dom", "tajne", "/x", household));
+        await harness.Bus.Publish(new DeviceStateChanged(household, Guid.NewGuid(), "salon", "{}", Now));
+        await harness.Bus.Publish(new MemberLeft(household, first, MemberLeftReason.Erased));
+        await harness.Bus.Publish(new DeviceEventOccurred(household, Guid.NewGuid(), "salon", "button", "{\"clicks\":1}", Now, true));
+        Assert.True(await harness.Consumed.Any<DeviceEventOccurred>());
+        Assert.True(await harness.Consumed.Any<NotificationRequested>());
+        Assert.True(await harness.Consumed.Any<MemberLeft>());
+        await harness.InactivityTask;
+
+        var sent = sender.Sent.Cast<RecordBusEventCommand>().ToList();
+        Assert.Equal(3, sent.Count);
+        var notifications = sent.Where(c => c.Source == "notifications").ToList();
+        Assert.Equal([first, second], notifications.Select(c => c.UserId!.Value));
+        Assert.All(notifications, c => Assert.Equal((EventScope.Account, (Guid?)null), (c.Scope, c.HouseholdId)));
+        Assert.All(notifications, c => Assert.DoesNotContain("tajne", c.DataJson, StringComparison.Ordinal));
+        var button = Assert.Single(sent, c => c.Source == "devices");
+        Assert.Equal(("device.event.button", EventVisibility.Member, true), (button.Type, button.Visibility, button.IsLocation));
+        Assert.Contains("\"clicks\":1", button.DataJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_bridge_records_a_plugin_message_it_only_knows_by_name()
+    {
+        var sender = new RecordingSender();
+        await using var provider = new ServiceCollection()
+            .AddSingleton<ISender>(sender)
+            .AddMassTransitTestHarness()
+            .BuildServiceProvider(true);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+        var type = typeof(PluginNoteAdded).FullName!;
+        using var bridge = new PluginEventsHostedBridge(
+            provider.GetRequiredService<IReceiveEndpointConnector>(),
+            new ManifestClients(JsonSerializer.Serialize(new { events = new { publishes = new[] { type, "HomeApps.Contracts.Assistant.AssistantInvoked" } } })),
+            Options.Create(new GatewayOptions { Plugins = "notes" }),
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System,
+            NullLogger<PluginEventsHostedBridge>.Instance);
+        await bridge.BindAsync(CancellationToken.None);
+        var household = Guid.NewGuid();
+
+        await harness.Bus.Publish(new PluginNoteAdded(household, "Zakupy"));
+
+        for (var i = 0; i < 100 && sender.Sent.IsEmpty; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        var command = Assert.IsType<RecordBusEventCommand>(Assert.Single(sender.Sent));
+        Assert.Equal((EventScope.Household, (Guid?)household, "notes", "plugin_note_added"), (command.Scope, command.HouseholdId, command.Source, command.Type));
+    }
+}

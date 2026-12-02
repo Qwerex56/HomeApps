@@ -4,6 +4,7 @@ using Jarvis.Infrastructure.Messaging;
 using Jarvis.Application.Abstractions;
 using Jarvis.Application.Gateway;
 using Jarvis.Infrastructure.Brain;
+using Jarvis.Infrastructure.Events;
 using Jarvis.Infrastructure.Gateway;
 using Jarvis.Infrastructure.Jobs;
 using Jarvis.Infrastructure.Persistence;
@@ -68,6 +69,8 @@ public static class DependencyInjection
         services.AddSingleton<IVoicePrints, NoVoicePrints>();
 
         services.AddHostedService<RetentionJob>();
+        services.AddHttpClient(PluginEventsHostedBridge.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(5));
+        services.AddHostedService<PluginEventsHostedBridge>();
         services.AddSingleton<InvocationQueue>();
         services.AddHostedService<InvocationWorker>();
         return services;
