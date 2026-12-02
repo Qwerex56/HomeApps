@@ -39,7 +39,9 @@ public sealed partial class Household
             return Result.Fail<Invite>(HouseholdErrors.AccessUntilInvalid);
         }
 
-        return Invite.Create(Id, actor.Id, role, now, validity.Duration(), guestAccessUntil);
+        var invite = Invite.Create(Id, actor.Id, role, now, validity.Duration(), guestAccessUntil);
+        _domainEvents.Add(new Events.InviteCreated(Id, invite.Id, actor.Id, invite.Role, invite.ExpiresAt, invite.CreatedAt));
+        return invite;
     }
 
     /// <summary>I3: the Owner and Admins revoke any invite of the household, a member only their own (D3a).</summary>

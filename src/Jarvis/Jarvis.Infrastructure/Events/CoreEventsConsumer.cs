@@ -17,6 +17,8 @@ namespace Jarvis.Infrastructure.Events;
 /// </summary>
 public sealed class CoreEventsConsumer(ISender sender) :
     IConsumer<DeviceEventOccurred>,
+    IConsumer<DeviceRemoved>,
+    IConsumer<InviteCreated>,
     IConsumer<MemberJoined>,
     IConsumer<MemberLeft>,
     IConsumer<MemberRoleChanged>,
@@ -35,6 +37,26 @@ public sealed class CoreEventsConsumer(ISender sender) :
             EventScope.Household, m.HouseholdId, null, "devices", $"device.event.{m.Name}",
             $"{m.Device?.Name ?? m.Slug}: {m.Name}", EventVisibility.Member, m.OccurredAt,
             DeviceData(m), m.IsLocation));
+    }
+
+    public Task Consume(ConsumeContext<DeviceRemoved> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        return SendAsync(context, new RecordBusEventCommand(
+            EventScope.Household, m.HouseholdId, null, "devices", "device.removed", $"Usunięto urządzenie: {m.Name}",
+            EventVisibility.Member, m.RemovedAt, JsonSerializer.Serialize(new { deviceId = m.DeviceId }, Json)));
+    }
+
+    /// <summary>The author is the subject, so "forget me" finds it; no code, link or email is in the message.</summary>
+    public Task Consume(ConsumeContext<InviteCreated> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        return SendAsync(context, new RecordBusEventCommand(
+            EventScope.Household, m.HouseholdId, m.CreatedBy, "households", "invite.created", "Utworzono zaproszenie do domu",
+            EventVisibility.Admin, m.CreatedAt,
+            JsonSerializer.Serialize(new { inviteId = m.InviteId, role = m.Role.ToString(), expiresAt = m.ExpiresAt }, Json)));
     }
 
     public Task Consume(ConsumeContext<MemberJoined> context)

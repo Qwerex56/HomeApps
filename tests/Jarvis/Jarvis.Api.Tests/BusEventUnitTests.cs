@@ -99,6 +99,31 @@ public sealed class BusEventUnitTests
     }
 
     [Fact]
+    public async Task A_removed_device_and_a_new_invite_become_household_events()
+    {
+        var sender = new RecordingSender();
+        await using var provider = new ServiceCollection()
+            .AddSingleton<ISender>(sender)
+            .AddMassTransitTestHarness(bus => bus.AddConsumer<CoreEventsConsumer>())
+            .BuildServiceProvider(true);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+        var (household, author) = (Guid.NewGuid(), Guid.NewGuid());
+
+        await harness.Bus.Publish(new DeviceRemoved(household, Guid.NewGuid(), "salon", Now));
+        await harness.Bus.Publish(new InviteCreated(household, Guid.NewGuid(), author, HouseholdRole.Guest, Now.AddDays(1), Now));
+        Assert.True(await harness.Consumed.Any<DeviceRemoved>());
+        Assert.True(await harness.Consumed.Any<InviteCreated>());
+        await harness.InactivityTask;
+
+        var sent = sender.Sent.Cast<RecordBusEventCommand>().ToList();
+        var removed = Assert.Single(sent, c => c.Type == "device.removed");
+        Assert.Equal((EventScope.Household, (Guid?)household, "devices", EventVisibility.Member), (removed.Scope, removed.HouseholdId, removed.Source, removed.Visibility));
+        var invite = Assert.Single(sent, c => c.Type == "invite.created");
+        Assert.Equal((EventScope.Household, (Guid?)author, "households", EventVisibility.Admin), (invite.Scope, invite.UserId, invite.Source, invite.Visibility));
+    }
+
+    [Fact]
     public async Task The_bridge_records_a_plugin_message_it_only_knows_by_name()
     {
         var sender = new RecordingSender();
