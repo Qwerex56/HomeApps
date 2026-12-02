@@ -7,4 +7,7 @@ public sealed class HouseholdSettings
 
     /// <summary>D10: everyone counts, guests and inactive accounts too.</summary>
     public int MaxMembers { get; set; } = 100;
+
+    /// <summary>household-events Q1: the longest household bus history until the server Owner sets another in the admin panel.</summary>
+    public int MaxBusEventDays { get; set; } = 30;
 }

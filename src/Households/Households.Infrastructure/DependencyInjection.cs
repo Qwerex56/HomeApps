@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IHouseholdRepository, HouseholdRepository>();
         services.AddScoped<IInviteRepository, InviteRepository>();
         services.AddScoped<IUserCopies, UserCopies>();
+        services.AddScoped<IServerSettingsRepository, ServerSettingsRepository>();
         services.AddScoped<IHouseholdDirectory, HouseholdDirectory>();
         services.AddHostedService<ExpiredGuestsCleanup>();
 

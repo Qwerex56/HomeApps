@@ -27,6 +27,9 @@ public static class HouseholdErrors
     public static Error AssistantNameInvalid => new AppError("household.assistant_name_invalid",
         $"The assistant's name must have 1–{HouseholdAssistant.MaxNameLength} characters and no control characters.", ErrorKind.Validation);
 
+    public static Error MaxBusEventDaysInvalid => new AppError("household.max_bus_event_days_invalid",
+        $"The server's limit for household bus history must be 1–{HouseholdAssistant.MaxBusEventDays} days.", ErrorKind.Validation);
+
     public static Error AssistantSettingsInvalid => new AppError("household.assistant_settings_invalid",
         "The assistant's access level or tool sources are not valid.", ErrorKind.Validation);
 

@@ -13,6 +13,7 @@ public static class DependencyInjection
         services.AddHomeAppsApplication(typeof(DependencyInjection).Assembly);
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton(new HouseholdSettings());
+        services.AddScoped<Assistant.AssistantViews>();
         return services;
     }
 }

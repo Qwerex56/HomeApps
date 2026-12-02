@@ -38,6 +38,7 @@ internal sealed class World : IDisposable
         services.AddSingleton<IHouseholdDirectory>(Households);
         services.AddSingleton<IInviteRepository>(Invites);
         services.AddSingleton<IUserCopies>(Users);
+        services.AddSingleton<IServerSettingsRepository, InMemoryServerSettings>();
         services.AddSingleton<ICurrentUser>(CurrentUser);
         services.AddSingleton<IEventBus>(Bus);
         services.AddSingleton<FakeUnitOfWork>(sp => new FakeUnitOfWork(Households, sp));
