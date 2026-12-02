@@ -1,0 +1,145 @@
+using System.Text.Json;
+using FluentResults;
+using HomeApps.Contracts.Accounts;
+using HomeApps.Contracts.Devices;
+using HomeApps.Contracts.Households;
+using HomeApps.Contracts.Notifications;
+using Jarvis.Application.Events.RecordBusEvent;
+using Jarvis.Domain.Events;
+using MassTransit;
+using MediatR;
+
+namespace Jarvis.Infrastructure.Events;
+
+/// <summary>
+/// household-events 2.6, 2.7, 2.12: the messages the core already sends become bus events; their senders and other
+/// consumers are unchanged. Device state is never recorded (2.5), and "forget me" only removes (<c>UserErasedConsumer</c>).
+/// </summary>
+public sealed class CoreEventsConsumer(ISender sender) :
+    IConsumer<DeviceEventOccurred>,
+    IConsumer<MemberJoined>,
+    IConsumer<MemberLeft>,
+    IConsumer<MemberRoleChanged>,
+    IConsumer<HouseholdArchived>,
+    IConsumer<UserProfileUpdated>,
+    IConsumer<UserDisabled>,
+    IConsumer<NotificationRequested>
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public Task Consume(ConsumeContext<DeviceEventOccurred> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        return SendAsync(context, new RecordBusEventCommand(
+            EventScope.Household, m.HouseholdId, null, "devices", $"device.event.{m.Name}",
+            $"{m.Device?.Name ?? m.Slug}: {m.Name}", EventVisibility.Member, m.OccurredAt,
+            DeviceData(m), m.IsLocation));
+    }
+
+    public Task Consume(ConsumeContext<MemberJoined> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        return SendAsync(context, Member(context, m.HouseholdId, m.UserId, "member.joined", "Ktoś dołączył do domu",
+            EventVisibility.Member, new { userId = m.UserId, role = m.Role.ToString() }));
+    }
+
+    public Task Consume(ConsumeContext<MemberLeft> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+
+        // It may arrive after UserErased has purged the person: recording it would bring them back.
+        return m.Reason == MemberLeftReason.Erased
+            ? Task.CompletedTask
+            : SendAsync(context, Member(context, m.HouseholdId, m.UserId, "member.left", "Ktoś opuścił dom",
+                EventVisibility.Member, new { userId = m.UserId, reason = m.Reason.ToString() }));
+    }
+
+    public Task Consume(ConsumeContext<MemberRoleChanged> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        return SendAsync(context, Member(context, m.HouseholdId, m.UserId, "member.role_changed", "Zmieniono rolę domownika",
+            EventVisibility.Admin, new { userId = m.UserId, oldRole = m.OldRole.ToString(), newRole = m.NewRole.ToString() }));
+    }
+
+    public Task Consume(ConsumeContext<HouseholdArchived> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return SendAsync(context, new RecordBusEventCommand(
+            EventScope.Household, context.Message.HouseholdId, null, "households", "household.archived",
+            "Dom zarchiwizowano", EventVisibility.Member, At(context)));
+    }
+
+    public Task Consume(ConsumeContext<UserProfileUpdated> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return SendAsync(context, Account(context.Message.UserId, "accounts", "account.profile_updated", "Zmieniono profil konta", At(context)));
+    }
+
+    public Task Consume(ConsumeContext<UserDisabled> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return SendAsync(context, Account(context.Message.UserId, "accounts", "account.disabled", "Konto wyłączono", At(context)));
+    }
+
+    /// <summary>D6: one account event per recipient, so nobody learns of another's notification.</summary>
+    public async Task Consume(ConsumeContext<NotificationRequested> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        var data = JsonSerializer.Serialize(new { source = m.Source, category = m.Category, url = m.Url, householdId = m.HouseholdId }, Json);
+        foreach (var userId in m.UserIds.Distinct())
+        {
+            await SendAsync(context, Account(userId, "notifications", "notification.requested", m.Title, At(context)) with { DataJson = data });
+        }
+    }
+
+    private static RecordBusEventCommand Member(
+        ConsumeContext context, Guid householdId, Guid userId, string type, string summary, EventVisibility visibility, object data) =>
+        new(EventScope.Household, householdId, userId, "households", type, summary, visibility, At(context), JsonSerializer.Serialize(data, Json));
+
+    private static RecordBusEventCommand Account(Guid userId, string source, string type, string summary, DateTimeOffset at) =>
+        new(EventScope.Account, null, userId, source, type, summary, EventVisibility.OwnerOnly, at);
+
+    /// <summary>The event's own fields, plus which device said it.</summary>
+    private static string DeviceData(DeviceEventOccurred m)
+    {
+        JsonElement? payload = null;
+        if (!string.IsNullOrWhiteSpace(m.Payload))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(m.Payload);
+                payload = document.RootElement.Clone();
+            }
+            catch (JsonException)
+            {
+                // The event stands without data that cannot be read.
+            }
+        }
+
+        var data = new Dictionary<string, object?>();
+        if (payload is { ValueKind: JsonValueKind.Object } fields)
+        {
+            foreach (var field in fields.EnumerateObject())
+            {
+                data[field.Name] = field.Value;
+            }
+        }
+        else if (payload is { } value)
+        {
+            data["value"] = value;
+        }
+
+        data["deviceId"] = m.DeviceId;
+        return JsonSerializer.Serialize(data, Json);
+    }
+
+    private static DateTimeOffset At(ConsumeContext context) =>
+        context.SentTime is { } sent ? new DateTimeOffset(DateTime.SpecifyKind(sent, DateTimeKind.Utc)) : DateTimeOffset.UtcNow;
+
+    private Task<Result> SendAsync(ConsumeContext context, RecordBusEventCommand command) => sender.Send(command, context.CancellationToken);
+}

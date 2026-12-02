@@ -23,6 +23,9 @@ internal sealed class RunRepository(JarvisDbContext db) : IRunRepository
             .ExecuteUpdateAsync(set => set.SetProperty(c => c.Arguments, (string?)null).SetProperty(c => c.Result, (string?)null), cancellationToken);
     }
 
-    public Task ForgetAsync(Guid userId, CancellationToken cancellationToken) =>
-        db.Runs.Where(r => r.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+    public async Task ForgetAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await db.ToolCalls.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Runs.Where(r => r.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+    }
 }

@@ -42,7 +42,7 @@ internal sealed partial class HouseholdsCeilings(
             var view = await response.Content.ReadFromJsonAsync<View>(cancellationToken);
             return view is null
                 ? Keep(key, HouseholdCeiling.Unavailable, _failureLifetime)
-                : Keep(key, HouseholdCeiling.From(view.Enabled, view.AccessLevel, view.ToolSources));
+                : Keep(key, HouseholdCeiling.From(view.Enabled, view.AccessLevel, view.ToolSources) with { BusEventDays = view.BusEventDays });
         }
         catch (Exception exception) when (exception is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -57,7 +57,7 @@ internal sealed partial class HouseholdsCeilings(
         return ceiling;
     }
 
-    private sealed record View(bool Enabled, string? AccessLevel, string? ToolSources);
+    private sealed record View(bool Enabled, string? AccessLevel, string? ToolSources, int? BusEventDays = null);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The assistant settings of household {HouseholdId} did not load; its tools are limited to the core ones for now.")]
     private partial void LogUnreadable(Guid householdId, Exception exception);

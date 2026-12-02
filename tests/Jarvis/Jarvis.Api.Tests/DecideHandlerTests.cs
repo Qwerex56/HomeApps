@@ -111,13 +111,13 @@ public sealed class DecideHandlerTests
         await _store.AddAsync(_person, "a", CancellationToken.None);
         await _store.AddAsync(other, "a", CancellationToken.None);
 
-        await new Jarvis.Application.Accounts.ForgetUser.ForgetUserHandler(_runs, new NoConversations(), _store)
+        await new Jarvis.Application.Accounts.ForgetUser.ForgetUserHandler(_runs, new NoConversations(), _store, new FakeBusEventRepository())
             .Handle(new Jarvis.Application.Accounts.ForgetUser.ForgetUserCommand(_person), CancellationToken.None);
 
         Assert.Equal(other, Assert.Single(_store.Items).UserId);
     }
 
-    private sealed class NoConversations : IConversationRepository
+    internal sealed class NoConversations : IConversationRepository
     {
         public Task<Jarvis.Domain.Conversations.Conversation?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult<Jarvis.Domain.Conversations.Conversation?>(null);
 

@@ -1,5 +1,6 @@
 using HomeApps.BuildingBlocks.Infrastructure.Persistence;
 using Jarvis.Domain.Conversations;
+using Jarvis.Domain.Events;
 using Jarvis.Domain.Runs;
 using Jarvis.Domain.Settings;
 using Jarvis.Domain.ToolCalls;
@@ -24,4 +25,6 @@ public sealed class JarvisDbContext(DbContextOptions<JarvisDbContext> options, I
     public DbSet<JarvisLlmSettings> LlmSettings => Set<JarvisLlmSettings>();
 
     public DbSet<UserPreApprovedTool> PreApprovedTools => Set<UserPreApprovedTool>();
+
+    public DbSet<BusEvent> BusEvents => Set<BusEvent>();
 }
