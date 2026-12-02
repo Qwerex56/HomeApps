@@ -6,9 +6,11 @@ using Jarvis.Domain.Events;
 namespace Jarvis.Application.Events;
 
 /// <summary>
-/// household-events 2.7: a plugin's message, whose .NET type JARVIS does not have, as a bus event. One that names a
-/// person (<c>userId</c>) is that account's alone; else it is its household's (<c>householdId</c>), for members. The
-/// plugin checked the right to write it. A message naming neither is not recorded.
+/// household-events 2.7: a plugin's message, whose .NET type JARVIS does not have, as a bus event. The server picks the
+/// scope by a fixed rule (ADR, event inventory): one that names a person (<c>userId</c>) is that account's alone, the
+/// narrower audience even with a <c>householdId</c>; else it is its household's, for members. The plugin checked the
+/// right to write it. A message naming neither, or a person it cannot read, is not recorded. Only identifiers are kept
+/// as data (2.1): the receiver fetches the details with its own rights.
 /// </summary>
 public static class PluginEventTranslation
 {
@@ -36,7 +38,10 @@ public static class PluginEventTranslation
 
         var userId = Id(message, "userId");
         var householdId = Id(message, "householdId");
-        if (userId is null && householdId is null)
+
+        // A person who is named but unreadable must not turn a private item into the whole household's.
+        var unreadablePerson = userId is null && message.TryGetProperty("userId", out var person) && person.ValueKind != JsonValueKind.Null;
+        if (unreadablePerson || (userId is null && householdId is null))
         {
             return null;
         }
@@ -52,13 +57,19 @@ public static class PluginEventTranslation
             $"{pluginId}: {name}",
             account ? EventVisibility.OwnerOnly : EventVisibility.Member,
             at,
-            message.GetRawText());
+            Identifiers(message));
     }
 
     private static Guid? Id(JsonElement message, string name) =>
         message.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.TryGetGuid(out var id) && id != Guid.Empty
             ? id
             : null;
+
+    /// <summary>The top-level fields that are GUIDs; text, numbers and nested values never reach the bus.</summary>
+    private static string Identifiers(JsonElement message) =>
+        JsonSerializer.Serialize(message.EnumerateObject()
+            .Where(p => p.Value.ValueKind == JsonValueKind.String && p.Value.TryGetGuid(out _))
+            .ToDictionary(p => p.Name, p => p.Value.GetGuid()));
 
     private static string Snake(string name)
     {

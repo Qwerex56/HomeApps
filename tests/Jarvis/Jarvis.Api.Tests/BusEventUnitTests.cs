@@ -2,6 +2,7 @@ using System.Text.Json;
 using HomeApps.Contracts.Devices;
 using HomeApps.Contracts.Households;
 using HomeApps.Contracts.Notifications;
+using Jarvis.Application.Accounts.ForgetUser;
 using Jarvis.Application.Events;
 using Jarvis.Application.Events.RecordBusEvent;
 using Jarvis.Application.Gateway;
@@ -65,6 +66,59 @@ public sealed class BusEventUnitTests
     [InlineData("HomeApps.Contracts.Notifications.NotificationRequested", null)]
     public void Only_plugins_own_messages_are_bound(string type, string? exchange) =>
         Assert.Equal(exchange, PluginEventTranslation.ExchangeOf(type));
+
+    [Fact]
+    public void A_plugin_events_data_keeps_identifiers_only()
+    {
+        var (household, task, by) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var message = JsonSerializer.SerializeToElement(new
+        {
+            taskId = task, householdId = household, completedBy = by, title = "tajne", count = 3,
+            nested = new { note = "tajne" }, names = new List<string> { "Ewa" },
+        });
+
+        var command = PluginEventTranslation.From("todo", "HomeApps.Todo.Contracts.TaskCompleted", message, Now)!;
+
+        var data = JsonSerializer.Deserialize<Dictionary<string, Guid>>(command.DataJson!)!;
+        Assert.Equal("completedBy,householdId,taskId", string.Join(',', data.Keys.Order(StringComparer.Ordinal)));
+        Assert.Equal((task, household, by), (data["taskId"], data["householdId"], data["completedBy"]));
+        Assert.DoesNotContain("tajne", command.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_plugin_message_naming_a_person_never_reaches_the_household()
+    {
+        var (household, user) = (Guid.NewGuid(), Guid.NewGuid());
+        RecordBusEventCommand? Translate(object message) =>
+            PluginEventTranslation.From("notes", "Notes.NoteAdded", JsonSerializer.SerializeToElement(message), Now);
+
+        var personal = Translate(new { householdId = household, userId = user })!;
+        var shared = Translate(new { householdId = household, userId = (Guid?)null })!;
+
+        Assert.Equal((EventScope.Account, (Guid?)null, (Guid?)user, EventVisibility.OwnerOnly), (personal.Scope, personal.HouseholdId, personal.UserId, personal.Visibility));
+        Assert.Equal((EventScope.Household, (Guid?)household, (Guid?)null, EventVisibility.Member), (shared.Scope, shared.HouseholdId, shared.UserId, shared.Visibility));
+        Assert.Null(Translate(new { householdId = household, userId = "someone" }));
+        Assert.Null(Translate(new { householdId = household, userId = Guid.Empty }));
+        Assert.Null(Translate(new { title = "x" }));
+    }
+
+    [Fact]
+    public async Task Forget_me_purges_the_persons_bus_events_only()
+    {
+        var (person, other, household) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var events = new FakeBusEventRepository();
+        void Add(EventScope scope, Guid? userId) => events.Add(BusEvent.Record(
+            scope, household, userId, "households", "t", "s", EventVisibility.Member, false, null, Now, Now));
+        Add(EventScope.Account, person);
+        Add(EventScope.Household, person);
+        Add(EventScope.Account, other);
+        Add(EventScope.Household, null);
+        var handler = new ForgetUserHandler(new FakeRunRepository(), new DecideHandlerTests.NoConversations(), new FakePreApprovedToolStore(), events);
+
+        await handler.Handle(new ForgetUserCommand(person), CancellationToken.None);
+
+        Assert.Equal([other, null], events.Events.Select(e => e.UserId));
+    }
 
     [Fact]
     public async Task Core_messages_become_bus_events_and_notifications_one_per_recipient()
