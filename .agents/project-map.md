@@ -1,6 +1,6 @@
 # HomeApps Project Map
 
-- **HEAD**: `8222a94` (branch `feat/fix-3.0-post-release`), last updated 2026-11-26 (refreshed from `43af4d4`; fix-3.0-post-release stages done)
+- **HEAD**: `6290274` (branch `feat/household-events-s1`), last updated 2026-12-02 (incremental from `8222a94`; added devboard/household-events specs, firmware C3 dir, Jarvis LLM settings, Devices pending settings)
 - **Stack**: .NET 10 (`HomeApps.slnx`), Vue 3 + TypeScript (`src/Web`), PostgreSQL, RabbitMQ (MassTransit), SignalR, MCP (`ModelContextProtocol.AspNetCore`). npm scope `@home-apps/*`.
 - **API versioning**: every service serves `/v1/...` (`MapVersionedGroup`, `EndpointExtensions.MapVersionedEndpoints`); legacy unversioned routes answer with `Deprecation`/`Sunset` (2028-01-01). Unversioned by design: OAuth and sockets. Clients and tests use `/v1`.
 - **Tools**: Mac Device Emulator (`tools/mac-device-emulator/MacDeviceEmulator.slnx`).
@@ -48,13 +48,16 @@ Each service has 4 layers: `<Svc>.Domain`, `<Svc>.Application`, `<Svc>.Infrastru
   - Domain & State: `src/Devices/Devices.Domain/Devices/` (`Device.cs`, `DeviceState.cs` [status.lowBattery, hysteresis, ApplyValues / changed], `StatusOutcome.cs`, `StatusReport.cs`), `Descriptors/` (`DeviceDescriptor.cs`, `DescriptorParser.cs`)
   - Application & Stream: `src/Devices/Devices.Application/Common/DeviceViews.cs` (`DeviceDescriptorView` at line 145), `Abstractions/IDeviceStream.cs`, `Abstractions/DeviceStreamMessage.cs`, `Frames/ProcessFrames/ProcessFramesHandler.cs`, `Heartbeat/CheckHeartbeats/CheckHeartbeatsHandler.cs`
   - Realtime SSE: `src/Devices/Devices.Api/Stream/` (`DeviceStream.cs`, `StreamSubscription.cs`)
+  - Pending settings & row version: `Devices.Domain/Devices/DeviceState.cs`, `Devices.Application/Frames/ReportResponseView.cs`, `Devices.Infrastructure/Persistence/Configurations/DeviceStateConfiguration.cs` (migrations `20261127222248_DeviceStatePendingSettings`, `20261127223304_DeviceStateRowVersion`); sleepy devices: `Devices.Application/Frames/ProcessFrames/`, tests `SleepyDownlinkTests.cs`, `Devices.Api.Tests/SleepyReportTests.cs`
 - **`src/Jarvis/`** (`/jarvis`): AI assistant runs, conversations, external MCP gateway, tool confirmations, voice bridge.
   - Endpoints: `src/Jarvis/Jarvis.Api/Endpoints/` (`AssistantEndpoints.cs`, `ConversationEndpoints.cs` [rename: `Requests/RenameConversationRequest.cs`; list search `?q=`]; use cases `Jarvis.Application/Conversations/`); household ceilings & devices: `Jarvis.Infrastructure/Gateway/HouseholdsCeilings.cs`, `HouseholdDevices.cs`, `AuthDelegation.cs`
   - MCP Gateway: `src/Jarvis/Jarvis.Api/Gateway/McpGateway.cs`
   - Tool confirmations (pending call / approval): domain `Jarvis.Domain/ToolCalls/ToolCall.cs` (`Status` NeedsConfirmation → Done/Failed/Denied/Expired; `ConfirmBy` = +10 min `ConfirmationWindow`; `StatusAt(now)`), `ToolCallStatus.cs`, `ToolCallErrors.cs`; repo `Jarvis.Infrastructure/Persistence/ToolCallRepository.cs`; use cases `Jarvis.Application/ToolCalls/{AwaitConfirmation,AwaitExternalConfirmation,RecordCall}/` (`AwaitConfirmationHandler.cs` publishes to `IRunFeed`); execution `Jarvis.Infrastructure/Tools/GatewayToolExecutor.cs`; approval via bus `Jarvis.Infrastructure/Messaging/AssistantConfirmedConsumer.cs` (`AssistantConfirmed`); cards `Jarvis.Application/Common/Cards.cs`, `Jarvis.Application/Common/ActionView.cs`; live feed `Jarvis.Infrastructure/Live/RunFeed.cs` (`IRunFeed`).
   - Confirmation HTTP: `Jarvis.Api/Endpoints/AssistantEndpoints.cs` — `GET /confirmations?pending=` (line 39, group prefix not verified, handler `Jarvis.Application/Actions/ListPendingConfirmations/`), `POST /confirmations/{id}` decide (line 55, approve/deny). Person's own token only; connected apps refused (line 22-28).
   - Web: `src/Web/src/features/jarvis/` (`api.ts`, `ActionCard.vue`, `__tests__/ActionCard.spec.ts`). Chat plugin (`../HomeApps.Chat`) consumes the same endpoints: `Chat.Api/Endpoints/AssistantEndpoints.cs`, `Chat.Application/Assistant/ReceiveAnswer/`, `Chat.Web/src/api.ts` (`ActionStatus`, `decide(messageId, confirmationId, approve)`), `Chat.Web/src/timeline.ts`; realtime `Chat.Api/Realtime/HubRealtime.cs` (port `Chat.Application/Abstractions/IRealtime.cs`, `SendAsync(ChatSignal)`, `EvictAsync`).
-  - Voice WebSocket & Session: `src/Jarvis/Jarvis.Api/Voice/` (`VoiceEndpoint.cs` at `/jarvis/voice`, `VoiceSession.cs`)
+  - Voice WebSocket & Session: `src/Jarvis/Jarvis.Api/Voice/` (`VoiceEndpoint.cs` at `/jarvis/voice`, `VoiceSession.cs`, `TurnLeases.cs`)
+  - LLM backend (replaced Claude Code CLI brain): `Jarvis.Infrastructure/Brain/` (`OpenAiChatBrain.cs`, `OpenAiChatOptions.cs`, `OpenAiModelHealthCheck.cs`, `LlmSettingsStore.cs`, `ILlmConnection.cs`); settings domain `Jarvis.Domain/Settings/JarvisLlmSettings.cs`; endpoints `Jarvis.Api/Endpoints/LlmSettingsEndpoints.cs` (`Requests/SaveLlmSettingsRequest.cs`); web admin `src/Web/src/features/admin/pages/JarvisSettingsPage.vue`, `features/admin/llmSettings.ts`, `features/jarvis/JarvisSettingsDialog.vue`
+  - Pre-approved tools (per user): `Jarvis.Domain/Settings/UserPreApprovedTool.cs`, `Jarvis.Application/Abstractions/IPreApprovedToolStore.cs`, `Jarvis.Infrastructure/Persistence/PreApprovedToolStore.cs`; tests `tests/Jarvis/Jarvis.Api.Tests/PreApprovedToolsTests.cs`, `VoiceTurnConsentTests.cs`
 - **`src/Contracts/`**: `HomeApps.Contracts` (`IIntegrationEvent` records, e.g. `DeviceStateChanged`).
 - **`src/BuildingBlocks/`**: `HomeApps.BuildingBlocks.{Domain,Application,Infrastructure,Api,Mcp}`, `HomeApps.Plugins`, `HomeApps.Plugins.Hosting`.
 - **`src/Web/`**: Vue 3 SPA, API calls on `/v1` paths (`src/api/http.ts`), plugin UI SDK `@home-apps/plugin-sdk` (`src/features/{account,admin,auth,devices,home,homemix,households,jarvis,notifications,plugins,wall,widgets}`, `src/api/types/`, `src/api/errorMessage.ts`, `src/shared/i18n/pl.json`).
@@ -80,7 +83,7 @@ Each service has 4 layers: `<Svc>.Domain`, `<Svc>.Application`, `<Svc>.Infrastru
     - Networking/WS: `Services/VoiceWebSocket.cs`, `Services/DeviceWebSocket.cs`, `Services/HomeAppsClient.cs`
     - Abstractions: `Abstractions/` (`IUtteranceGate.cs`, `ISpeechInput.cs`, `ISessionLockMonitor.cs`, `IVoiceWebSocket.cs`, `IListeningIndicator.cs`)
     - Protocol & Config: `Protocol/` (`Descriptors.cs`, `ProtocolMessages.cs`, `VoiceMessage.cs`), `Configuration/` (`EmulatorOptions.cs`, `EmulatorStorage.cs`)
-  - Tests: `tools/mac-device-emulator/tests/MacDeviceEmulator.Tests/`
+  - Tests: `tools/mac-device-emulator/tests/MacDeviceEmulator.Tests/` (`DevicesTests.cs`, `HomeAppsClientReportTests.cs`)
 
 ## Tests (`tests/`)
 - Per-service: `tests/{Accounts,Auth,Devices,HomeMix,Households,Jarvis,Notifications}/*.Tests` (incl. `tests/Devices/Devices.Application.Tests/Devices/JarvisTabBackendTests.cs`)
@@ -88,7 +91,8 @@ Each service has 4 layers: `<Svc>.Domain`, `<Svc>.Application`, `<Svc>.Infrastru
 - JWT test helper: `TestJwt.CreateToken` / `TestJwt.CreateTokenWithClient`
 
 ## Specs, Docs & Agent Overrides
-- **`specs/`** (owner + `/spec-debate` write; agents read only): `household-jarvis-devices.md` + `-adr.md`, `household-planner.md` + `-adr.md`, `release-3.0.md` + `release-3.0-adr.md` (3.0 stages 0-4, all merged), `fix-3.0-post-release.md` + `-adr.md` (post-release fix), `_TEMPLATE.md`, `CLAUDE_PROJECT_INSTRUCTIONS.md`
+- **`specs/`** (owner + `/spec-debate` write; agents read only): `household-jarvis-devices.md` + `-adr.md`, `household-planner.md` + `-adr.md`, `release-3.0.md` + `release-3.0-adr.md` (3.0 stages 0-4, all merged), `fix-3.0-post-release.md` + `-adr.md`, `devboard.md` + `-adr.md`, `devboard-household.md` + `-adr.md`, `household-events.md` + `-adr.md` (branch `feat/household-events-s1`), `jarvis-desktop-rework.md` + `-adr.md`, `jarvis-model-per-scope.md` (spec only), `_TEMPLATE.md`, `CLAUDE_PROJECT_INSTRUCTIONS.md`
+- **Firmware (ESP32-C3, new)**: `firmware/homeapps-device/` (`src/homeapps_device.c`, `src/homeapps_transport_ble.c`, `src/homeapps_internal.h`, `CMakeLists.txt`, `Kconfig`); power-lab tests `firmware/tests/c3-power-lab/main/main.c`; CI `.github/workflows/firmware.yml`; docs `docs/ble-bridge.md`, `docs/c3-power-lab.md`, `docs/devices-protocol.md`; plan `plans/features/esp32-c3-test.md`
 - **Stage progress**: `.agents/STATUS.md` (committed, Coordinator only). Release 3.0 runs `/run-feature @specs/release-3.0.md --base master "Stage N"`, branches `feat/release-3.0-stage-N`. Stage 4 row: PR #76 merged.
 - **Changelog & upgrade notes**: `CHANGELOG.md` (`### Upgrading` section per release; 3.0 stage 1 added the avatars volume and migrations; `docs/homemix.md`, `docs/accounts.md`, `docs/development.md` touched in stage 3).
 - **Release CI**: `.github/workflows/release.yaml` (added in 3.0 stage 4; see `docs/working-with-the-repo.md#releases`). `HomeApps.slnx` no longer lists `.env` as a solution item.
