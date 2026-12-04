@@ -13,6 +13,7 @@ import { useSubmit } from '@/shared/composables/useSubmit'
 import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
 import { householdKeys, householdsApi } from '@/features/households/api'
+import { assistantKeys } from '@/features/devices/api'
 
 // household-events Q1: the server Owner's upper limit for every household's event bus history.
 const { t } = useI18n()
@@ -36,7 +37,11 @@ async function save() {
   })
   if (!ok) return
   toast.add({ severity: 'success', summary: t('admin.households.eventSettings.saved'), life: 3000 })
-  await queryClient.invalidateQueries({ queryKey: householdKeys.serverSettings })
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: householdKeys.serverSettings }),
+    // Every household's JARVIS tab validates against this limit.
+    queryClient.invalidateQueries({ queryKey: assistantKeys.all }),
+  ])
 }
 </script>
 

@@ -223,13 +223,17 @@
       "not_waiting": "Ta akcja już nie czeka na potwierdzenie.",
       "not_asker": "Tylko osoba, która prosiła JARVIS-a, może potwierdzić tę akcję."
     },
+    "households": {
+      "not_found": "Nie ma takiego domu."
+    },
     "jarvis": {
       "conversation_not_found": "Nie ma takiej rozmowy.",
       "conversation_title_invalid": "Nazwa rozmowy musi mieć od 1 do 80 znaków.",
       "action_not_found": "Nie ma takiej akcji.",
       "action_not_pending": "Ta akcja już nie czeka na potwierdzenie.",
       "action_expired": "Czas na potwierdzenie minął. Poproś jeszcze raz.",
-      "forbidden": "Tylko administrator może zmienić połączenie z modelem.",
+      "forbidden": "Nie masz do tego dostępu.",
+      "invalid_query": "Nieprawidłowe zapytanie o zdarzenia.",
       "llm_url": "Adres API musi być adresem http lub https, bez nazwy użytkownika i hasła.",
       "llm_model": "Podaj nazwę modelu.",
       "llm_timeout": "Limit czasu musi mieć od 1 do 120 sekund.",
