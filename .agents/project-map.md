@@ -8,10 +8,13 @@
 
 ## Build & Test
 - Build all (.NET, warnings = errors): `dotnet build HomeApps.slnx`
-- Unit tests (no Docker): `dotnet test tests/<Svc>/<Svc>.Domain.Tests --blame-hang-timeout 30s` (also `*.Application.Tests`, `HomeApps.BuildingBlocks.Tests`, `HomeApps.Plugins.Tests`, `ExternalConfirmationUnitTests` in `Jarvis.Api.Tests`). Run `Jarvis.Api.Tests` with `TZ=UTC`: on a non-UTC host 29 tests fail (4 remain under UTC); follow-up: UTC offset handling at `src/Jarvis/Jarvis.Application/Runs/Agent.cs:131`
+- Unit tests (no Docker): `dotnet test tests/<Svc>/<Svc>.Domain.Tests --blame-hang-timeout 30s` (also `*.Application.Tests`, `HomeApps.BuildingBlocks.Tests`, `HomeApps.Plugins.Tests`, `ExternalConfirmationUnitTests` in `Jarvis.Api.Tests`). Run `Jarvis.Api.Tests` with `TZ=UTC` (many more fail on a non-UTC host). Baseline on `master` with Docker (2026-12-04): 6 failures (2 `ExternalConfirmationUnitTests`, 2 `GatewayTests`, 1 `PreApprovedToolsTests`, `AutomationApiTests.Retention_and_forget_me_clean_the_database`); follow-up: UTC offset handling at `src/Jarvis/Jarvis.Application/Runs/Agent.cs:131`
 - Integration/API tests (requires Docker): `dotnet test HomeApps.slnx --blame-hang-timeout 120s`
 - Mac Emulator: `dotnet build tools/mac-device-emulator/MacDeviceEmulator.slnx` & `dotnet test tools/mac-device-emulator/tests/MacDeviceEmulator.Tests/MacDeviceEmulator.Tests.csproj`
 - Web: `cd src/Web && npm run type-check && npx eslint . && npm run test:run`
+- EF model drift: `dotnet tool restore && dotnet ef migrations has-pending-model-changes -p src/<Svc>/<Svc>.Infrastructure -s src/<Svc>/<Svc>.Infrastructure` (`*.Api` as `-s` fails: no EF Design)
+- HomeMix packages: `cd src/Web/homemix && npm ci && npm run build` (build fails without `npm ci`)
+- Kit for plugin repos: `scripts/pack.sh` without a `NUGET_PACKAGES` override (with one, `~/.nuget/packages` keeps the stale same-version copy)
 - Versioning tests: `tests/<Svc>/<Svc>.Api.Tests/VersioningTests.cs` (dual route, legacy headers, unversioned sockets)
 - OpenAPI types: `cd src/Web && npm run api:types`
 
