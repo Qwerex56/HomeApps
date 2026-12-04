@@ -12,6 +12,11 @@ Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`
 - **`jarvis_events`:** a read-only gateway tool that reads the bus's history with the caller's rights (a connected app
   only with "Read events").
 
+- **Official add-ons:** Pomodoro 1.3.0 announces `timer.started`, `timer.paused` and `timer.finished` and gets the JARVIS
+  tools `pomodoro_timer`, `pomodoro_start`, `pomodoro_pause` and `pomodoro_reset`; Pogoda 1.2.0 announces
+  `place.changed` and gets `pogoda_set_place` (Admins). Both need HomeApps 3.1.0.
+- **HomeMix tool scripts** write documents with `expiresAt`, as the bridge does.
+
 ### Changed
 
 - **HomeMix:** an add-on may declare up to 40 tools (was 20), and a tool's answer is cut at 12 000 characters (was 4000).
