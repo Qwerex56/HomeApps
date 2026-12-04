@@ -28,12 +28,15 @@ internal sealed partial class HouseholdsRoles(
     private readonly ConcurrentDictionary<Guid, int> _changes = new();
 
     public async Task<HouseholdRole?> GetRoleAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
-        (await MembersAsync(householdId, cancellationToken)).TryGetValue(userId, out var role) ? role : null;
+        (await MembersAsync(householdId, cancellationToken)).TryGetValue(userId, out var member) ? member.Role : null;
+
+    public async Task<string?> GetNameAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
+        (await MembersAsync(householdId, cancellationToken)).TryGetValue(userId, out var member) ? member.Name ?? member.DisplayName : null;
 
     public async Task<IReadOnlyList<Guid>> ListAdminsAsync(Guid householdId, CancellationToken cancellationToken) =>
-        [.. (await MembersAsync(householdId, cancellationToken)).Where(m => m.Value >= HouseholdRole.Admin).Select(m => m.Key)];
+        [.. (await MembersAsync(householdId, cancellationToken)).Where(m => m.Value.Role >= HouseholdRole.Admin).Select(m => m.Key)];
 
-    private async Task<IReadOnlyDictionary<Guid, HouseholdRole>> MembersAsync(Guid householdId, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<Guid, View>> MembersAsync(Guid householdId, CancellationToken cancellationToken)
     {
         var members = cache.TryGetValue(Key(householdId), out Cached? known) && known is not null
             ? known.Members
@@ -50,10 +53,10 @@ internal sealed partial class HouseholdsRoles(
 
     private static (string, Guid) Key(Guid householdId) => (nameof(HouseholdsRoles), householdId);
 
-    private async Task<IReadOnlyDictionary<Guid, HouseholdRole>?> LoadAsync(Guid householdId, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<Guid, View>?> LoadAsync(Guid householdId, CancellationToken cancellationToken)
     {
         var before = _changes.GetValueOrDefault(householdId);
-        IReadOnlyDictionary<Guid, HouseholdRole>? members = null;
+        IReadOnlyDictionary<Guid, View>? members = null;
         try
         {
             var settings = options.Value;
@@ -64,13 +67,13 @@ internal sealed partial class HouseholdsRoles(
             using var response = await http.SendAsync(request, cancellationToken);
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
-                members = new Dictionary<Guid, HouseholdRole>();
+                members = new Dictionary<Guid, View>();
             }
             else
             {
                 response.EnsureSuccessStatusCode();
                 var views = await response.Content.ReadFromJsonAsync<List<View>>(Json, cancellationToken);
-                members = views?.Where(v => v.IsActive).ToDictionary(v => v.UserId, v => v.Role);
+                members = views?.Where(v => v.IsActive).ToDictionary(v => v.UserId);
             }
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
@@ -86,9 +89,9 @@ internal sealed partial class HouseholdsRoles(
         return members;
     }
 
-    private sealed record Cached(IReadOnlyDictionary<Guid, HouseholdRole>? Members);
+    private sealed record Cached(IReadOnlyDictionary<Guid, View>? Members);
 
-    private sealed record View(Guid UserId, HouseholdRole Role, bool IsActive = true);
+    private sealed record View(Guid UserId, HouseholdRole Role, bool IsActive = true, string? Name = null, string? DisplayName = null);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The members of household {HouseholdId} did not load; its events are held back for now.")]
     private partial void LogUnreadable(Guid householdId, Exception exception);

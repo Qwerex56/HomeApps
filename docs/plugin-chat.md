@@ -103,6 +103,18 @@ made it) renames it, removes people and archives it; a keeper who leaves names t
 Steps 1 to 4 and 6 were run in a browser against `compose.prod.yaml` + `compose.smoke.yaml` (after `scripts/smoke.sh`
 passed) with the plugin started as above; push on a real phone is yours to try.
 
+## Automation approvals
+
+When a Member's household automation needs an Admin's approval (see [jarvis.md](jarvis.md#household-events-automations-and-the-event-gateway)),
+the chat posts a card in "Dom" with the automation's name, its author, a short summary of the flow and the webhook host
+(if any), and "Zatwierdź" / "Odrzuć" buttons for Admins. The decision is final in JARVIS: the card then shows who
+decided, and an older card for the same automation is marked as superseded by a later save. Only Admin+ can
+decide (`chat.moderate`); the card has no reason field, the web app has one. Without this plugin the approval stays in
+the household's Automations panel.
+
+The card needs the `AutomationApprovalRequested`, `AutomationApprovalDecided` and `AutomationApprovalSubmitted`
+contracts: after a HomeApps change to contracts run `scripts/pack.sh` in HomeApps before building this plugin.
+
 ## Backups
 
 Messages are in Postgres (`homeapps_chat`, taken by `pg_dumpall` with everything else); photos and films are only in

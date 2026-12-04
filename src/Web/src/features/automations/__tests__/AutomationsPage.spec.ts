@@ -85,4 +85,23 @@ describe('Automatyzacje domu (2.26, 2.29)', () => {
     expect(list).toHaveBeenCalledWith('h1')
     expect(wrapper.text()).toContain('Światło w salonie')
   })
+
+  it('lets only an admin approve a waiting automation (2.27)', async () => {
+    const waiting = { ...automation('Ogrzewanie'), enabled: false, approvalStatus: 'Pending' as const }
+    vi.spyOn(automationsApi, 'list').mockResolvedValue([waiting])
+    vi.spyOn(automationsApi, 'catalog').mockResolvedValue({ triggers: [], actions: [] } as never)
+    vi.spyOn(householdsApi, 'names').mockResolvedValue([])
+    const decide = vi.spyOn(automationsApi, 'decide').mockResolvedValue(waiting)
+
+    const member = render('Member')
+    await flushPromises()
+    expect(member.find('[data-test="approve"]').exists()).toBe(false)
+    member.unmount()
+
+    const admin = render('Admin')
+    await flushPromises()
+    await admin.find('[data-test="approve"]').trigger('click')
+
+    expect(decide).toHaveBeenCalledWith(waiting.id, true, null, waiting.updatedAt)
+  })
 })

@@ -3,6 +3,7 @@ using HomeApps.BuildingBlocks.Api.Endpoints;
 using HomeApps.BuildingBlocks.Application.Abstractions;
 using Jarvis.Api.Requests;
 using Jarvis.Application.Automations;
+using Jarvis.Application.Automations.DecideApproval;
 using Jarvis.Application.Automations.DeleteAutomation;
 using Jarvis.Application.Automations.GetCatalog;
 using Jarvis.Application.Automations.ListAutomations;
@@ -38,6 +39,10 @@ internal sealed class AutomationEndpoints : IEndpoint
 
         api.MapPatch("/{id:guid}/enabled", async (Guid id, ToggleAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
             (await sender.Send(new ToggleAutomationCommand(user.RequiredUserId, id, body.Enabled), ct)).ToHttpResult())
+            .Produces<AutomationView>();
+
+        api.MapPost("/{id:guid}/decide", async (Guid id, DecideAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new DecideApprovalCommand(user.RequiredUserId, id, body.Approve, body.Reason, SeenAt: body.ExpectedUpdatedAt), ct)).ToHttpResult())
             .Produces<AutomationView>();
 
         api.MapDelete("/{id:guid}", async (Guid id, ICurrentUser user, ISender sender, CancellationToken ct) =>

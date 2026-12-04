@@ -156,6 +156,9 @@ export const automationsApi = {
   async setEnabled(id: string, enabled: boolean) {
     return (await http.patch<Automation>(`${base}/${id}/enabled`, { enabled })).data
   },
+  async decide(id: string, approve: boolean, reason: string | null, expectedUpdatedAt: string) {
+    return (await http.post<Automation>(`${base}/${id}/decide`, { approve, reason, expectedUpdatedAt })).data
+  },
   async remove(id: string) {
     await http.delete(`${base}/${id}`)
   },

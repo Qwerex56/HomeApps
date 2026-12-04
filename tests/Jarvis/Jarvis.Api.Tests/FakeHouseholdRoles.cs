@@ -18,6 +18,9 @@ internal sealed class FakeHouseholdRoles : IHouseholdRoles
     public Task<IReadOnlyList<Guid>> ListAdminsAsync(Guid householdId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Guid>>([.. Set.Where(m => m.Key.Household == householdId && m.Value >= HouseholdRole.Admin).Select(m => m.Key.User)]);
 
+    public Task<string?> GetNameAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult<string?>(Set.ContainsKey((householdId, userId)) ? "Ala" : null);
+
     public void Forget(Guid householdId)
     {
     }

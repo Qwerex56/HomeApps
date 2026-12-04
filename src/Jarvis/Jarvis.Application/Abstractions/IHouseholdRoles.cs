@@ -13,6 +13,10 @@ public interface IHouseholdRoles
     /// <exception cref="HouseholdRolesUnavailableException">Households did not answer.</exception>
     Task<IReadOnlyList<Guid>> ListAdminsAsync(Guid householdId, CancellationToken cancellationToken);
 
+    /// <summary>How the household names the person, or <c>null</c> when it cannot tell.</summary>
+    /// <exception cref="HouseholdRolesUnavailableException">Households did not answer.</exception>
+    Task<string?> GetNameAsync(Guid householdId, Guid userId, CancellationToken cancellationToken);
+
     /// <summary>Something about the household's people changed: what is cached about it goes.</summary>
     void Forget(Guid householdId);
 }

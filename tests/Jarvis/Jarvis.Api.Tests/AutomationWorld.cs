@@ -61,7 +61,7 @@ internal sealed class AutomationWorld : IDisposable
 
     public static FlowCondition Cold() => new("and", [new FlowRule("temperature", "lt", JsonElement.Parse("19"))]);
 
-    public SaveAutomationHandler Saver() => new(Automations, Access, Tools, Roles, new SsrfGuard(), new FixedTime(Now));
+    public SaveAutomationHandler Saver() => new(Automations, Access, Tools, Roles, new SsrfGuard(), Bus, new FixedTime(Now));
 
     public Automation Add(Guid author, params FlowAction[] actions) => Add(author, Temperature(), Cold(), actions);
 

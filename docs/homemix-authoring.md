@@ -91,6 +91,7 @@ capability and every origin is shown to the installer, and adding one later make
 - **`requires.homeApps`** is the oldest HomeApps your add-on works with. Raise it when you use something newer.
 - **`targets`** (`Household`, `User`) is both by default. Leave it out unless the add-on makes no sense on a personal
   account, or in a household.
+- **`events`**: `publishes` and `listens`, each with the type and what its data holds (`{ "publishes": [{ "type": "...", "summary": {...}, "data": {...} }], "listens": [...] }`). An add-on may only announce (`POST /homemix/api/v1/installations/{id}/events`, 60 a minute per installation) the types it declares; an undeclared type gets `400 homemix.undeclared_event`. A new type in an update asks the installer again. The installer sees both lists on the consent screen.
 - **`icon`** is a [PrimeIcons](https://primevue.org/icons/) name.
 - **`pages`** and **`widgets`**: see [step 3](#3-pages-widgets-and-the-look).
 - **`capabilities`**: `storage.household`, `storage.user`, `household.members`, `notify`.

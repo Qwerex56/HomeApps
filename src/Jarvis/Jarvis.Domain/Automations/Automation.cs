@@ -11,6 +11,7 @@ public sealed class Automation
 {
     public const int MaxNameLength = 100;
     public const int MaxErrorLength = 500;
+    public const int MaxReasonLength = 300;
     public const int FailureLimit = 5;
 
     private Automation() { }
@@ -99,7 +100,7 @@ public sealed class Automation
         ConsecutiveFailures = 0;
         DisabledByFailures = false;
         LastError = null;
-        UpdatedAt = now;
+        UpdatedAt = Stamp(now);
     }
 
     public bool IsConfirmed(FlowActions actions) =>
@@ -121,6 +122,47 @@ public sealed class Automation
         }
 
         Enabled = enabled;
+        // While a request waits the time of the last save names what the admin sees: switching off keeps it.
+        if (ApprovalStatus != ApprovalStatus.Pending)
+        {
+            UpdatedAt = now;
+        }
+
+        return FluentResults.Result.Ok();
+    }
+
+    /// <summary>
+    /// Whether the flow was saved after <paramref name="seen"/>, so a decision made on what was shown then is not about
+    /// this one. Compared in microseconds, which is what the database keeps.
+    /// </summary>
+    public bool ChangedSince(DateTimeOffset seen) => Stamp(seen) < Stamp(UpdatedAt);
+
+    private static DateTimeOffset Stamp(DateTimeOffset at) => at.AddTicks(-(at.Ticks % TimeSpan.TicksPerMicrosecond));
+
+    /// <summary>
+    /// household-events 2.27: an admin's answer to a waiting request. Approved, it runs with that admin's rights; rejected,
+    /// it stays off and tells its author why.
+    /// </summary>
+    public FluentResults.Result Decide(bool approve, Guid adminUserId, string? reason, DateTimeOffset now)
+    {
+        if (ApprovalStatus != ApprovalStatus.Pending)
+        {
+            return FluentResults.Result.Fail(AutomationErrors.NotPendingApproval);
+        }
+
+        var why = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        ApprovalStatus = approve ? ApprovalStatus.Approved : ApprovalStatus.Rejected;
+        ApprovalReason = why is { Length: > MaxReasonLength } ? why[..MaxReasonLength] : why;
+        Enabled = approve;
+        if (approve)
+        {
+            EffectiveUserId = adminUserId;
+            LastTriggerStateJson = null;
+            ConsecutiveFailures = 0;
+            DisabledByFailures = false;
+            LastError = null;
+        }
+
         UpdatedAt = now;
         return FluentResults.Result.Ok();
     }
