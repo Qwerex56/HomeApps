@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import Message from 'primevue/message'
 import ColorSchemeToggle from '@/shared/components/ColorSchemeToggle.vue'
 import { useMyAccount } from '@/features/account/api'
+import { useEventBusStream } from '@/features/events/useEventBusStream'
 import { useMixRealtime } from '@/features/homemix/realtime'
 import QuickLinks from '@/features/homemix/QuickLinks.vue'
 import NotificationBell from '@/features/notifications/NotificationBell.vue'
@@ -13,6 +14,8 @@ const { t } = useI18n()
 const { pending } = useMyAccount()
 // HomeMix realtime while signed in: notifications of add-ons show as toasts on any page (docs/homemix.md, "RealTime").
 useMixRealtime()
+// The one live connection to the event bus (household-events 2.11).
+useEventBusStream()
 
 // The main bar (2.4.1, U1): my account and administration live in the account menu, the store stands on the right.
 const links = [

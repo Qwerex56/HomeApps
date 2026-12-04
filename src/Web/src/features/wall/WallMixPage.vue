@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Message from 'primevue/message'
 import Skeleton from 'primevue/skeleton'
+import { useEventBusStream } from '@/features/events/useEventBusStream'
 import { useCurrentHousehold } from '@/features/households/useCurrentHousehold'
 import { useInstallations, type MixTarget } from '@/features/homemix/api'
 import MixFrame from '@/features/homemix/MixFrame.vue'
@@ -14,6 +15,7 @@ const props = defineProps<{ addon: string; path?: string }>()
 const { t } = useI18n()
 const { current } = useCurrentHousehold()
 useWakeLock()
+useEventBusStream()
 
 const target = computed<MixTarget | null>(() =>
   current.value ? { kind: 'Household', householdId: current.value.id } : null,

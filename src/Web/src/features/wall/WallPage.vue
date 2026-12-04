@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useEventBusStream } from '@/features/events/useEventBusStream'
 import { useCurrentHousehold } from '@/features/households/useCurrentHousehold'
 import { useWakeLock } from './useWakeLock'
 import { useMixRealtime } from '@/features/homemix/realtime'
@@ -27,6 +28,7 @@ const widgetHousehold = computed(() =>
 )
 const { cells, byKey } = useHouseholdBoard(widgetHousehold, 'Wall')
 useMixRealtime(() => current.value?.id)
+useEventBusStream()
 
 const fullscreen = ref(false)
 async function toggleFullscreen() {
