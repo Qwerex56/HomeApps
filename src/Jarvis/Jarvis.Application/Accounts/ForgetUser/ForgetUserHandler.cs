@@ -14,6 +14,7 @@ internal sealed class ForgetUserHandler(IRunRepository runs, IConversationReposi
         await preApprovedTools.ForgetAsync(command.UserId, cancellationToken);
         await busEvents.ForgetAsync(command.UserId, cancellationToken);
         await webhooks.ForgetAsync(command.UserId, cancellationToken);
+        await automations.ForgetTimeZoneAsync(command.UserId, cancellationToken);
         foreach (var automation in await automations.ListInvolvingAsync(command.UserId, cancellationToken))
         {
             if (automation.Scope == EventScope.Account)

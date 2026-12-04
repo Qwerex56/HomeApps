@@ -25,6 +25,13 @@ public interface IAutomationRepository
     /// <summary>The newest run of each of the automations that has one.</summary>
     Task<IReadOnlyList<AutomationRun>> ListLastRunsAsync(IReadOnlyCollection<Guid> automationIds, CancellationToken cancellationToken);
 
+    Task<AccountTimeZone?> FindTimeZoneAsync(Guid userId, CancellationToken cancellationToken);
+
+    void AddTimeZone(AccountTimeZone timeZone);
+
+    /// <summary>"Forget me": in the database at once.</summary>
+    Task ForgetTimeZoneAsync(Guid userId, CancellationToken cancellationToken);
+
     void Add(Automation automation);
 
     void AddRun(AutomationRun run);

@@ -3,6 +3,7 @@ using HomeApps.Contracts.Devices;
 using HomeApps.Contracts.HomeMix;
 using HomeApps.Contracts.Households;
 using Jarvis.Application.Automations.DisableAutomations;
+using Jarvis.Application.Automations.RememberTimeZone;
 using MassTransit;
 using MediatR;
 
@@ -13,6 +14,7 @@ public sealed class AutomationAccessConsumer(ISender sender) :
     IConsumer<DeviceRemoved>,
     IConsumer<HouseholdArchived>,
     IConsumer<UserDisabled>,
+    IConsumer<UserProfileUpdated>,
     IConsumer<AddonInstallationRemoved>
 {
     public Task Consume(ConsumeContext<DeviceRemoved> context)
@@ -35,6 +37,12 @@ public sealed class AutomationAccessConsumer(ISender sender) :
     {
         ArgumentNullException.ThrowIfNull(context);
         return sender.Send(new DisableAutomationsCommand("Konto wyłączono.", UserId: context.Message.UserId), context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<UserProfileUpdated> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return sender.Send(new RememberTimeZoneCommand(context.Message.UserId, context.Message.TimeZone), context.CancellationToken);
     }
 
     public Task Consume(ConsumeContext<AddonInstallationRemoved> context)

@@ -10,6 +10,19 @@ internal sealed class FakeAutomationRepository : IAutomationRepository
 
     public List<AutomationRun> Runs { get; } = [];
 
+    public List<AccountTimeZone> Zones { get; } = [];
+
+    public Task<AccountTimeZone?> FindTimeZoneAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Zones.FirstOrDefault(z => z.UserId == userId));
+
+    public void AddTimeZone(AccountTimeZone timeZone) => Zones.Add(timeZone);
+
+    public Task ForgetTimeZoneAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        Zones.RemoveAll(z => z.UserId == userId);
+        return Task.CompletedTask;
+    }
+
     public Task<Automation?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(Items.FirstOrDefault(a => a.Id == id));
 
     public Task<IReadOnlyList<Automation>> ListForHouseholdAsync(Guid householdId, CancellationToken cancellationToken) =>

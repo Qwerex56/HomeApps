@@ -147,14 +147,6 @@ public sealed class AutomationEngineUnitTests
     }
 
     [Fact]
-    public void Account_automation_without_a_zone_evaluates_the_window_in_UTC()
-    {
-        // Account automations have no timezone source (ADR: "household/account IANA timezone"); the handler falls back to UTC.
-        Assert.True(FlowDefinition.InWindow(new FlowTimeWindow("22:00", "06:00"), DateTimeOffset.Parse("2026-12-01T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture), TimeZoneInfo.Utc));
-        Assert.False(FlowDefinition.InWindow(new FlowTimeWindow("22:00", "06:00"), DateTimeOffset.Parse("2026-12-01T21:59:00Z", System.Globalization.CultureInfo.InvariantCulture), TimeZoneInfo.Utc));
-    }
-
-    [Fact]
     public void No_window_always_holds()
     {
         Assert.True(FlowDefinition.InWindow(null, DateTimeOffset.UnixEpoch, TimeZoneInfo.Utc));

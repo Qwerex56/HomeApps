@@ -22,6 +22,21 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Jarvis.Domain.Automations.AccountTimeZone", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("AccountTimeZones", (string)null);
+                });
+
             modelBuilder.Entity("Jarvis.Domain.Automations.Automation", b =>
                 {
                     b.Property<Guid>("Id")

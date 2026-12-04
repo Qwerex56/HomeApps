@@ -40,7 +40,9 @@ internal sealed class RunAutomationHandler(
         var (fires, state) = FlowDefinition.Edge(trigger, signal.Data, automation.LastTriggerStateJson, signal.Type == "device.state");
         automation.Observe(state);
         var ceiling = automation.HouseholdId is { } household ? await ceilings.GetAsync(household, cancellationToken) : null;
-        if (!fires || !FlowDefinition.InWindow(trigger.TimeWindow, signal.OccurredAt, Zone(ceiling?.TimeZone)))
+        var zone = ceiling is not null ? ceiling.TimeZone
+            : (await automations.FindTimeZoneAsync(automation.AuthorUserId, cancellationToken))?.TimeZone;
+        if (!fires || !FlowDefinition.InWindow(trigger.TimeWindow, signal.OccurredAt, Zone(zone)))
         {
             return Result.Ok();
         }
@@ -113,5 +115,7 @@ internal sealed class RunAutomationHandler(
             : null;
 
     private static TimeZoneInfo Zone(string? id) =>
-        id is not null && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone : TimeZoneInfo.Utc;
+        id is not null && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone)
+            ? zone
+            : TimeZoneInfo.FindSystemTimeZoneById(AccountTimeZone.Fallback);
 }

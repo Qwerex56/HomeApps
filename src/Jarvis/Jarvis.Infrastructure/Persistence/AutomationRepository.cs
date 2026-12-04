@@ -44,6 +44,14 @@ internal sealed class AutomationRepository(JarvisDbContext db) : IAutomationRepo
                     && !db.AutomationRuns.Any(n => n.AutomationId == r.AutomationId && n.StartedAt > r.StartedAt))
                 .ToListAsync(cancellationToken);
 
+    public Task<AccountTimeZone?> FindTimeZoneAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.AccountTimeZones.FirstOrDefaultAsync(z => z.UserId == userId, cancellationToken);
+
+    public void AddTimeZone(AccountTimeZone timeZone) => db.AccountTimeZones.Add(timeZone);
+
+    public Task ForgetTimeZoneAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.AccountTimeZones.Where(z => z.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+
     public void Add(Automation automation) => db.Automations.Add(automation);
 
     public void AddRun(AutomationRun run) => db.AutomationRuns.Add(run);

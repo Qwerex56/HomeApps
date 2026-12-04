@@ -33,5 +33,7 @@ public sealed class JarvisDbContext(DbContextOptions<JarvisDbContext> options, I
 
     public DbSet<Automation> Automations => Set<Automation>();
 
+    public DbSet<AccountTimeZone> AccountTimeZones => Set<AccountTimeZone>();
+
     public DbSet<AutomationRun> AutomationRuns => Set<AutomationRun>();
 }
