@@ -1,6 +1,17 @@
 # Changelog
 
-Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>` (`V<version>` from 3.0).
+Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`; the tag builds the release and publishes the npm packages.
+
+## Unreleased
+
+### Changed
+
+- **Updating a server:** `scripts/build.sh --up` builds the core images one after another instead of all at once, and
+  the Dockerfiles keep NuGet and npm downloads in Docker's build cache, so an update only downloads what changed.
+  Image tags in `compose.prod.yaml` no longer carry the version.
+- **Releasing:** `node scripts/version.mjs <x.y.z>` sets the version everywhere (`--check` verifies it). One tag
+  `v<x.y.z>` now builds the release (images included) and publishes the HomeMix npm packages; `homemix-v*` tags are
+  no longer needed.
 
 ## 3.1.1
 
