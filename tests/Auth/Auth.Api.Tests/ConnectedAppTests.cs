@@ -87,6 +87,70 @@ public sealed class ConnectedAppTests(AuthApiFactory api) : IClassFixture<AuthAp
         Assert.Equal("invalid_grant", refresh.Body.GetProperty("error").GetString());
     }
 
+    [Fact]
+    public async Task The_event_consent_is_listed_and_stays_in_the_tokens_until_the_session_ends()
+    {
+        using var client = api.CreateClient(new() { AllowAutoRedirect = false });
+        var person = await PersonAsync(client);
+        var app = await RegisterAppAsync(client);
+        var pkce = Pkce.New();
+        var home = Guid.NewGuid();
+
+        using var decision = await Send(client, HttpMethod.Post, "/auth/oauth/consent", person, new
+        {
+            responseType = "code", clientId = app, redirectUri = Redirect, codeChallenge = pkce.Challenge,
+            codeChallengeMethod = "S256", resource = Resource, allow = true,
+            eventsRead = true, eventsWebhook = true, eventsHouseholdIds = new[] { home }, eventsWebhookHost = "agent.example.com",
+        });
+        var location = new Uri((await decision.ReadJsonAsync()).GetProperty("location").GetString()!);
+        var code = QueryHelpers.ParseQuery(location.Query)["code"].ToString();
+        var tokens = await TokenAsync(client, new()
+        {
+            ["grant_type"] = "authorization_code", ["client_id"] = app, ["code"] = code,
+            ["redirect_uri"] = Redirect, ["code_verifier"] = pkce.Verifier, ["resource"] = Resource,
+        });
+        var refreshed = await TokenAsync(client, new()
+        {
+            ["grant_type"] = "refresh_token", ["client_id"] = app, ["refresh_token"] = tokens.Body.GetProperty("refresh_token").GetString()!,
+        });
+
+        using var apps = await Send(client, HttpMethod.Get, "/auth/v1/me/apps", person);
+        var connected = Assert.Single((await apps.ReadJsonAsync()).EnumerateArray());
+        Assert.True(connected.GetProperty("eventsRead").GetBoolean());
+        Assert.False(connected.GetProperty("eventsLocation").GetBoolean());
+        Assert.Equal("agent.example.com", connected.GetProperty("eventsWebhookHost").GetString());
+        var id = connected.GetProperty("id").GetGuid();
+        foreach (var body in new[] { tokens.Body, refreshed.Body })
+        {
+            var access = new JsonWebToken(body.GetProperty("access_token").GetString());
+            Assert.Equal(id.ToString(), access.GetClaim("sid").Value);
+            Assert.Equal(home.ToString(), access.GetClaim("ev_hh").Value);
+            Assert.False(access.TryGetClaim("ev_loc", out _));
+        }
+
+        using var disconnect = await Send(client, HttpMethod.Delete, $"/auth/v1/me/sessions/{id}", person);
+        Assert.True(disconnect.IsSuccessStatusCode);
+        using var after = await Send(client, HttpMethod.Get, "/auth/v1/me/apps", person);
+        Assert.Empty((await after.ReadJsonAsync()).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Refusing_an_app_redirects_even_with_an_unfinished_webhook_choice()
+    {
+        using var client = api.CreateClient();
+        var person = await PersonAsync(client);
+        var app = await RegisterAppAsync(client);
+
+        using var decision = await Send(client, HttpMethod.Post, "/auth/oauth/consent", person, new
+        {
+            responseType = "code", clientId = app, redirectUri = Redirect, codeChallenge = Pkce.New().Challenge,
+            codeChallengeMethod = "S256", resource = Resource, allow = false, eventsWebhook = true, eventsWebhookHost = "",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, decision.StatusCode);
+        Assert.Contains("access_denied", (await decision.ReadJsonAsync()).GetProperty("location").GetString(), StringComparison.Ordinal);
+    }
+
     private const string DesktopClient = "homeapps-desktop";
     private const string DesktopRedirect = "http://127.0.0.1:50456/callback";
 
