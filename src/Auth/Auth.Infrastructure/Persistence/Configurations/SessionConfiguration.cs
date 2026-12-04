@@ -13,6 +13,7 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         builder.Property(s => s.Id).ValueGeneratedNever();
         builder.Property(s => s.Method).HasConversion<string>().HasMaxLength(Converters.EnumLength);
         builder.Property(s => s.Audience).HasMaxLength(Session.AudienceMaxLength);
+        builder.MapEventGrant();
 
         builder.ComplexProperty(s => s.Client, client =>
         {

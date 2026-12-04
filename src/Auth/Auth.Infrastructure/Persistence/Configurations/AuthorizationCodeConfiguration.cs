@@ -18,6 +18,7 @@ internal sealed class AuthorizationCodeConfiguration : IEntityTypeConfiguration<
         builder.Property(c => c.RedirectUri).HasMaxLength(AppClient.RedirectUriMaxLength);
         builder.Property(c => c.CodeChallenge).HasMaxLength(Pkce.MaxLength);
         builder.Property(c => c.Audience).HasMaxLength(Session.AudienceMaxLength);
+        builder.MapEventGrant();
 
         // Redeeming twice at the same moment: only one wins, the other fails on the version (OAuth 2.1, single use).
         builder.Property<uint>("Version").IsRowVersion();

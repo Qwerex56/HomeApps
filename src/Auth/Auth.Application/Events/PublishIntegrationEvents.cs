@@ -14,8 +14,17 @@ internal sealed class PublishIntegrationEvents(IEventBus bus) :
     IDomainEventHandler<DomainEvents.IdentityRegistered>,
     IDomainEventHandler<DomainEvents.IdentitySignedIn>,
     IDomainEventHandler<DomainEvents.IdentityEmailChanged>,
-    IDomainEventHandler<DomainEvents.IdentityRoleChanged>
+    IDomainEventHandler<DomainEvents.IdentityRoleChanged>,
+    IDomainEventHandler<DomainEvents.AppSessionEnded>
 {
+    public Task Handle(DomainEventNotification<DomainEvents.AppSessionEnded> notification, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+
+        var e = notification.DomainEvent;
+        return bus.PublishAsync(new Contracts.AppSessionRevoked(e.SessionId, e.IdentityId, e.ClientId, e.At), cancellationToken);
+    }
+
     public Task Handle(DomainEventNotification<DomainEvents.IdentityRegistered> notification, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(notification);

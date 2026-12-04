@@ -78,6 +78,28 @@ namespace Auth.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("EventsAccount")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("EventsHouseholdIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<bool>("EventsLocation")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EventsRead")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EventsWebhook")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("EventsWebhookHost")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -289,6 +311,28 @@ namespace Auth.Infrastructure.Persistence.Migrations
                     b.Property<string>("Audience")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("EventsAccount")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("EventsHouseholdIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<bool>("EventsLocation")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EventsRead")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EventsWebhook")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("EventsWebhookHost")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<Guid>("IdentityId")
                         .HasColumnType("uuid");

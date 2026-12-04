@@ -39,7 +39,7 @@ internal sealed class DecideConsentHandler(
         }
 
         var (code, raw) = AuthorizationCode.Issue(
-            request.Client.Id, identity.Id, request.RedirectUri, request.CodeChallenge, request.Audience, now);
+            request.Client.Id, identity.Id, request.RedirectUri, request.CodeChallenge, request.Audience, now, command.Events);
         codes.Add(code);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return new ConsentRedirect(RedirectLocation.With(request.RedirectUri, ("code", raw), ("state", request.State)));

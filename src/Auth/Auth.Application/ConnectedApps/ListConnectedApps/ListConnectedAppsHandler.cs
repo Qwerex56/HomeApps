@@ -24,7 +24,8 @@ internal sealed class ListConnectedAppsHandler(
 
         return sessions
             .Select(s => new ConnectedAppView(
-                s.Id, s.Client.ClientId, names.GetValueOrDefault(s.Client.ClientId, s.Client.ClientId), s.StartedAt, s.LastUsedAt))
+                s.Id, s.Client.ClientId, names.GetValueOrDefault(s.Client.ClientId, s.Client.ClientId), s.StartedAt, s.LastUsedAt,
+                s.EventsRead, s.EventsWebhook, s.EventsLocation, s.EventsAccount, s.EventsHouseholdIds, s.EventsWebhookHost))
             .ToList();
     }
 }

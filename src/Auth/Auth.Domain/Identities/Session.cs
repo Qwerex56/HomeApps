@@ -1,4 +1,5 @@
 using Auth.Domain.Common;
+using Auth.Domain.ConnectedApps;
 
 namespace Auth.Domain.Identities;
 
@@ -45,6 +46,31 @@ public sealed class Session
 
     public bool IsConnectedApp => Audience is not null;
 
+    public bool EventsRead { get; private set; }
+
+    public bool EventsWebhook { get; private set; }
+
+    public bool EventsLocation { get; private set; }
+
+    public bool EventsAccount { get; private set; }
+
+    public Guid[] EventsHouseholdIds { get; private set; } = [];
+
+    public string? EventsWebhookHost { get; private set; }
+
+    /// <summary>household-events 2.13: the event scopes the person allowed.</summary>
+    public EventGrant Events => new(EventsRead, EventsWebhook, EventsLocation, EventsAccount, EventsHouseholdIds, EventsWebhookHost);
+
+    private void Allow(EventGrant grant)
+    {
+        EventsRead = grant.Read;
+        EventsWebhook = grant.Webhook;
+        EventsLocation = grant.Location;
+        EventsAccount = grant.Account;
+        EventsHouseholdIds = [.. grant.HouseholdIds];
+        EventsWebhookHost = grant.WebhookHost;
+    }
+
     public IReadOnlyList<RefreshToken> RefreshTokens => _refreshTokens;
 
     public bool IsActive(DateTimeOffset now) => RevokedAt is null && _refreshTokens.Any(t => t.IsUsable(now));
@@ -55,9 +81,10 @@ public sealed class Session
     internal RefreshToken? FindToken(string tokenHash) => _refreshTokens.Find(t => t.TokenHash == tokenHash);
 
     internal static (Session Session, IssuedRefreshToken Token) Start(
-        Guid identityId, ClientInfo client, AuthMethod method, DateTimeOffset now, string? audience = null)
+        Guid identityId, ClientInfo client, AuthMethod method, DateTimeOffset now, string? audience = null, EventGrant? events = null)
     {
         var session = new Session(Guid.CreateVersion7(now), identityId, client, method, now, audience);
+        session.Allow(events ?? EventGrant.None);
         return (session, session.IssueToken(now));
     }
 
@@ -66,7 +93,7 @@ public sealed class Session
         var (raw, hash) = OpaqueToken.New();
         var token = RefreshToken.Create(Id, hash, now);
         _refreshTokens.Add(token);
-        return new IssuedRefreshToken(raw, Id, token.ExpiresAt, StartedAt, Audience);
+        return new IssuedRefreshToken(raw, Id, token.ExpiresAt, StartedAt, Audience, IsConnectedApp ? Events : null);
     }
 
     internal void Revoke(DateTimeOffset now) => RevokedAt ??= now;
