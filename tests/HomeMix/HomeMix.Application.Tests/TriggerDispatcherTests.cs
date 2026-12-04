@@ -210,11 +210,12 @@ public sealed class TriggerDispatcherTests
         var access = new InstallationAccess(new FakeRoles(HouseholdRole.Admin), new FakeUser(Adam));
         var handler = new HomeMix.Application.Installations.RemoveInstallation.RemoveInstallationHandler(
             new TriggerInstallations(_installation), new TriggerPackages(), access, new FakeUser(Adam), _time, new HomeMix.Application.Realtime.RealtimeOutbox(),
-            NSubstitute.Substitute.For<HomeMix.Application.Abstractions.IStoreStatsRepository>(), _states);
+            NSubstitute.Substitute.For<HomeMix.Application.Abstractions.IStoreStatsRepository>(), _states, _bus);
         var result = await handler.Handle(new HomeMix.Application.Installations.RemoveInstallation.RemoveInstallationCommand(_installation.Id), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.False(_installation.IsActive);
+        Assert.Contains(_bus.Published, m => m is HomeApps.Contracts.HomeMix.AddonInstallationRemoved r && r.InstallationId == _installation.Id);
         Assert.DoesNotContain(_states.All, s => s.InstallationId == _installation.Id);
         Assert.Contains(_states.All, s => s.InstallationId == other.Id);
     }

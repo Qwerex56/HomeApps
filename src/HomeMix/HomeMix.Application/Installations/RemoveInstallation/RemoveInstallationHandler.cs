@@ -1,6 +1,7 @@
 using FluentResults;
 using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.BuildingBlocks.Application.Messaging;
+using HomeApps.Contracts.HomeMix;
 using HomeMix.Application.Abstractions;
 using HomeMix.Domain.Installations;
 using HomeMix.Application.Realtime;
@@ -16,7 +17,8 @@ internal sealed class RemoveInstallationHandler(
     TimeProvider time,
     RealtimeOutbox realtime,
     IStoreStatsRepository stats,
-    ITriggerStates triggerStates)
+    ITriggerStates triggerStates,
+    IEventBus bus)
     : ICommandHandler<RemoveInstallationCommand>
 {
     public async Task<Result> Handle(RemoveInstallationCommand command, CancellationToken cancellationToken)
@@ -39,6 +41,15 @@ internal sealed class RemoveInstallationHandler(
         }
 
         await triggerStates.RemoveForInstallationAsync(installation.Id, cancellationToken);
-        return installation.Remove(currentUser.RequiredUserId, time.GetUtcNow());
+        var now = time.GetUtcNow();
+        var removed = installation.Remove(currentUser.RequiredUserId, now);
+        if (removed.IsSuccess)
+        {
+            await bus.PublishAsync(
+                new AddonInstallationRemoved(installation.Id, installation.AddonId, installation.TargetKind.ToString(), installation.TargetId, now),
+                cancellationToken);
+        }
+
+        return removed;
     }
 }
