@@ -14,7 +14,10 @@ internal sealed class ToolCallConfiguration : IEntityTypeConfiguration<ToolCall>
         builder.Property(c => c.Id).ValueGeneratedNever();
         builder.Property(c => c.Tool).HasMaxLength(128);
         builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(24);
-        builder.HasOne<AssistantRun>().WithMany().HasForeignKey(c => c.RunId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<AssistantRun>().WithMany().HasForeignKey(c => c.RunId).IsRequired(false).OnDelete(DeleteBehavior.SetNull);
+        builder.Property(c => c.AutomationName).HasMaxLength(100);
+        builder.HasIndex(c => new { c.HouseholdId, c.CalledAt });
+        builder.HasIndex(c => new { c.UserId, c.CalledAt });
         builder.HasIndex(c => c.RunId);
     }
 }

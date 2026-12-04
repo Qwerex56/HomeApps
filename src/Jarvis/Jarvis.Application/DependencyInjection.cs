@@ -1,4 +1,5 @@
 using HomeApps.BuildingBlocks.Application;
+using Jarvis.Application.Automations;
 using Jarvis.Application.Conversations;
 using Jarvis.Application.Runs;
 using Jarvis.Application.ToolCalls;
@@ -20,6 +21,8 @@ public static class DependencyInjection
         services.AddScoped<RunAccess>();
         services.AddScoped<Agent>();
         services.AddScoped<OwnConversation>();
+        services.AddScoped<AutomationAccess>();
+        services.AddScoped<ActionExecutor>();
         return services;
     }
 }

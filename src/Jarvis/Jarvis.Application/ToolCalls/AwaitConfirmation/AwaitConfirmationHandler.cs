@@ -17,9 +17,9 @@ internal sealed class AwaitConfirmationHandler(RunAccess access, IToolCallReposi
             return run.ToResult<Guid>();
         }
 
-        var call = ToolCall.AwaitConfirmation(command.RunId, command.UserId, command.Tool, command.Arguments, time);
+        var call = ToolCall.AwaitConfirmation(command.RunId, command.UserId, command.Tool, command.Arguments, time, run.Value.HouseholdId);
         calls.Add(call);
-        feed.Publish(call.RunId, new RunAction(ActionView.From(call, time.GetUtcNow())));
+        feed.Publish(command.RunId, new RunAction(ActionView.From(call, time.GetUtcNow())));
         return call.Id;
     }
 }

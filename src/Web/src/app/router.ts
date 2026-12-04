@@ -55,6 +55,11 @@ export const router = createRouter({
               component: () => import('@/features/notifications/pages/NotificationsPage.vue'),
             },
             {
+              path: 'automations',
+              name: 'account-automations',
+              component: () => import('@/features/automations/pages/AutomationsPage.vue'),
+            },
+            {
               path: 'devices',
               name: 'account-devices',
               component: () => import('@/features/devices/pages/MyDevicesPage.vue'),
@@ -134,6 +139,12 @@ export const router = createRouter({
               redirect: (to) => ({ name: 'household-settings', params: to.params, hash: '#invites' }),
             },
             // Satellites (jarvis-satellites.md S-1d). /devices itself belongs to the Devices service.
+            // household-events 2.26: not for guests (the household page and the server check).
+            {
+              path: 'automations',
+              name: 'household-automations',
+              component: () => import('@/features/automations/pages/AutomationsPage.vue'),
+            },
             {
               path: 'devices',
               name: 'household-devices',

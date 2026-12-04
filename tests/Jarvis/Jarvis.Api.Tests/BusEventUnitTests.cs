@@ -53,7 +53,7 @@ public sealed class BusEventUnitTests
         ceilings.Set[week] = HouseholdCeiling.Closed;
         ceilings.Set[month] = HouseholdCeiling.Closed with { BusEventDays = 30 };
         ceilings.Set[silent] = HouseholdCeiling.Unavailable;
-        var handler = new ApplyRetentionHandler(new FakeRunRepository(), new DecideHandlerTests.NoConversations(), events, ceilings, new FixedTime(Now));
+        var handler = new ApplyRetentionHandler(new FakeRunRepository(), new DecideHandlerTests.NoConversations(), events, ceilings, new FakeAutomationRepository(), new FixedTime(Now));
 
         await handler.Handle(new ApplyRetentionCommand(), CancellationToken.None);
 
@@ -113,7 +113,7 @@ public sealed class BusEventUnitTests
         Add(EventScope.Household, person);
         Add(EventScope.Account, other);
         Add(EventScope.Household, null);
-        var handler = new ForgetUserHandler(new FakeRunRepository(), new DecideHandlerTests.NoConversations(), new FakePreApprovedToolStore(), events, new FakeEventWebhookRepository());
+        var handler = new ForgetUserHandler(new FakeRunRepository(), new DecideHandlerTests.NoConversations(), new FakePreApprovedToolStore(), events, new FakeEventWebhookRepository(), new FakeAutomationRepository(), new FixedTime(Now));
 
         await handler.Handle(new ForgetUserCommand(person), CancellationToken.None);
 

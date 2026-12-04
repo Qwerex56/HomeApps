@@ -1,0 +1,54 @@
+using HomeApps.BuildingBlocks.Api.Results;
+using HomeApps.BuildingBlocks.Api.Endpoints;
+using HomeApps.BuildingBlocks.Application.Abstractions;
+using Jarvis.Api.Requests;
+using Jarvis.Application.Automations;
+using Jarvis.Application.Automations.DeleteAutomation;
+using Jarvis.Application.Automations.GetCatalog;
+using Jarvis.Application.Automations.ListAutomations;
+using Jarvis.Application.Automations.ListRuns;
+using Jarvis.Application.Automations.SaveAutomation;
+using Jarvis.Application.Automations.ToggleAutomation;
+using MediatR;
+
+namespace Jarvis.Api.Endpoints;
+
+/// <summary>household-events 2.18–2.29: the app's automations. A person's own first-party token only.</summary>
+internal sealed class AutomationEndpoints : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        var api = app.MapVersionedGroup("/jarvis/api").MapGroup("/automations").WithTags("Automations").RequireFirstParty();
+
+        api.MapGet("/catalog", async (Guid? householdId, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetCatalogQuery(user.RequiredUserId, householdId), ct)).ToHttpResult())
+            .Produces<AutomationCatalogView>();
+
+        api.MapGet("/", async (Guid? householdId, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ListAutomationsQuery(user.RequiredUserId, householdId), ct)).ToHttpResult())
+            .Produces<IReadOnlyList<AutomationView>>();
+
+        api.MapPost("/", async (SaveAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(Save(user.RequiredUserId, null, body), ct)).ToCreatedHttpResult(v => $"/jarvis/api/v1/automations/{v.Id}"))
+            .Produces<AutomationView>(StatusCodes.Status201Created);
+
+        api.MapPut("/{id:guid}", async (Guid id, SaveAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(Save(user.RequiredUserId, id, body), ct)).ToHttpResult())
+            .Produces<AutomationView>();
+
+        api.MapPatch("/{id:guid}/enabled", async (Guid id, ToggleAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ToggleAutomationCommand(user.RequiredUserId, id, body.Enabled), ct)).ToHttpResult())
+            .Produces<AutomationView>();
+
+        api.MapDelete("/{id:guid}", async (Guid id, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new DeleteAutomationCommand(user.RequiredUserId, id), ct)).ToHttpResult());
+
+        api.MapGet("/{id:guid}/runs", async (Guid id, int? limit, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ListRunsQuery(user.RequiredUserId, id, limit), ct)).ToHttpResult())
+            .Produces<IReadOnlyList<AutomationRunView>>();
+    }
+
+    private static SaveAutomationCommand Save(Guid userId, Guid? id, SaveAutomationRequest body) => new(
+        userId, id, body.Scope, body.HouseholdId, body.Name, body.Trigger, body.Condition, body.Actions, body.ElseActions,
+        body.ConfirmActions);
+}

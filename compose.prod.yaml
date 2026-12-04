@@ -251,6 +251,8 @@ services:
       ConnectionStrings__Database: "Host=postgres;Database=homeapps_jarvis;Username=${POSTGRES_USER:-homeapps};Password=${POSTGRES_PASSWORD}"
       Jarvis__Resource: "https://${HOMEAPPS_DOMAIN}/jarvis/mcp"
       Jarvis__ClientSecret: ${JARVIS_CLIENT_SECRET:?set JARVIS_CLIENT_SECRET in .env}
+      # HomeMix's event catalog for automations (household-events 2.18); its internal secret is JARVIS_CLIENT_SECRET (homemix service).
+      Jarvis__HomeMixUrl: "http://homemix:8080"
       Jarvis__Plugins: ${HOMEAPPS_PLUGINS:-}
       # Data Protection keys protect the model API key saved in the admin panel: keep them on a volume.
       Jarvis__DataProtection__KeysPath: /app/.keys/dataprotection

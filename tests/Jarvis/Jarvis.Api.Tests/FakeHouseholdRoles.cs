@@ -15,6 +15,9 @@ internal sealed class FakeHouseholdRoles : IHouseholdRoles
         ? throw new HouseholdRolesUnavailableException()
         : Task.FromResult(Set.TryGetValue((householdId, userId), out var role) ? role : (HouseholdRole?)null);
 
+    public Task<IReadOnlyList<Guid>> ListAdminsAsync(Guid householdId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Guid>>([.. Set.Where(m => m.Key.Household == householdId && m.Value >= HouseholdRole.Admin).Select(m => m.Key.User)]);
+
     public void Forget(Guid householdId)
     {
     }

@@ -38,6 +38,10 @@ public sealed class GatewayOptions
     [Required]
     public string DevicesUrl { get; set; } = "http://devices:8080";
 
+    /// <summary>HomeMix inside the Docker network: the events its add-ons may announce (household-events 2.18).</summary>
+    [Required]
+    public string HomeMixUrl { get; set; } = "http://homemix:8080";
+
     /// <summary>The <c>Service</c> client in Auth's <c>Auth:Clients</c>.</summary>
     [Required]
     public string ClientId { get; set; } = "jarvis-service";

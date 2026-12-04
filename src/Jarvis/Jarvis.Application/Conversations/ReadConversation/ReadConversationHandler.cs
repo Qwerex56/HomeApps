@@ -22,8 +22,8 @@ internal sealed class ReadConversationHandler(
         var runIds = messages.Where(m => m.RunId.HasValue).Select(m => m.RunId!.Value).ToList();
         var now = time.GetUtcNow();
         var cards = (await calls.ListForRunsAsync(runIds, cancellationToken))
-            .Where(c => !c.ReadOnly)
-            .GroupBy(c => c.RunId)
+            .Where(c => !c.ReadOnly && c.RunId is not null)
+            .GroupBy(c => c.RunId!.Value)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<ActionView>)g.Select(c => ActionView.From(c, now)).ToList());
         return messages
             .Select(m => MessageView.From(m, m.RunId is { } run && cards.TryGetValue(run, out var card) ? card : []))

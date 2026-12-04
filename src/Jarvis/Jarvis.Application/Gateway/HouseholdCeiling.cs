@@ -11,6 +11,28 @@ public sealed record HouseholdCeiling(bool Enabled, bool ReadOnly, bool Plugins,
     /// <summary>How long the household keeps its bus history (household-events 2.4); <c>null</c> when Households did not say.</summary>
     public int? BusEventDays { get; init; }
 
+    /// <summary>household-events 2.25: whether the household's automations may change anything.</summary>
+    public bool AutomationsCanChange { get; init; }
+
+    /// <summary>The household's IANA time zone, for the hours of its automations.</summary>
+    public string? TimeZone { get; init; }
+
+    /// <summary>
+    /// household-events 2.23, 2.25: an automation keeps to the tool sources the household allows, whether or not its
+    /// JARVIS is switched on, and changes only with the household's automation switch.
+    /// </summary>
+    public bool AllowsForAutomation(ToolSource source, bool readOnly)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return (readOnly || AutomationsCanChange) && source.Kind switch
+        {
+            ToolSourceKind.Plugins => Plugins,
+            ToolSourceKind.HomeMix => HomeMix,
+            ToolSourceKind.Devices => Devices,
+            _ => true,
+        };
+    }
+
     /// <summary>When Households cannot say: nothing but the core sources, nothing changed.</summary>
     public static HouseholdCeiling Closed { get; } = new(false, true, false, false, false);
 

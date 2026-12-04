@@ -42,9 +42,9 @@ internal sealed class DecideHandler(IToolCallRepository calls, IRunRepository ru
         var view = ActionView.From(call, time.GetUtcNow());
 
         // A decision taken anywhere (the JARVIS page, MCP, a channel's card) tells the channel the run came from.
-        if (call.RunId != Guid.Empty)
+        if (call.RunId is { } runId)
         {
-            var run = await runs.FindAsync(call.RunId, cancellationToken);
+            var run = await runs.FindAsync(runId, cancellationToken);
             if (run is not null && !string.IsNullOrWhiteSpace(run.Channel) && run.Reference is not null)
             {
                 var action = Cards.Action(view);

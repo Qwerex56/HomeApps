@@ -1,0 +1,200 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import Button from 'primevue/button'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Select from 'primevue/select'
+import FormField from '@/shared/components/FormField.vue'
+import { useSubmit } from '@/shared/composables/useSubmit'
+import {
+  automationsApi,
+  type Automation,
+  type AutomationCatalog,
+  type Comparison,
+  type Edge,
+  type FlowAction,
+  type SaveAutomation,
+} from '../api'
+import { describeAction, isComplete, needsConfirmation, parseValue } from '../flow'
+import ActionEditor from './ActionEditor.vue'
+import ApprovalConfirmDialog from './ApprovalConfirmDialog.vue'
+
+const props = defineProps<{
+  catalog: AutomationCatalog
+  automation: Automation | null
+  householdId: string | null
+  people: { userId: string; name: string }[]
+  me: string
+}>()
+const emit = defineEmits<{ saved: []; cancel: [] }>()
+const { t } = useI18n()
+
+// The editor works on its own copy; it is created anew for every automation.
+const start: Automation | null = props.automation ? (JSON.parse(JSON.stringify(props.automation)) as Automation) : null
+
+const name = ref(start?.name ?? '')
+const key = (trigger: { source: string; eventType: string; deviceId?: string | null }) =>
+  `${trigger.source}|${trigger.eventType}|${trigger.deviceId ?? ''}`
+const triggerKey = ref(start ? key(start.trigger) : '')
+const triggers = computed(() => props.catalog.triggers.map((c) => ({ value: key(c), label: `${c.sourceName} → ${c.title}` })))
+const picked = computed(() => props.catalog.triggers.find((c) => key(c) === triggerKey.value))
+
+const field = ref(start?.trigger.field ?? '')
+const edge = ref<Edge>(start?.trigger.edge ?? 'any')
+const from = ref(start?.trigger.timeWindow?.from ?? '')
+const to = ref(start?.trigger.timeWindow?.to ?? '')
+const op = ref<'and' | 'or'>(start?.condition?.op ?? 'and')
+const rules = ref((start?.condition?.rules ?? []).map((r) => ({ field: r.field, cmp: r.cmp, value: String(r.value) })))
+const actions = ref<FlowAction[]>(start?.actions ?? [{ kind: 'notify', notify: { userIds: [props.me], title: '', body: '' } }])
+const elseActions = ref<FlowAction[]>(start?.elseActions ?? [])
+
+const fields = computed(() => (picked.value?.fields ?? []).map((f) => ({ value: f.name, label: f.title })))
+const edges = computed(() => (['any', 'changed', 'roseTo', 'fellTo'] as const).map((value) => ({ value, label: t(`automations.edge.${value}`) })))
+const comparisons: { value: Comparison; label: string }[] = [
+  { value: 'lt', label: '<' },
+  { value: 'lte', label: '<=' },
+  { value: 'gt', label: '>' },
+  { value: 'gte', label: '>=' },
+  { value: 'eq', label: '=' },
+  { value: 'neq', label: '≠' },
+  { value: 'contains', label: t('automations.contains') },
+]
+const operators = computed(() => (['and', 'or'] as const).map((value) => ({ value, label: t(`automations.op.${value}`) })))
+
+function body(confirmActions: boolean): SaveAutomation {
+  const scope = props.householdId ? 'Household' : 'Account'
+  const trigger = picked.value ?? start?.trigger
+  return {
+    scope,
+    householdId: props.householdId,
+    name: name.value.trim(),
+    trigger: {
+      scope,
+      source: trigger?.source ?? '',
+      eventType: trigger?.eventType ?? '',
+      deviceId: trigger?.deviceId ?? null,
+      field: field.value || null,
+      edge: field.value ? edge.value : null,
+      timeWindow: from.value && to.value ? { from: from.value, to: to.value } : null,
+    },
+    condition: rules.value.length
+      ? { op: op.value, rules: rules.value.map((r) => ({ field: r.field, cmp: r.cmp, value: parseValue(r.value) })) }
+      : null,
+    actions: actions.value,
+    elseActions: rules.value.length ? elseActions.value : [],
+    confirmActions,
+  }
+}
+
+const complete = computed(() => isComplete(body(false)))
+const confirming = ref(false)
+const confirmLines = computed(() => [...actions.value, ...elseActions.value].map((a) => describeAction(a, props.catalog.actions)))
+const form = useSubmit()
+
+async function save(confirmed: boolean) {
+  const request = body(confirmed)
+  if (!confirmed && needsConfirmation([...request.actions, ...request.elseActions], props.catalog.actions)) {
+    confirming.value = true
+    return
+  }
+  const ok = await form.submit(
+    () => (props.automation ? automationsApi.update(props.automation.id, request) : automationsApi.create(request)),
+    (problem) => {
+      if (problem.code !== 'jarvis.confirmation_required') return false
+      confirming.value = true
+      return true
+    },
+  )
+  if (ok) emit('saved')
+  if (ok || form.formError.value) confirming.value = false
+}
+
+function newAction(): FlowAction {
+  return { kind: 'notify', notify: { userIds: [props.me], title: '', body: '' } }
+}
+</script>
+
+<template>
+  <form class="flex flex-col gap-4" novalidate @submit.prevent="save(false)">
+    <Message v-if="form.formError.value" severity="error" :closable="false">{{ form.formError.value }}</Message>
+    <FormField id="automationName" :label="t('automations.name')" :errors="form.fieldErrors.value.name">
+      <template #default="{ invalid }">
+        <InputText id="automationName" v-model="name" :invalid="invalid" maxlength="100" />
+      </template>
+    </FormField>
+
+    <fieldset class="flex flex-col gap-2">
+      <legend class="mb-1 font-semibold">{{ t('automations.when') }}</legend>
+      <Select
+        v-model="triggerKey"
+        :options="triggers"
+        option-label="label"
+        option-value="value"
+        filter
+        :placeholder="t('automations.trigger')"
+      />
+      <div v-if="fields.length || field" class="flex flex-wrap gap-2">
+        <Select v-model="field" :options="fields" option-label="label" option-value="value" show-clear :placeholder="t('automations.field')" class="flex-1" />
+        <Select v-if="field" v-model="edge" :options="edges" option-label="label" option-value="value" :aria-label="t('automations.edgeLabel')" />
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <span>{{ t('automations.hours') }}</span>
+        <InputText v-model="from" type="time" :aria-label="t('automations.from')" />
+        <InputText v-model="to" type="time" :aria-label="t('automations.to')" />
+      </div>
+    </fieldset>
+
+    <fieldset class="flex flex-col gap-2">
+      <legend class="mb-1 font-semibold">{{ t('automations.if') }}</legend>
+      <Select v-if="rules.length > 1" v-model="op" :options="operators" option-label="label" option-value="value" :aria-label="t('automations.join')" />
+      <div v-for="(rule, index) in rules" :key="index" class="flex flex-wrap gap-2">
+        <Select v-if="fields.length" v-model="rule.field" :options="fields" option-label="label" option-value="value" :placeholder="t('automations.field')" class="flex-1" />
+        <InputText v-else v-model="rule.field" :placeholder="t('automations.field')" class="flex-1" />
+        <Select v-model="rule.cmp" :options="comparisons" option-label="label" option-value="value" :aria-label="t('automations.comparison')" />
+        <InputText v-model="rule.value" :placeholder="t('automations.value')" class="w-28" />
+        <Button icon="pi pi-times" text severity="secondary" :aria-label="t('automations.remove')" @click="rules.splice(index, 1)" />
+      </div>
+      <Button :label="t('automations.addRule')" icon="pi pi-plus" text class="self-start" @click="rules.push({ field: field, cmp: 'eq', value: '' })" />
+    </fieldset>
+
+    <fieldset class="flex flex-col gap-2">
+      <legend class="mb-1 font-semibold">{{ t('automations.then') }}</legend>
+      <ActionEditor
+        v-for="(action, index) in actions"
+        :key="index"
+        :model-value="action"
+        :catalog="catalog.actions"
+        :people="people"
+        :me="me"
+        :household-id="householdId"
+        @update:model-value="(value) => (actions[index] = value)"
+        @remove="actions.splice(index, 1)"
+      />
+      <Button :label="t('automations.addAction')" icon="pi pi-plus" text class="self-start" @click="actions.push(newAction())" />
+    </fieldset>
+
+    <fieldset v-if="rules.length" class="flex flex-col gap-2">
+      <legend class="mb-1 font-semibold">{{ t('automations.else') }}</legend>
+      <ActionEditor
+        v-for="(action, index) in elseActions"
+        :key="index"
+        :model-value="action"
+        :catalog="catalog.actions"
+        :people="people"
+        :me="me"
+        :household-id="householdId"
+        @update:model-value="(value) => (elseActions[index] = value)"
+        @remove="elseActions.splice(index, 1)"
+      />
+      <Button :label="t('automations.addAction')" icon="pi pi-plus" text class="self-start" @click="elseActions.push(newAction())" />
+    </fieldset>
+
+    <div class="flex justify-end gap-2">
+      <Button :label="t('common.cancel')" text severity="secondary" @click="emit('cancel')" />
+      <Button type="submit" :label="t('automations.save')" :loading="form.busy.value" :disabled="!complete" />
+    </div>
+
+    <ApprovalConfirmDialog :visible="confirming" :lines="confirmLines" :busy="form.busy.value" @confirm="save(true)" @cancel="confirming = false" />
+  </form>
+</template>

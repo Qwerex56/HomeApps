@@ -20,4 +20,5 @@ public sealed record RecordBusEventCommand(
     string? DataJson = null,
     bool IsLocation = false,
     Guid? SourceMessageId = null,
-    int CorrelationDepth = 0) : ICommand;
+    int CorrelationDepth = 0,
+    Guid? CorrelationAutomationId = null) : ICommand;

@@ -16,6 +16,8 @@ internal sealed class RunRepository(JarvisDbContext db) : IRunRepository
 
     public async Task ApplyRetentionAsync(DateTimeOffset contentBefore, DateTimeOffset rowsBefore, CancellationToken cancellationToken)
     {
+        // A call outlives its run's row only until it is as old itself.
+        await db.ToolCalls.Where(c => c.CalledAt < rowsBefore).ExecuteDeleteAsync(cancellationToken);
         await db.Runs.Where(r => r.StartedAt < rowsBefore).ExecuteDeleteAsync(cancellationToken);
         await db.Runs.Where(r => r.StartedAt < contentBefore && (r.Prompt != null || r.Response != null))
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.Prompt, (string?)null).SetProperty(r => r.Response, (string?)null), cancellationToken);

@@ -1,3 +1,4 @@
+using Jarvis.Infrastructure.Automations;
 using HomeApps.BuildingBlocks.Infrastructure;
 using Jarvis.Infrastructure.Live;
 using Jarvis.Infrastructure.Messaging;
@@ -48,6 +49,13 @@ public static class DependencyInjection
         services.AddHttpClient(SourceConnector.HttpClientName);
         services.AddSingleton<SourceConnector>();
         services.AddScoped<IToolExecutor, GatewayToolExecutor>();
+        services.AddScoped<IAutomationTools, GatewayToolExecutor>();
+        services.AddScoped<IAutomationRepository, AutomationRepository>();
+        services.AddSingleton<IAutomationThrottle, AutomationThrottle>();
+        services.AddSingleton<IAutomationWebhooks, AutomationWebhooks>();
+        services.AddSingleton<AutomationExecutor>();
+        services.AddHttpClient(HomeMixCatalogClient.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(3));
+        services.AddSingleton<ITriggerSources, HomeMixCatalogClient>();
 
         services.AddOptions<OpenAiChatOptions>().BindConfiguration(OpenAiChatOptions.SectionName);
         services.AddDataProtection()

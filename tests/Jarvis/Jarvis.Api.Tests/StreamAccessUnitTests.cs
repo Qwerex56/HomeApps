@@ -157,6 +157,9 @@ public sealed class StreamAccessUnitTests
         public Task<HouseholdRole?> GetRoleAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
             Task.FromResult<HouseholdRole?>(null);
 
+        public Task<IReadOnlyList<Guid>> ListAdminsAsync(Guid householdId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
         public void Forget(Guid householdId) => Forgotten.Add(householdId);
     }
 }
