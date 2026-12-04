@@ -71,6 +71,22 @@ public static class DependencyInjection
         services.AddSingleton<IHouseholdRoles, HouseholdsRoles>();
         services.AddSingleton<IEventStreamRegistry, EventStreamRegistry>();
 
+        services.AddScoped<IEventWebhookRepository, EventWebhookRepository>();
+        services.AddSingleton<ISsrfGuard, SsrfGuard>();
+        services.AddSingleton<IWebhookSecrets, WebhookSecrets>();
+        services.AddSingleton<IWebhookSender, WebhookSender>();
+        services.AddHttpClient(WebhookSender.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false,
+                UseCookies = false,
+                ConnectCallback = SsrfGuard.ConnectAsync,
+            });
+        services.AddSingleton<WebhookDeliveryWorker>();
+        services.AddSingleton<IWebhookQueue>(sp => sp.GetRequiredService<WebhookDeliveryWorker>());
+        services.AddHostedService(sp => sp.GetRequiredService<WebhookDeliveryWorker>());
+
         services.AddHostedService<RetentionJob>();
         services.AddHttpClient(PluginEventsHostedBridge.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(5));
         services.AddHostedService<PluginEventsHostedBridge>();

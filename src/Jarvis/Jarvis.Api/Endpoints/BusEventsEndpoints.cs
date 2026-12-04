@@ -64,15 +64,21 @@ internal sealed class BusEventsEndpoints : IEndpoint
         });
     }
 
-    internal static async IAsyncEnumerable<SseItem<string>> ReadAsync(
+    internal static IAsyncEnumerable<SseItem<string>> ReadAsync(
         IEventStreamRegistry streams, ISender sender, TimeProvider time, Guid userId, Guid? lastEventId, TimeSpan maxLifetime,
-        [EnumeratorCancellation] CancellationToken requestAborted = default)
+        CancellationToken requestAborted = default) =>
+        ReadForAsync(streams, sender, time, userId, null, lastEventId, maxLifetime, requestAborted);
+
+    /// <summary>The stream of a person, or with a <paramref name="grant"/> of a connected app acting for them (2.14).</summary>
+    internal static async IAsyncEnumerable<SseItem<string>> ReadForAsync(
+        IEventStreamRegistry streams, ISender sender, TimeProvider time, Guid userId, ExternalGrant? grant, Guid? lastEventId,
+        TimeSpan maxLifetime, [EnumeratorCancellation] CancellationToken requestAborted = default)
     {
         // A client that has seen no event yet gets a place to catch up from, taken before it starts listening.
         var cursor = lastEventId is null ? Guid.CreateVersion7(time.GetUtcNow()) : (Guid?)null;
 
         // Subscribed before the history is read, so nothing falls between the two.
-        using var subscription = streams.Subscribe(userId);
+        using var subscription = streams.Subscribe(userId, grant);
 
         // The stream ends after the lifetime so the client reconnects with a fresh token.
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(requestAborted, subscription.Closed);
@@ -90,7 +96,7 @@ internal sealed class BusEventsEndpoints : IEndpoint
         var after = lastEventId;
         while (after is { } since && !cancellationToken.IsCancellationRequested)
         {
-            var missed = await MissedAsync(sender, userId, since, cancellationToken);
+            var missed = await MissedAsync(sender, userId, grant, since, cancellationToken);
             if (missed is null)
             {
                 yield break;
@@ -146,12 +152,12 @@ internal sealed class BusEventsEndpoints : IEndpoint
     }
 
     /// <summary>The next page of missed events, or <c>null</c> when it cannot be read now: the client comes back with the same id.</summary>
-    private static async Task<IReadOnlyList<BusEventView>?> MissedAsync(ISender sender, Guid userId, Guid since, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<BusEventView>?> MissedAsync(ISender sender, Guid userId, ExternalGrant? grant, Guid since, CancellationToken cancellationToken)
     {
         try
         {
             var result = await sender.Send(
-                new ListBusEventsQuery(userId, Since: since.ToString(), Limit: ListBusEventsQuery.MaxLimit), cancellationToken);
+                new ListBusEventsQuery(userId, Since: since.ToString(), Limit: ListBusEventsQuery.MaxLimit, Grant: grant), cancellationToken);
             return result.IsSuccess ? result.Value : null;
         }
         catch (Exception exception) when (exception is HouseholdRolesUnavailableException or OperationCanceledException)

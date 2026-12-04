@@ -22,10 +22,17 @@ internal sealed class ListBusEventsHandler(IBusEventRepository events, IHousehol
             return Result.Fail<IReadOnlyList<BusEventView>>(EventErrors.InvalidQuery);
         }
 
+        var grant = query.Grant;
+        if (grant is not null
+            && ((scope == "ACCOUNT" && !grant.Account) || (householdId is { } asked && !grant.HouseholdIds.Contains(asked))))
+        {
+            return Result.Fail<IReadOnlyList<BusEventView>>(EventErrors.ConsentRequired);
+        }
+
         var byRole = new Dictionary<HouseholdRole, List<Guid>>();
         if (scope != "ACCOUNT")
         {
-            IReadOnlyList<Guid> households = householdId is { } one ? [one] : await events.ListHouseholdsAsync(cancellationToken);
+            IReadOnlyList<Guid> households = householdId is { } one ? [one] : grant?.HouseholdIds ?? await events.ListHouseholdsAsync(cancellationToken);
             foreach (var household in households)
             {
                 var role = await roles.GetRoleAsync(household, query.UserId, cancellationToken);
@@ -50,10 +57,11 @@ internal sealed class ListBusEventsHandler(IBusEventRepository events, IHousehol
         }
 
         var filter = new BusEventFilter(
-            scope == "HOUSEHOLD" ? null : query.UserId,
+            scope == "HOUSEHOLD" || grant is { Account: false } ? null : query.UserId,
             byRole.GetValueOrDefault(HouseholdRole.Guest) ?? [],
             byRole.GetValueOrDefault(HouseholdRole.Member) ?? [],
-            byRole.GetValueOrDefault(HouseholdRole.Admin) ?? []);
+            byRole.GetValueOrDefault(HouseholdRole.Admin) ?? [],
+            grant is { Location: false });
         var found = await events.ListAsync(filter, since, limit, time.GetUtcNow(), cancellationToken);
         return found.Select(BusEventView.Of).ToList();
     }

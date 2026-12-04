@@ -7,7 +7,8 @@ namespace Jarvis.Infrastructure.Events;
 /// One open stream with a bounded queue. A reader too slow for a recorded event is disconnected, so it catches up from
 /// the history; a live-only change is just dropped.
 /// </summary>
-internal sealed class EventSubscription(Guid userId, Action<EventSubscription> remove) : IEventSubscription
+internal sealed class EventSubscription(Guid userId, Action<EventSubscription> remove, ExternalGrant? grant = null)
+    : IEventSubscription
 {
     internal const int Capacity = 500;
 
@@ -17,6 +18,8 @@ internal sealed class EventSubscription(Guid userId, Action<EventSubscription> r
     private readonly CancellationTokenSource _closed = new();
 
     public Guid UserId => userId;
+
+    public ExternalGrant? Grant => grant;
 
     public ChannelReader<StreamFrame> Reader => _queue.Reader;
 

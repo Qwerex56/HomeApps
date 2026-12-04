@@ -27,4 +27,6 @@ public sealed class JarvisDbContext(DbContextOptions<JarvisDbContext> options, I
     public DbSet<UserPreApprovedTool> PreApprovedTools => Set<UserPreApprovedTool>();
 
     public DbSet<BusEvent> BusEvents => Set<BusEvent>();
+
+    public DbSet<EventWebhook> EventWebhooks => Set<EventWebhook>();
 }

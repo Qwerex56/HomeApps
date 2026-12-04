@@ -111,7 +111,7 @@ public sealed class DecideHandlerTests
         await _store.AddAsync(_person, "a", CancellationToken.None);
         await _store.AddAsync(other, "a", CancellationToken.None);
 
-        await new Jarvis.Application.Accounts.ForgetUser.ForgetUserHandler(_runs, new NoConversations(), _store, new FakeBusEventRepository())
+        await new Jarvis.Application.Accounts.ForgetUser.ForgetUserHandler(_runs, new NoConversations(), _store, new FakeBusEventRepository(), new FakeEventWebhookRepository())
             .Handle(new Jarvis.Application.Accounts.ForgetUser.ForgetUserCommand(_person), CancellationToken.None);
 
         Assert.Equal(other, Assert.Single(_store.Items).UserId);

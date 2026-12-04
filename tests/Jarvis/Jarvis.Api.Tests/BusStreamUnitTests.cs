@@ -259,7 +259,13 @@ public sealed class BusStreamUnitTests
 
         public ConcurrentQueue<BusEventView> Live { get; } = new();
 
-        public IEventSubscription Subscribe(Guid userId) => throw new NotSupportedException();
+        public IEventSubscription Subscribe(Guid userId, ExternalGrant? grant = null) => throw new NotSupportedException();
+
+        public void RevokeSession(Guid sessionId)
+        {
+        }
+
+        public bool IsSessionRevoked(Guid sessionId) => false;
 
         public Task PublishAsync(BusEventView busEvent, CancellationToken cancellationToken)
         {

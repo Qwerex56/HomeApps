@@ -38,6 +38,11 @@ internal sealed class BusEventRepository(JarvisDbContext db) : IBusEventReposito
                     && ((guest.Contains(e.HouseholdId!.Value) && e.Visibility == EventVisibility.Guest && !e.IsLocation)
                         || (member.Contains(e.HouseholdId!.Value) && (e.Visibility == EventVisibility.Guest || e.Visibility == EventVisibility.Member))
                         || (admin.Contains(e.HouseholdId!.Value) && e.Visibility != EventVisibility.OwnerOnly)))));
+        if (filter.ExcludeLocation)
+        {
+            events = events.Where(e => !e.IsLocation);
+        }
+
         if (since is { } last)
         {
             events = events.Where(e => EF.Functions.GreaterThan(ValueTuple.Create(e.Id), ValueTuple.Create(last)));

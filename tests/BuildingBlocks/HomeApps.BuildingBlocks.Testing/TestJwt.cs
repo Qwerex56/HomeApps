@@ -39,12 +39,17 @@ public static class TestJwt
     public static string CreateAppToken(Guid userId, string resource, string clientId, params string[] roles) =>
         Create(userId, null, roles, null, resource, clientId);
 
+    /// <summary>A connected app's token with further claims, e.g. its session and the consented scopes.</summary>
+    public static string CreateAppToken(Guid userId, string resource, string clientId, IReadOnlyList<Claim> claims) =>
+        Create(userId, null, [], null, resource, clientId, extra: claims);
+
     /// <summary>A household satellite's token (jarvis-satellites.md S13): the device as subject, its household named.</summary>
     public static string CreateDeviceToken(Guid deviceId, Guid householdId) =>
         Create(deviceId, null, [], null, household: householdId);
 
     private static string Create(
-        Guid userId, string? email, string[] roles, string? actor, string audience = Audience, string? clientId = null, Guid? household = null)
+        Guid userId, string? email, string[] roles, string? actor, string audience = Audience, string? clientId = null, Guid? household = null,
+        IReadOnlyList<Claim>? extra = null)
     {
         ArgumentNullException.ThrowIfNull(roles);
 
@@ -63,6 +68,8 @@ public static class TestJwt
         {
             claims.Add(new Claim(ClaimNames.ClientId, clientId));
         }
+
+        claims.AddRange(extra ?? []);
 
         if (household is not null)
         {

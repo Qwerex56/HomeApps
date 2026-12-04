@@ -21,7 +21,7 @@ internal sealed class FakeBusEventRepository : IBusEventRepository
             ? e.UserId == filter.AccountUserId
             : Sees(filter.GuestHouseholds, HouseholdRole.Guest, e) || Sees(filter.MemberHouseholds, HouseholdRole.Member, e)
                 || Sees(filter.AdminHouseholds, HouseholdRole.Admin, e);
-        var found = Events.Where(e => e.ExpiresAt > now && Allowed(e) && (since is not { } last || e.Id.CompareTo(last) > 0))
+        var found = Events.Where(e => e.ExpiresAt > now && Allowed(e) && !(filter.ExcludeLocation && e.IsLocation) && (since is not { } last || e.Id.CompareTo(last) > 0))
             .OrderBy(e => e.Id).ToList();
         return Task.FromResult<IReadOnlyList<BusEvent>>(since is null ? [.. found.TakeLast(limit)] : [.. found.Take(limit)]);
     }
