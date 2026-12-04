@@ -13,6 +13,6 @@ export const servicePaths = [
   /^\/openapi\//,
   /^\/plugins\//,
   /^\/homemix\//,
-  /^\/jarvis\/(api|mcp)(\/|$)/,
+  /^\/jarvis\/(api|mcp|events)(\/|$)/,
   /^\/devices(\/|$)/,
 ]
