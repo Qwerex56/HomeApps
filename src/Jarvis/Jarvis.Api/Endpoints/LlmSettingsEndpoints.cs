@@ -35,7 +35,7 @@ internal sealed class LlmSettingsEndpoints : IEndpoint
 
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        var settings = app.MapVersionedGroup("/jarvis/api").MapGroup("/admin/llm-settings").WithTags("JARVIS");
+        var settings = app.MapVersionedGroup("/jarvis/api").MapGroup("/admin/llm-settings").WithTags("JARVIS").RequireFirstParty();
 
         settings.MapGet("/", async (HttpContext http, ICurrentUser user, IOptions<JwtOptions> jwt, LlmSettingsStore store, CancellationToken ct) =>
             IsAdmin(http, user, jwt.Value) ? HttpResults.Ok(await store.GetAsync(ct)) : Result.Fail(Forbidden).ToHttpResult())
