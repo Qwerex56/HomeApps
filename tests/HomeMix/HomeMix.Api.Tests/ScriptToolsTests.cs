@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http.Json;
 using HomeApps.BuildingBlocks.Testing;
 using HomeApps.Contracts.Households;
@@ -28,7 +30,7 @@ public sealed class ScriptToolsTests(HomeMixApiFactory api) : IClassFixture<Home
             export default async function (args, ctx) {
               const now = await ctx.data.get('counts', 'calls')
               const next = (now?.value.n ?? 0) + 1
-              await ctx.data.put('counts', 'calls', { n: next }, { version: now?.version })
+              await ctx.data.put('counts', 'calls', { n: next }, { version: now?.version, expiresAt: '2999-01-01T00:00:00Z' })
               return { calls: next }
             }
             """),
@@ -87,6 +89,12 @@ public sealed class ScriptToolsTests(HomeMixApiFactory api) : IClassFixture<Home
         var sneak = await mcp.CallTextAsync("calc_sneak");
 
         Assert.Equal(("""{"calls":2}""", false), second);
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HomeMix.Infrastructure.Persistence.HomeMixDbContext>();
+            Assert.Equal(2999, (await db.Documents.SingleAsync(d => d.Collection == "counts" && d.Key == "calls")).ExpiresAt!.Value.Year);
+        }
+
         Assert.True(sneak.IsError);
         Assert.Contains("homemix.read_only_tool", sneak.Text, StringComparison.Ordinal);
     }

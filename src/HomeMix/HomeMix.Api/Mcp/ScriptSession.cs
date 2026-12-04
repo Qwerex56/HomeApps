@@ -49,7 +49,7 @@ internal sealed class ScriptSession(
                 "data.list" => Answer(sender.Send(new ListDocumentsQuery(Id, Scope(args, 1), Text(args, 0)), cancellationToken).GetAwaiter().GetResult()),
                 "data.get" => Get(args),
                 "data.put" => ReadOnlyRefusal() ?? Answer(sender.Send(new PutDocumentCommand(
-                    Id, Scope(Option(args, 3, "scope")), Text(args, 0), Text(args, 1), Arg(args, 2), Version(args, 3)), cancellationToken).GetAwaiter().GetResult()),
+                    Id, Scope(Option(args, 3, "scope")), Text(args, 0), Text(args, 1), Arg(args, 2), Version(args, 3), ExpiresAt(args, 3)), cancellationToken).GetAwaiter().GetResult()),
                 "data.delete" => ReadOnlyRefusal() ?? Answer(sender.Send(new DeleteDocumentCommand(
                     Id, Scope(Option(args, 2, "scope")), Text(args, 0), Text(args, 1), Version(args, 2)), cancellationToken).GetAwaiter().GetResult()),
                 "events.publish" => ReadOnlyRefusal() ?? Answer(sender.Send(new PublishAddonEventCommand(
@@ -191,6 +191,10 @@ internal sealed class ScriptSession(
         JsonValueKind.String when scope.GetString() == "user" => DataScope.User,
         _ => throw new ScriptArgumentException("scope must be household or user."),
     };
+
+    /// <summary>The bridge's <c>expiresAt</c> option (ISO 8601); anything else is no expiry.</summary>
+    private static DateTimeOffset? ExpiresAt(List<JsonElement> args, int index) =>
+        Option(args, index, "expiresAt") is { ValueKind: JsonValueKind.String } at && at.TryGetDateTimeOffset(out var when) ? when : null;
 
     private static int? Version(List<JsonElement> args, int index) =>
         Option(args, index, "version") is { ValueKind: JsonValueKind.Number } version && version.TryGetInt32(out var v) ? v : null;
