@@ -8,4 +8,5 @@ public sealed record BusEventFilter(
     Guid? AccountUserId,
     IReadOnlyList<Guid> GuestHouseholds,
     IReadOnlyList<Guid> MemberHouseholds,
-    IReadOnlyList<Guid> AdminHouseholds);
+    IReadOnlyList<Guid> AdminHouseholds,
+    bool ExcludeLocation = false);

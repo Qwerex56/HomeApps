@@ -1,4 +1,5 @@
 using HomeApps.BuildingBlocks.Application.Messaging;
+using Jarvis.Application.Abstractions;
 
 namespace Jarvis.Application.Events.ListBusEvents;
 
@@ -8,7 +9,8 @@ namespace Jarvis.Application.Events.ListBusEvents;
 /// string has them.
 /// </summary>
 public sealed record ListBusEventsQuery(
-    Guid UserId, string? Scope = null, string? HouseholdId = null, string? Since = null, int? Limit = null)
+    Guid UserId, string? Scope = null, string? HouseholdId = null, string? Since = null, int? Limit = null,
+    ExternalGrant? Grant = null)
     : IQuery<IReadOnlyList<BusEventView>>
 {
     public const int DefaultLimit = 50;

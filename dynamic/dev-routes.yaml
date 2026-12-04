@@ -40,7 +40,7 @@ http:
       service: devices-host
       tls: {}
     jarvis-host:
-      rule: "Host(`app.localhost`) && (PathPrefix(`/jarvis/api`) || PathPrefix(`/jarvis/mcp`) || Path(`/jarvis/voice`) || Path(`/.well-known/oauth-protected-resource/jarvis/mcp`))"
+      rule: "Host(`app.localhost`) && (PathPrefix(`/jarvis/api`) || PathPrefix(`/jarvis/mcp`) || PathPrefix(`/jarvis/events`) || Path(`/jarvis/voice`) || Path(`/.well-known/oauth-protected-resource/jarvis/mcp`))"
       priority: 150
       entryPoints: [websecure]
       service: jarvis-host

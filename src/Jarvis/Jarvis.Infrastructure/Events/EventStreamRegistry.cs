@@ -16,14 +16,15 @@ internal sealed class EventStreamRegistry(IHouseholdRoles roles, TimeProvider ti
 
     private readonly ConcurrentDictionary<EventSubscription, byte> _subscriptions = new();
     private readonly ConcurrentDictionary<Guid, DateTimeOffset> _blocked = new();
+    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _revokedSessions = new();
 
-    public IEventSubscription Subscribe(Guid userId)
+    public IEventSubscription Subscribe(Guid userId, ExternalGrant? grant = null)
     {
-        var subscription = new EventSubscription(userId, s => _subscriptions.TryRemove(s, out _));
+        var subscription = new EventSubscription(userId, s => _subscriptions.TryRemove(s, out _), grant);
         _subscriptions[subscription] = 0;
 
         // A block that came between the caller's check and here must not be missed.
-        if (IsBlocked(userId))
+        if (IsBlocked(userId) || (grant is not null && IsSessionRevoked(grant.SessionId)))
         {
             subscription.Close();
         }
@@ -63,6 +64,17 @@ internal sealed class EventStreamRegistry(IHouseholdRoles roles, TimeProvider ti
 
     public bool IsBlocked(Guid userId) => _blocked.TryGetValue(userId, out var until) && until > time.GetUtcNow();
 
+    public void RevokeSession(Guid sessionId)
+    {
+        _revokedSessions[sessionId] = time.GetUtcNow() + BlockLifetime;
+        foreach (var subscription in _subscriptions.Keys.Where(s => s.Grant?.SessionId == sessionId))
+        {
+            subscription.Close();
+        }
+    }
+
+    public bool IsSessionRevoked(Guid sessionId) => _revokedSessions.TryGetValue(sessionId, out var until) && until > time.GetUtcNow();
+
     private async Task SendAsync(StreamFrame frame, bool history, CancellationToken cancellationToken)
     {
         var data = frame.Data;
@@ -74,6 +86,11 @@ internal sealed class EventStreamRegistry(IHouseholdRoles roles, TimeProvider ti
 
         foreach (var subscription in _subscriptions.Keys)
         {
+            if (subscription.Grant is { } grant && !grant.Allows(account, data.HouseholdId, data.IsLocation))
+            {
+                continue;
+            }
+
             if (account)
             {
                 if (data.UserId == subscription.UserId)

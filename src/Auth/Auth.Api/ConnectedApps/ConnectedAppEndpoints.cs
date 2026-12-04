@@ -94,7 +94,7 @@ internal sealed class ConnectedAppEndpoints : IEndpoint
             (await sender.Send(new PreviewConsentQuery(query.ToRequest()), ct)).ToHttpResult());
 
         oauth.MapPost("/consent", async (ConsentDecisionRequest body, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new DecideConsentCommand(body.ToRequest(), body.Allow), ct)).ToHttpResult());
+            (await sender.Send(new DecideConsentCommand(body.ToRequest(), body.Allow, body.ToEventGrant()), ct)).ToHttpResult());
 
         // "Connected apps" in the account settings; disconnecting is DELETE /auth/me/sessions/{id}.
         auth.MapGet("/me/apps", async (ISender sender, CancellationToken ct) =>

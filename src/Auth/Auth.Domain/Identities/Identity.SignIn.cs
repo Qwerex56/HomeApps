@@ -136,7 +136,7 @@ public sealed partial class Identity
 
         if (token.UsedAt is not null || !sameClient)
         {
-            session.Revoke(now);
+            End(session, now);
             Touch(now);
             _domainEvents.Add(new RefreshTokenReuseDetected(Id, session.Id, client.ClientId));
             return Result.Fail<IssuedRefreshToken>(IdentityErrors.InvalidRefreshToken);
@@ -171,7 +171,7 @@ public sealed partial class Identity
         if (session is { RevokedAt: null })
         {
             var now = time.GetUtcNow();
-            session.Revoke(now);
+            End(session, now);
             Touch(now);
         }
     }
@@ -221,9 +221,18 @@ public sealed partial class Identity
     {
         foreach (var session in _sessions.Where(s => s.RevokedAt is null))
         {
-            session.Revoke(now);
+            End(session, now);
         }
 
         Touch(now);
+    }
+
+    private void End(Session session, DateTimeOffset now)
+    {
+        session.Revoke(now);
+        if (session.IsConnectedApp)
+        {
+            _domainEvents.Add(new AppSessionEnded(Id, session.Id, session.Client.ClientId, now));
+        }
     }
 }

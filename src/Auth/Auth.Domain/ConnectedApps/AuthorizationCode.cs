@@ -44,6 +44,31 @@ public sealed class AuthorizationCode
     /// <summary>The resource (RFC 8707) the person allowed; becomes the session's audience.</summary>
     public string Audience { get; private set; } = null!;
 
+    public bool EventsRead { get; private set; }
+
+    public bool EventsWebhook { get; private set; }
+
+    public bool EventsLocation { get; private set; }
+
+    public bool EventsAccount { get; private set; }
+
+    public Guid[] EventsHouseholdIds { get; private set; } = [];
+
+    public string? EventsWebhookHost { get; private set; }
+
+    /// <summary>household-events 2.13: the event scopes the person allowed.</summary>
+    public EventGrant Events => new(EventsRead, EventsWebhook, EventsLocation, EventsAccount, EventsHouseholdIds, EventsWebhookHost);
+
+    private void Allow(EventGrant grant)
+    {
+        EventsRead = grant.Read;
+        EventsWebhook = grant.Webhook;
+        EventsLocation = grant.Location;
+        EventsAccount = grant.Account;
+        EventsHouseholdIds = [.. grant.HouseholdIds];
+        EventsWebhookHost = grant.WebhookHost;
+    }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset ExpiresAt { get; private set; }
@@ -55,7 +80,8 @@ public sealed class AuthorizationCode
 
     /// <summary>The new code and its raw value, which goes to the app once in the redirect.</summary>
     public static (AuthorizationCode Code, string Raw) Issue(
-        string clientId, Guid identityId, string redirectUri, string codeChallenge, string audience, DateTimeOffset now)
+        string clientId, Guid identityId, string redirectUri, string codeChallenge, string audience, DateTimeOffset now,
+        EventGrant? events = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(clientId);
         ArgumentException.ThrowIfNullOrWhiteSpace(redirectUri);
@@ -63,7 +89,9 @@ public sealed class AuthorizationCode
         ArgumentException.ThrowIfNullOrWhiteSpace(audience);
 
         var (raw, hash) = OpaqueToken.New();
-        return (new AuthorizationCode(Guid.CreateVersion7(now), hash, clientId, identityId, redirectUri, codeChallenge, audience, now), raw);
+        var code = new AuthorizationCode(Guid.CreateVersion7(now), hash, clientId, identityId, redirectUri, codeChallenge, audience, now);
+        code.Allow(events ?? EventGrant.None);
+        return (code, raw);
     }
 
     /// <summary>

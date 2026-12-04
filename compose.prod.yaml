@@ -270,7 +270,7 @@ services:
     labels:
       - "traefik.enable=true"
       # The gateway, the API and the gateway's OAuth metadata; /jarvis itself is a page of the web app.
-      - "traefik.http.routers.jarvis.rule=Host(`${HOMEAPPS_DOMAIN}`) && (PathPrefix(`/jarvis/api`) || PathPrefix(`/jarvis/mcp`) || Path(`/jarvis/voice`) || Path(`/.well-known/oauth-protected-resource/jarvis/mcp`))"
+      - "traefik.http.routers.jarvis.rule=Host(`${HOMEAPPS_DOMAIN}`) && (PathPrefix(`/jarvis/api`) || PathPrefix(`/jarvis/mcp`) || PathPrefix(`/jarvis/events`) || Path(`/jarvis/voice`) || Path(`/.well-known/oauth-protected-resource/jarvis/mcp`))"
       - "traefik.http.routers.jarvis.priority=300"
       - "traefik.http.routers.jarvis.entrypoints=websecure"
       - "traefik.http.services.jarvis.loadbalancer.server.port=8080"

@@ -1,3 +1,4 @@
+using Auth.Domain.ConnectedApps;
 using FluentResults;
 
 namespace Auth.Domain.Identities;
@@ -9,7 +10,7 @@ public sealed partial class Identity
     /// The person allowed <paramref name="client"/> to act for them on <paramref name="audience"/>, and the app has just
     /// exchanged its authorization code. Counts as activity (Accounts' LastSeenAt), not as a new sign-in method.
     /// </summary>
-    public Result<IssuedRefreshToken> ConnectApp(ClientInfo client, string audience, TimeProvider time)
+    public Result<IssuedRefreshToken> ConnectApp(ClientInfo client, string audience, TimeProvider time, EventGrant? events = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentException.ThrowIfNullOrWhiteSpace(audience);
@@ -21,7 +22,7 @@ public sealed partial class Identity
             return Result.Fail<IssuedRefreshToken>(IdentityErrors.CannotSignIn);
         }
 
-        var (session, token) = Session.Start(Id, client, AuthMethod.ConnectedApp, now, audience);
+        var (session, token) = Session.Start(Id, client, AuthMethod.ConnectedApp, now, audience, events);
         _sessions.Add(session);
         RaiseSignedIn(null, client, now);
         Touch(now);

@@ -4,7 +4,7 @@ using Jarvis.Application.Abstractions;
 
 namespace Jarvis.Application.Accounts.ForgetUser;
 
-internal sealed class ForgetUserHandler(IRunRepository runs, IConversationRepository conversations, IPreApprovedToolStore preApprovedTools, IBusEventRepository busEvents) : ICommandHandler<ForgetUserCommand>
+internal sealed class ForgetUserHandler(IRunRepository runs, IConversationRepository conversations, IPreApprovedToolStore preApprovedTools, IBusEventRepository busEvents, IEventWebhookRepository webhooks) : ICommandHandler<ForgetUserCommand>
 {
     public async Task<Result> Handle(ForgetUserCommand command, CancellationToken cancellationToken)
     {
@@ -12,6 +12,7 @@ internal sealed class ForgetUserHandler(IRunRepository runs, IConversationReposi
         await conversations.ForgetAsync(command.UserId, cancellationToken);
         await preApprovedTools.ForgetAsync(command.UserId, cancellationToken);
         await busEvents.ForgetAsync(command.UserId, cancellationToken);
+        await webhooks.ForgetAsync(command.UserId, cancellationToken);
         return Result.Ok();
     }
 }

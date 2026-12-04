@@ -1,5 +1,6 @@
 using System.Globalization;
 using Auth.Application.Abstractions;
+using Auth.Domain.ConnectedApps;
 using Auth.Domain.Devices;
 using Auth.Domain.Identities;
 using Microsoft.Extensions.Options;
@@ -114,7 +115,7 @@ internal sealed class TokenIssuer(SigningKeys keys, IOptions<SigningOptions> opt
 
         var now = time.GetUtcNow();
         var expires = now + AccessTokenLifetime;
-        var descriptor = Descriptor(AccessTokenType, [session.Audience], now, expires, new Dictionary<string, object>
+        var claims = new Dictionary<string, object>
         {
             [JwtRegisteredClaimNames.Sub] = identity.Id.ToString(),
             [JwtRegisteredClaimNames.Email] = identity.Email.Value,
@@ -123,8 +124,41 @@ internal sealed class TokenIssuer(SigningKeys keys, IOptions<SigningOptions> opt
             [Scope] = AppScope,
             [JwtRegisteredClaimNames.AuthTime] = session.AuthenticatedAt.ToUnixTimeSeconds(),
             [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString(),
-        });
+            ["sid"] = session.SessionId.ToString(),
+        };
+        AddEventClaims(claims, session.Events);
+        var descriptor = Descriptor(AccessTokenType, [session.Audience], now, expires, claims);
         return new AccessToken(Handler.CreateToken(descriptor), expires);
+    }
+
+    /// <summary>household-events D7: only what the person allowed is in the token.</summary>
+    private static void AddEventClaims(Dictionary<string, object> claims, EventGrant? events)
+    {
+        if (events is null)
+        {
+            return;
+        }
+
+        foreach (var (name, allowed) in new[]
+        {
+            ("ev_read", events.Read), ("ev_wh", events.Webhook), ("ev_loc", events.Location), ("ev_acc", events.Account),
+        })
+        {
+            if (allowed)
+            {
+                claims[name] = true;
+            }
+        }
+
+        if (events.HouseholdIds.Count > 0)
+        {
+            claims["ev_hh"] = events.HouseholdIds.Select(id => id.ToString()).ToArray();
+        }
+
+        if (events.WebhookHost is { } host)
+        {
+            claims["ev_wh_host"] = host;
+        }
     }
 
     public string IssueTicket(Ticket ticket)
