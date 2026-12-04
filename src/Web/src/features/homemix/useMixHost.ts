@@ -111,6 +111,8 @@ export function useMixHost(frame: Ref<HTMLIFrameElement | undefined>, options: (
     const heard = busFrameEvent(event, {
       addonId: o.installation.addonId,
       listens: o.installation.listens,
+      targetKind: o.installation.targetKind,
+      targetId: o.installation.targetId,
       householdId: o.household?.id ?? null,
       userId: o.user.id,
     })

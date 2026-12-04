@@ -38,11 +38,20 @@ export function frameEvent(
  */
 export function busFrameEvent(
   event: BusEvent,
-  frame: { addonId: string; listens: readonly string[]; householdId: string | null; userId: string },
+  frame: {
+    addonId: string
+    listens: readonly string[]
+    targetKind: string
+    targetId: string
+    householdId: string | null
+    userId: string
+  },
 ): Events['bus.event'] | null {
-  const inScope = frame.householdId
-    ? event.scope === 'Household' && event.householdId === frame.householdId
-    : event.scope === 'Account' && event.userId === frame.userId
+  // The installation's target decides the place, never what the page happens to know of the household yet.
+  const inScope =
+    frame.targetKind === 'Household'
+      ? event.scope === 'Household' && event.householdId === frame.targetId && frame.householdId === frame.targetId
+      : event.scope === 'Account' && event.userId === frame.targetId && frame.userId === frame.targetId
   if (!inScope || event.source === frame.addonId || !frame.listens.includes(`${event.source}:${event.type}`)) return null
   const { id, source, type, summary, data, occurredAt } = event
   return { id: id ?? null, source, type, summary, data, at: occurredAt }

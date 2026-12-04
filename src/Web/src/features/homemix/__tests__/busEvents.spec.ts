@@ -20,7 +20,14 @@ const event: BusEvent = {
   occurredAt: '2026-12-04T12:00:00Z',
   data: { clicks: 1 },
 }
-const frame = { addonId: 'echo', listens: ['devices:device.event.button'], householdId: 'h1', userId: 'u1' }
+const frame = {
+  addonId: 'echo',
+  listens: ['devices:device.event.button'],
+  targetKind: 'Household',
+  targetId: 'h1',
+  householdId: 'h1',
+  userId: 'u1',
+}
 
 describe('bus events of a frame', () => {
   it('passes only granted events of its own place', () => {
@@ -30,8 +37,12 @@ describe('bus events of a frame', () => {
     expect(busFrameEvent(event, { ...frame, householdId: null })).toBeNull()
     expect(busFrameEvent(event, { ...frame, addonId: 'devices' })).toBeNull()
     const mine: BusEvent = { ...event, scope: 'Account', householdId: null, userId: 'u1' }
-    expect(busFrameEvent(mine, { ...frame, householdId: null })).not.toBeNull()
-    expect(busFrameEvent(mine, { ...frame, householdId: null, userId: 'u2' })).toBeNull()
+    expect(busFrameEvent(mine, frame)).toBeNull()
+    expect(busFrameEvent(mine, { ...frame, householdId: null })).toBeNull()
+    const account = { ...frame, targetKind: 'User', targetId: 'u1', householdId: null }
+    expect(busFrameEvent(mine, account)).not.toBeNull()
+    expect(busFrameEvent(mine, { ...account, userId: 'u2' })).toBeNull()
+    expect(busFrameEvent(event, account)).toBeNull()
   })
 
   it('consents to the declared events', () => {
