@@ -106,6 +106,23 @@ export interface DeviceFilter {
   state?: boolean
 }
 
+/** An event the add-on announces: a type of its homemix.json events.publishes, a short summary and its data. */
+export interface EventAnnouncement {
+  type: string
+  summary: string
+  data?: Record<string, unknown>
+}
+
+/** An event of the household or account bus the add-on listens to (homemix.json events.listens). */
+export interface BusEventData {
+  id: string | null
+  source: string
+  type: string
+  summary: string
+  data: Record<string, unknown> | null
+  at: string
+}
+
 /** Every method and its params and result. */
 export interface Methods {
   context: { params: undefined; result: HomeMixContext }
@@ -126,6 +143,7 @@ export interface Methods {
   'devices.list': { params: DeviceFilter | undefined; result: DeviceList }
   'devices.state': { params: { id: string }; result: DeviceState }
   'devices.set': { params: { id: string; control: string; value: unknown }; result: null }
+  'events.publish': { params: EventAnnouncement; result: null }
 }
 
 export type Method = keyof Methods
@@ -142,6 +160,8 @@ export interface Events {
   /** A device of the household reported new values (capability devices); delivered by the host (H-9 wires the Devices stream). */
   'device.state': { deviceId: string; values: Record<string, unknown>; at: string }
   notification: { title: string; body: string | null; path: string | null; tag: string | null }
+  /** Something the add-on listens to happened; only while the frame is open (triggers hear it on the server). */
+  'bus.event': BusEventData
 }
 
 export type EventName = keyof Events
@@ -187,6 +207,7 @@ export const METHODS: readonly Method[] = [
   'devices.list',
   'devices.state',
   'devices.set',
+  'events.publish',
 ]
 
 /** The capability a call needs, or null when every add-on may make it. */
