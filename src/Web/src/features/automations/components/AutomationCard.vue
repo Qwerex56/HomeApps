@@ -9,7 +9,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import type { Automation, CatalogAction } from '../api'
 import { describeAction, stateOf } from '../flow'
 
-const props = defineProps<{ automation: Automation; canDecide?: boolean; catalog?: CatalogAction[] }>()
+const props = defineProps<{ automation: Automation; canDecide?: boolean; deciding?: boolean; catalog?: CatalogAction[] }>()
 const emit = defineEmits<{ toggle: [enabled: boolean]; edit: []; history: []; remove: []; decide: [approve: boolean, reason: string | null] }>()
 const { t, d } = useI18n()
 
@@ -71,8 +71,8 @@ const severity = { active: 'success', off: 'secondary', failed: 'danger', pendin
         </ul>
         <div class="flex flex-wrap items-center gap-2">
           <InputText v-model="reason" class="flex-1" maxlength="300" :placeholder="t('automations.reason')" :aria-label="t('automations.reason')" />
-          <Button :label="t('automations.approve')" icon="pi pi-check" data-test="approve" @click="decide(true)" />
-          <Button :label="t('automations.reject')" icon="pi pi-times" severity="secondary" data-test="reject" @click="decide(false)" />
+          <Button :label="t('automations.approve')" icon="pi pi-check" data-test="approve" :disabled="deciding" @click="decide(true)" />
+          <Button :label="t('automations.reject')" icon="pi pi-times" severity="secondary" data-test="reject" :disabled="deciding" @click="decide(false)" />
         </div>
       </div>
     </template>

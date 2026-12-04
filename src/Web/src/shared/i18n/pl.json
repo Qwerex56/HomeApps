@@ -1282,6 +1282,7 @@
     "confirmTitle": "Zatwierdź akcje",
     "confirmText": "Ta automatyzacja będzie wykonywać bez pytania:",
     "confirmSave": "Zatwierdzam i zapisuję",
+    "myAccountForbidden": "Akcje na „Moim koncie” działają tylko w automatyzacjach „dla siebie” zapisanych przez ich autora. Usuń je albo pozostałe akcje dotyczące domu.",
     "approve": "Zatwierdź",
     "reject": "Odrzuć",
     "reason": "Powód odrzucenia (opcjonalnie)"

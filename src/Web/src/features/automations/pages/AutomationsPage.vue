@@ -72,8 +72,15 @@ function toggle(id: string, enabled: boolean) {
   return run(() => automationsApi.setEnabled(id, enabled))
 }
 
-function decide(id: string, approve: boolean, reason: string | null) {
-  return run(() => automationsApi.decide(id, approve, reason))
+const deciding = ref<string | null>(null)
+
+async function decide(automation: Automation, approve: boolean, reason: string | null) {
+  deciding.value = automation.id
+  try {
+    await run(() => automationsApi.decide(automation.id, approve, reason, automation.updatedAt))
+  } finally {
+    deciding.value = null
+  }
 }
 
 function remove(automation: Automation) {
@@ -112,7 +119,8 @@ async function saved() {
         :automation="automation"
         :can-decide="canDecide"
         :catalog="catalog.data.value?.actions"
-        @decide="(approve: boolean, reason: string | null) => decide(automation.id, approve, reason)"
+        :deciding="deciding === automation.id"
+        @decide="(approve: boolean, reason: string | null) => decide(automation, approve, reason)"
         @toggle="(value: boolean) => toggle(automation.id, value)"
         @edit="editing = automation"
         @history="history = automation"

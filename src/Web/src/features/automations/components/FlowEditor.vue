@@ -16,7 +16,7 @@ import {
   type FlowAction,
   type SaveAutomation,
 } from '../api'
-import { describeAction, isComplete, needsConfirmation, parseValue } from '../flow'
+import { describeAction, isComplete, MY_ACCOUNT, needsConfirmation, parseValue } from '../flow'
 import ActionEditor from './ActionEditor.vue'
 import ApprovalConfirmDialog from './ApprovalConfirmDialog.vue'
 
@@ -101,6 +101,11 @@ async function save(confirmed: boolean) {
   const ok = await form.submit(
     () => (props.automation ? automationsApi.update(props.automation.id, request) : automationsApi.create(request)),
     (problem) => {
+      const actsOnMyAccount = [...request.actions, ...request.elseActions].some((a) => a.args?.household === MY_ACCOUNT)
+      if (problem.code === 'jarvis.forbidden' && actsOnMyAccount) {
+        form.formError.value = t('automations.myAccountForbidden')
+        return true
+      }
       if (problem.code !== 'jarvis.confirmation_required') return false
       confirming.value = true
       return true

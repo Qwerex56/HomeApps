@@ -102,6 +102,6 @@ describe('Automatyzacje domu (2.26, 2.29)', () => {
     await flushPromises()
     await admin.find('[data-test="approve"]').trigger('click')
 
-    expect(decide).toHaveBeenCalledWith(waiting.id, true, null)
+    expect(decide).toHaveBeenCalledWith(waiting.id, true, null, waiting.updatedAt)
   })
 })
