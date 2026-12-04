@@ -114,6 +114,8 @@ internal sealed partial class ManifestReader(JsonElement root)
             _problems.Add($"triggers: reacting to devices needs the capability {AddonCapabilities.Devices}.");
         }
 
+        var events = new EventsReader(root, _problems).Events();
+
         if (_problems.Count > 0)
         {
             return Result.Fail(_problems.Select(ManifestErrors.Invalid));
@@ -123,7 +125,7 @@ internal sealed partial class ManifestReader(JsonElement root)
             id, addonVersion, requires!, name!, description, icon, targets, entry, pages, widgets,
             capabilities.Distinct(StringComparer.Ordinal).ToList(),
             network.Select(o => o.TrimEnd('/')).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            permissions, jarvis, declared, summary, triggers);
+            permissions, jarvis, declared, summary, triggers, events);
     }
 
     private List<TargetKind> Targets()

@@ -84,7 +84,7 @@ export interface AddonTool {
   answer?: string
 }
 
-export const RESERVED_IDS = ['households', 'accounts', 'jarvis', 'homemix', 'notifications', 'auth']
+export const RESERVED_IDS = ['households', 'accounts', 'jarvis', 'homemix', 'notifications', 'auth', 'devices']
 export const CAPABILITIES: Capability[] = ['storage.household', 'storage.user', 'household.members', 'notify', 'devices', 'devices.control']
 export const ALLOWED_EXTENSIONS = ['.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.webp', '.woff2', '.md']
 export const MAX_FILES = 500

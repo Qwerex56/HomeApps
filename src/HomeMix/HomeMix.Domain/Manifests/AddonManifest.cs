@@ -24,4 +24,12 @@ public sealed record AddonManifest(
     bool Jarvis,
     IReadOnlyList<AddonTool> Tools,
     AddonSummary? Summary,
-    IReadOnlyList<AddonTrigger> Triggers);
+    IReadOnlyList<AddonTrigger> Triggers,
+    AddonEventsDeclaration? Events = null)
+{
+    /// <summary>The types the add-on announces; empty without <c>events</c>.</summary>
+    public IReadOnlyList<string> PublishedEvents() => Events?.Publishes.Select(e => e.Type).ToList() ?? [];
+
+    /// <summary>What the add-on listens to, as <c>source:type</c>; empty without <c>events</c>.</summary>
+    public IReadOnlyList<string> ListenedEvents() => Events?.Listens ?? [];
+}

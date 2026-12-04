@@ -28,7 +28,9 @@ public sealed record InstallationView(
     DateTimeOffset InstalledAt,
     DateTimeOffset? UpdatedAt,
     int? Pin,
-    IReadOnlyList<DevicePick> DevicePicks)
+    IReadOnlyList<DevicePick> DevicePicks,
+    IReadOnlyList<string> Publishes,
+    IReadOnlyList<string> Listens)
 {
     public static InstallationView From(Installation installation, AddonPackage package)
     {
@@ -39,6 +41,7 @@ public sealed record InstallationView(
             installation.Id, installation.AddonId, installation.Version, installation.TargetKind, installation.TargetId,
             m.Name, m.Icon, $"/homemix/run/{installation.Id}/", m.Entry, m.Pages, m.Widgets, installation.Widgets, m.Permissions,
             installation.Capabilities, installation.Network, installation.JarvisAllowed, package.Repository, package.IsOfficial,
-            installation.InstalledBy, installation.InstalledAt, installation.UpdatedAt, installation.Pin, installation.DevicePicks);
+            installation.InstalledBy, installation.InstalledAt, installation.UpdatedAt, installation.Pin, installation.DevicePicks,
+            installation.DeclaredPublishEvents, installation.DeclaredListenEvents);
     }
 }
