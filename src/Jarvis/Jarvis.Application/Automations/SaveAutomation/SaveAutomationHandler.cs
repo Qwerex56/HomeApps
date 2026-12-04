@@ -103,7 +103,11 @@ internal sealed class SaveAutomationHandler(
         }
 
         bool IsAddonTool(string name) => listed.TryGetValue(name, out var t) && t.Kind == ToolSourceKind.HomeMix;
-        var selfOnly = FlowDefinition.IsSelfOnly(actions, automation.AuthorUserId, IsAddonTool);
+
+        // An admin's save runs as that admin, never as someone else; "self only" is judged for whom it runs as.
+        var admin = role >= HouseholdRole.Admin;
+        var effective = admin ? command.UserId : automation.AuthorUserId;
+        var selfOnly = FlowDefinition.IsSelfOnly(actions, effective, IsAddonTool);
         if (automation.Scope == EventScope.Account && !selfOnly)
         {
             return Result.Fail(EventErrors.Forbidden);
@@ -114,9 +118,6 @@ internal sealed class SaveAutomationHandler(
             return Result.Fail(AutomationErrors.ConfirmationRequired);
         }
 
-        // A flow that concerns only its author keeps running as the author, whoever edits it.
-        var admin = role >= HouseholdRole.Admin;
-        var effective = selfOnly || !admin ? automation.AuthorUserId : command.UserId;
         automation.Define(
             command.Name, trigger, command.Condition, actions, effective, needsApproval: !selfOnly && !admin,
             command.ConfirmActions, time.GetUtcNow());

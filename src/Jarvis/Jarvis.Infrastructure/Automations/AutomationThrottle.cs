@@ -10,16 +10,17 @@ internal sealed class AutomationThrottle(IMemoryCache cache, TimeProvider time) 
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(10);
     private readonly Lock _gate = new();
-    private readonly Dictionary<Guid, Queue<DateTimeOffset>> _runs = [];
 
     public bool TryRun(Guid automationId)
     {
         var now = time.GetUtcNow();
         lock (_gate)
         {
-            if (!_runs.TryGetValue(automationId, out var recent))
+            // Kept in the cache, so what is idle or deleted goes on its own.
+            var key = (nameof(AutomationThrottle), automationId);
+            if (!cache.TryGetValue(key, out Queue<DateTimeOffset>? recent) || recent is null)
             {
-                _runs[automationId] = recent = new Queue<DateTimeOffset>();
+                recent = cache.Set(key, new Queue<DateTimeOffset>(), new MemoryCacheEntryOptions { SlidingExpiration = Window });
             }
 
             while (recent.TryPeek(out var at) && now - at >= Window)

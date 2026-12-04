@@ -87,10 +87,10 @@ public sealed class Automation
         TriggerJson = triggerJson;
         ConditionJson = condition is null ? null : JsonSerializer.Serialize(condition, FlowDefinition.Json);
         ActionsJson = JsonSerializer.Serialize(actions, FlowDefinition.Json);
-        if (confirmed)
-        {
-            ConfirmedActionsHash = FlowDefinition.Hash(ActionsJson);
-        }
+        // A confirmation covers the actions it was given for: other ones drop it (2.24). By hash, since the database
+        // may give the stored JSON back in another shape.
+        var hash = FlowDefinition.Hash(ActionsJson);
+        ConfirmedActionsHash = confirmed || ConfirmedActionsHash == hash ? hash : null;
 
         EffectiveUserId = effectiveUserId;
         ApprovalStatus = needsApproval ? ApprovalStatus.Pending : ApprovalStatus.Approved;

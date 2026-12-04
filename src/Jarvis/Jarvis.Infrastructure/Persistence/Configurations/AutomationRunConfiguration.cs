@@ -17,5 +17,6 @@ internal sealed class AutomationRunConfiguration : IEntityTypeConfiguration<Auto
         builder.HasOne<Automation>().WithMany().HasForeignKey(r => r.AutomationId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(r => new { r.AutomationId, r.TriggerEventId }).IsUnique();
         builder.HasIndex(r => r.StartedAt);
+        builder.HasIndex(r => new { r.AutomationId, r.StartedAt });
     }
 }

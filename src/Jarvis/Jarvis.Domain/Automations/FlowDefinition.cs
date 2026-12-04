@@ -42,8 +42,11 @@ public static class FlowDefinition
 
         return actions.Then.Count is > 0 and <= MaxActions && actions.Else.Count <= MaxActions
             && (actions.Else.Count == 0 || condition is not null)
-            && actions.All.All(IsValid);
+            && actions.All.All(IsValid)
+            && Fits(trigger) && Fits(condition) && Fits(actions);
     }
+
+    private static bool Fits<T>(T part) => JsonSerializer.Serialize(part, Json).Length <= MaxJsonLength;
 
     private static bool IsValid(FlowAction action) => action?.Kind switch
     {

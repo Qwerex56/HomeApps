@@ -2,6 +2,7 @@ using FluentResults;
 using HomeApps.BuildingBlocks.Application.Messaging;
 using Jarvis.Application.Abstractions;
 using Jarvis.Domain.Automations;
+using Jarvis.Domain.Events;
 
 namespace Jarvis.Application.Automations.DisableAutomations;
 
@@ -13,8 +14,7 @@ internal sealed class DisableAutomationsHandler(IAutomationRepository automation
         IReadOnlyList<Automation> found = command.HouseholdId is { } household
             ? await automations.ListForHouseholdAsync(household, cancellationToken)
             : command.UserId is not { } user ? []
-            : command.AddonId is null ? await automations.ListInvolvingAsync(user, cancellationToken)
-            : await automations.ListForAccountAsync(user, cancellationToken);
+            : await automations.ListInvolvingAsync(user, cancellationToken);
         foreach (var automation in found.Where(a => a.Enabled && Concerns(a, command)))
         {
             automation.Disable(command.Reason, time.GetUtcNow());
@@ -32,7 +32,20 @@ internal sealed class DisableAutomationsHandler(IAutomationRepository automation
                 || automation.ActionsJson.Contains(id, StringComparison.OrdinalIgnoreCase);
         }
 
-        return command.AddonId is not { } addon || automation.Trigger.Source == addon
-            || automation.Actions.All.Any(a => a.Tool?.StartsWith($"{addon}_", StringComparison.Ordinal) == true);
+        if (command.AddonId is not { } addon)
+        {
+            return true;
+        }
+
+        bool Uses(FlowAction action) => action.Tool?.StartsWith($"{addon}_", StringComparison.Ordinal) == true;
+
+        // A person's own add-on: of a household's automation only what calls it on that person's account is concerned.
+        if (command.UserId is { } user && automation.Scope == EventScope.Household)
+        {
+            return automation.EffectiveUserId == user
+                && automation.Actions.All.Any(a => Uses(a) && a.ArgumentHousehold() == FlowAction.MyAccount);
+        }
+
+        return automation.Trigger.Source == addon || automation.Actions.All.Any(Uses);
     }
 }

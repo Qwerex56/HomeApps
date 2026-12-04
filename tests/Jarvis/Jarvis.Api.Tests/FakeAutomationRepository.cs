@@ -35,7 +35,7 @@ internal sealed class FakeAutomationRepository : IAutomationRepository
         Task.FromResult<IReadOnlyList<Automation>>([.. Items.Where(a => a.AuthorUserId == userId || a.EffectiveUserId == userId)]);
 
     public Task<IReadOnlyList<Guid>> ListEnabledIdsAsync(Guid? householdId, Guid? userId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<Guid>>([.. Items.Where(a => a.Enabled && a.HouseholdId == householdId).Select(a => a.Id)]);
+        Task.FromResult<IReadOnlyList<Guid>>([.. Items.Where(a => a.Enabled && a.HouseholdId == householdId && (householdId is not null || a.AuthorUserId == userId)).Select(a => a.Id)]);
 
     public Task<bool> HasRunAsync(Guid automationId, Guid triggerEventId, CancellationToken cancellationToken) =>
         Task.FromResult(Runs.Any(r => r.AutomationId == automationId && r.TriggerEventId == triggerEventId));

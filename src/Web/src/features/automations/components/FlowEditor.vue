@@ -5,6 +5,7 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
+import FormField from '@/shared/components/FormField.vue'
 import { useSubmit } from '@/shared/composables/useSubmit'
 import {
   automationsApi,
@@ -117,7 +118,11 @@ function newAction(): FlowAction {
 <template>
   <form class="flex flex-col gap-4" novalidate @submit.prevent="save(false)">
     <Message v-if="form.formError.value" severity="error" :closable="false">{{ form.formError.value }}</Message>
-    <InputText v-model="name" :placeholder="t('automations.name')" :aria-label="t('automations.name')" maxlength="100" />
+    <FormField id="automationName" :label="t('automations.name')" :errors="form.fieldErrors.value.name">
+      <template #default="{ invalid }">
+        <InputText id="automationName" v-model="name" :invalid="invalid" maxlength="100" />
+      </template>
+    </FormField>
 
     <fieldset class="flex flex-col gap-2">
       <legend class="mb-1 font-semibold">{{ t('automations.when') }}</legend>

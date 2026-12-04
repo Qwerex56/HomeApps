@@ -159,6 +159,8 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("StartedAt");
 
+                    b.HasIndex("AutomationId", "StartedAt");
+
                     b.HasIndex("AutomationId", "TriggerEventId")
                         .IsUnique();
 

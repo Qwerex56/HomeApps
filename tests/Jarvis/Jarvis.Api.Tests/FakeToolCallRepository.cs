@@ -22,7 +22,10 @@ internal sealed class FakeToolCallRepository : IToolCallRepository
             .OrderByDescending(c => c.CalledAt)]);
 
     public Task<IReadOnlyList<ToolCall>> ListLogAsync(Guid userId, Guid? householdId, bool automations, int limit, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+        Task.FromResult<IReadOnlyList<ToolCall>>([.. Calls
+            .Where(c => householdId is null ? c.UserId == userId : c.HouseholdId == householdId && (c.UserId == userId || (automations && c.AutomationId != null)))
+            .OrderByDescending(c => c.CalledAt)
+            .Take(limit)]);
 
     public void Add(ToolCall toolCall) => Calls.Add(toolCall);
 }
