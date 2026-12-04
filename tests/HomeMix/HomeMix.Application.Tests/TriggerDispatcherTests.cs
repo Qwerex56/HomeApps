@@ -101,7 +101,7 @@ public sealed class TriggerDispatcherTests
 
         var run = Assert.Single(_scripts.Runs);
         Assert.Equal("bell", run.Trigger.Id);
-        Assert.Equal("pressed", run.Occurrence.EventName);
+        Assert.Equal("pressed", run.Occurrence!.EventName);
         Assert.Equal("single", run.Occurrence.Payload!.Value.GetProperty("kind").GetString());
     }
 

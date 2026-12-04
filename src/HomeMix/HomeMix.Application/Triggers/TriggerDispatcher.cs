@@ -13,7 +13,13 @@ namespace HomeMix.Application.Triggers;
 /// Runs the triggers of a household's add-ons for a device's change or event (household-jarvis-devices.md 2.6). Only active,
 /// unblocked household installations that were granted <c>devices</c>; a trigger fires when the device and the field or
 /// event match, it is enabled, the change was not this installation's own set (loop guard) and the installation is under its
-/// run limit. A failing script counts; <see cref="TriggerState.MaxFailures"/> in a row turn the trigger off and tell the admins.
+/// run limit. A failing script counts; <see cref="TriggerState.MaxFailures"/> in a row turn the trigger off and tell the admins
+/// (or the account's owner).
+/// <para>
+/// An event of the bus (household-events 2.10) runs the <c>bus</c> triggers of the household's or the account's add-ons that were
+/// granted to listen to it, never the announcing add-on's own (loop guard). In a household the installer must still be Admin or
+/// Owner and an <c>OwnerOnly</c> event is never delivered; an account hears only its own account events.
+/// </para>
 /// </summary>
 public sealed partial class TriggerDispatcher(
     IInstallationRepository installations,
@@ -28,6 +34,8 @@ public sealed partial class TriggerDispatcher(
     TimeProvider time,
     ILogger<TriggerDispatcher> logger)
 {
+    private const string OwnerOnly = "OwnerOnly";
+
     public async Task DispatchAsync(TriggerOccurrence occurrence, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(occurrence);
@@ -35,6 +43,60 @@ public sealed partial class TriggerDispatcher(
         var candidates = (await installations.ListActiveAsync(InstallTarget.Household(occurrence.HouseholdId), cancellationToken))
             .Where(i => i.Capabilities.Contains(AddonCapabilities.Devices))
             .ToList();
+        await RunMatchingAsync(
+            candidates,
+            t => Matches(t, occurrence),
+            (installation, manifest, trigger) => new TriggerRun(installation, manifest, trigger, occurrence),
+            cancellationToken);
+    }
+
+    public async Task DispatchAsync(BusEventTriggerOccurrence occurrence, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(occurrence);
+
+        InstallTarget target;
+        if (occurrence.IsHousehold && occurrence.HouseholdId is { } householdId && occurrence.Visibility != OwnerOnly)
+        {
+            target = InstallTarget.Household(householdId);
+        }
+        else if (!occurrence.IsHousehold && occurrence.UserId is { } userId)
+        {
+            target = InstallTarget.User(userId);
+        }
+        else
+        {
+            return;
+        }
+
+        var listened = $"{occurrence.Source}:{occurrence.Type}";
+        var candidates = (await installations.ListActiveAsync(target, cancellationToken))
+            .Where(i => i.AddonId != occurrence.Source && i.DeclaredListenEvents.Contains(listened, StringComparer.Ordinal))
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        if (target.Kind == TargetKind.Household)
+        {
+            // Not caught: without an answer nobody's role is known, so the message is retried.
+            var allowed = await admins.GetAdminIdsAsync(target.Id, cancellationToken);
+            candidates = [.. candidates.Where(i => allowed.Contains(i.InstalledBy))];
+        }
+
+        await RunMatchingAsync(
+            candidates,
+            t => t.On == TriggerKind.BusEvent && t.Source == occurrence.Source && t.Type == occurrence.Type,
+            (installation, manifest, trigger) => new TriggerRun(installation, manifest, trigger, null, occurrence),
+            cancellationToken);
+    }
+
+    private async Task RunMatchingAsync(
+        List<Installation> candidates,
+        Func<AddonTrigger, bool> matches,
+        Func<Installation, AddonManifest, AddonTrigger, TriggerRun> run,
+        CancellationToken cancellationToken)
+    {
         if (candidates.Count == 0)
         {
             return;
@@ -51,9 +113,9 @@ public sealed partial class TriggerDispatcher(
                 continue;
             }
 
-            foreach (var trigger in package.Manifest.Triggers.Where(t => Matches(t, occurrence)))
+            foreach (var trigger in package.Manifest.Triggers.Where(matches))
             {
-                ran |= await RunAsync(new TriggerRun(installation, package.Manifest, trigger, occurrence), cancellationToken);
+                ran |= await RunAsync(run(installation, package.Manifest, trigger), cancellationToken);
             }
         }
 
@@ -77,7 +139,7 @@ public sealed partial class TriggerDispatcher(
             return false;
         }
 
-        if (run.Occurrence.ChangedBy == TriggerSource.For(installation.Id))
+        if (run.Occurrence?.ChangedBy == TriggerSource.For(installation.Id))
         {
             LogOwnChange(logger, installation.AddonId, run.Trigger.Id);
             return false;
@@ -128,10 +190,11 @@ public sealed partial class TriggerDispatcher(
     private async Task TellAdminsAsync(TriggerRun run, string error, CancellationToken cancellationToken)
     {
         var installation = run.Installation;
+        var household = installation.TargetKind == TargetKind.Household;
         IReadOnlyList<Guid> people;
         try
         {
-            people = await admins.GetAdminIdsAsync(installation.TargetId, cancellationToken);
+            people = household ? await admins.GetAdminIdsAsync(installation.TargetId, cancellationToken) : [installation.TargetId];
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -145,7 +208,7 @@ public sealed partial class TriggerDispatcher(
                 new NotificationRequested(
                     people, installation.AddonId, "trigger", run.Manifest.Name.Pl,
                     $"Wyzwalacz „{run.Trigger.Id}” wyłączył się po {TriggerState.MaxFailures} błędach z rzędu: {error}",
-                    $"/homes/{installation.TargetId}/devices", installation.TargetId, Tag: $"trigger-{installation.Id}-{run.Trigger.Id}"),
+                    household ? $"/homes/{installation.TargetId}/devices" : "/apps", household ? installation.TargetId : null, Tag: $"trigger-{installation.Id}-{run.Trigger.Id}"),
                 cancellationToken);
         }
     }
