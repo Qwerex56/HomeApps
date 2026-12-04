@@ -18,6 +18,9 @@ internal sealed partial class HouseholdsCeilings(
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(45);
     private readonly TimeSpan _failureLifetime = failureLifetime ?? TimeSpan.FromSeconds(5);
 
+    /// <summary>What is kept about the household goes, so the next call asks Households again.</summary>
+    public static void Forget(IMemoryCache cache, Guid householdId) => cache.Remove((nameof(HouseholdsCeilings), householdId));
+
     public async Task<HouseholdCeiling> GetAsync(Guid householdId, CancellationToken cancellationToken)
     {
         var key = (nameof(HouseholdsCeilings), householdId);

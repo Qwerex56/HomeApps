@@ -1,0 +1,91 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using HomeApps.Contracts.Households;
+using Jarvis.Application.Abstractions;
+using Jarvis.Application.Gateway;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Jarvis.Infrastructure.Gateway;
+
+/// <summary>
+/// Households' <c>GET /internal/households/{id}/members</c> with JARVIS's service secret, kept 45 seconds per household
+/// and dropped at once when its people change. A 404 (unknown or archived) means nobody; a failure is kept 5 seconds.
+/// </summary>
+internal sealed partial class HouseholdsRoles(
+    IHttpClientFactory clients, IOptions<GatewayOptions> options, IMemoryCache cache, ILogger<HouseholdsRoles> logger) : IHouseholdRoles
+{
+    public const string HttpClientName = nameof(HouseholdsRoles);
+    private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan FailureLifetime = TimeSpan.FromSeconds(5);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    /// <summary>Counts the changes of a household, so an answer asked for before a change is not kept after it.</summary>
+    private readonly ConcurrentDictionary<Guid, int> _changes = new();
+
+    public async Task<HouseholdRole?> GetRoleAsync(Guid householdId, Guid userId, CancellationToken cancellationToken)
+    {
+        var members = cache.TryGetValue(Key(householdId), out Cached? known) && known is not null
+            ? known.Members
+            : await LoadAsync(householdId, cancellationToken);
+        return members is null
+            ? throw new HouseholdRolesUnavailableException()
+            : members.TryGetValue(userId, out var role) ? role : null;
+    }
+
+    public void Forget(Guid householdId)
+    {
+        _changes.AddOrUpdate(householdId, 1, (_, n) => n + 1);
+        cache.Remove(Key(householdId));
+        HouseholdsCeilings.Forget(cache, householdId);
+    }
+
+    private static (string, Guid) Key(Guid householdId) => (nameof(HouseholdsRoles), householdId);
+
+    private async Task<IReadOnlyDictionary<Guid, HouseholdRole>?> LoadAsync(Guid householdId, CancellationToken cancellationToken)
+    {
+        var before = _changes.GetValueOrDefault(householdId);
+        IReadOnlyDictionary<Guid, HouseholdRole>? members = null;
+        try
+        {
+            var settings = options.Value;
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{settings.HouseholdsUrl.TrimEnd('/')}/internal/v1/households/{householdId}/members");
+            request.Headers.Add("X-Client-Id", settings.ClientId);
+            request.Headers.Add("X-Client-Secret", settings.ClientSecret);
+            using var http = clients.CreateClient(HttpClientName);
+            using var response = await http.SendAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                members = new Dictionary<Guid, HouseholdRole>();
+            }
+            else
+            {
+                response.EnsureSuccessStatusCode();
+                var views = await response.Content.ReadFromJsonAsync<List<View>>(Json, cancellationToken);
+                members = views?.Where(v => v.IsActive).ToDictionary(v => v.UserId, v => v.Role);
+            }
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            LogUnreadable(householdId, exception);
+        }
+
+        if (_changes.GetValueOrDefault(householdId) == before)
+        {
+            cache.Set(Key(householdId), new Cached(members), members is null ? FailureLifetime : Lifetime);
+        }
+
+        return members;
+    }
+
+    private sealed record Cached(IReadOnlyDictionary<Guid, HouseholdRole>? Members);
+
+    private sealed record View(Guid UserId, HouseholdRole Role, bool IsActive = true);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The members of household {HouseholdId} did not load; its events are held back for now.")]
+    private partial void LogUnreadable(Guid householdId, Exception exception);
+}
