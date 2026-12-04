@@ -51,13 +51,14 @@ internal sealed partial class HomeMixCatalogClient(
                 continue;
             }
 
+            var pluginName = manifest.TryGetProperty("name", out var named) ? Text(named) ?? pluginId : pluginId;
             foreach (var typeName in publishes.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.String).Select(t => t.GetString()!))
             {
                 if (PluginEventTranslation.ExchangeOf(typeName) is not null)
                 {
-                    var name = typeName[(typeName.LastIndexOf('.') + 1)..];
                     types.Add(new AddonEventType(
-                        pluginId, pluginId, householdId is null ? "User" : "Household", PluginEventTranslation.TypeOf(typeName), name, []));
+                        pluginId, pluginName, householdId is null ? "User" : "Household", PluginEventTranslation.TypeOf(typeName),
+                        PluginEventTranslation.TitleOf(typeName), []));
                 }
             }
         }

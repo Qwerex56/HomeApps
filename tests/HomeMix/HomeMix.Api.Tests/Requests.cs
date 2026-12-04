@@ -69,5 +69,6 @@ internal static class Requests
         capabilities = new[] { "storage.household" },
         network = new[] { "https://api.open-meteo.com", "https://geocoding-api.open-meteo.com" },
         jarvis = true,
+        publishes = new[] { "place.changed" },
     };
 }

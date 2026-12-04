@@ -281,7 +281,7 @@ function checkTriggers(m: Partial<HomeMixManifest>, problems: string[]) {
 function checkTools(m: Partial<HomeMixManifest>, problems: string[]) {
   if ((m.tools?.length || m.summary) && m.jarvis !== true)
     problems.push('tools and summary are for JARVIS: set jarvis to true.')
-  if ((m.tools?.length ?? 0) > 20) problems.push('tools: at most 20.')
+  if ((m.tools?.length ?? 0) > 40) problems.push('tools: at most 40.')
   const scope = (s: unknown, at: string) => {
     if (s !== undefined && s !== 'household' && s !== 'user') problems.push(`${at}.scope must be household or user.`)
     else if (!m.capabilities?.includes(`storage.${s ?? 'household'}` as Capability))
