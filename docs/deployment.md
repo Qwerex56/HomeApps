@@ -140,7 +140,7 @@ The same goes for every command below.)
 Migrations run as the new containers start. Read [CHANGELOG.md](../CHANGELOG.md) first: a release that changes
 `.env` says so there.
 
-The 3.0.1 release routes `/jarvis/events` to JARVIS (Traefik in the compose files). A reverse proxy of your own must
+The 3.1.0 release routes `/jarvis/events` to JARVIS (Traefik in the compose files). A reverse proxy of your own must
 pass that path to JARVIS too, and must not buffer it: it is a live event stream. `JARVIS_CLIENT_SECRET` now also
 reaches HomeMix's internal event catalog, so keep it set (it already is required).
 

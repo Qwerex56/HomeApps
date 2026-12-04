@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>` (`V<version>` from 3.0).
 
-## 3.0.1 (unreleased)
+## 3.1.0 (unreleased)
 
 ### Added
 
