@@ -100,7 +100,7 @@ public sealed class Automation
         ConsecutiveFailures = 0;
         DisabledByFailures = false;
         LastError = null;
-        UpdatedAt = now;
+        UpdatedAt = Stamp(now);
     }
 
     public bool IsConfirmed(FlowActions actions) =>
@@ -122,9 +122,22 @@ public sealed class Automation
         }
 
         Enabled = enabled;
-        UpdatedAt = now;
+        // While a request waits the time of the last save names what the admin sees: switching off keeps it.
+        if (ApprovalStatus != ApprovalStatus.Pending)
+        {
+            UpdatedAt = now;
+        }
+
         return FluentResults.Result.Ok();
     }
+
+    /// <summary>
+    /// Whether the flow was saved after <paramref name="seen"/>, so a decision made on what was shown then is not about
+    /// this one. Compared in microseconds, which is what the database keeps.
+    /// </summary>
+    public bool ChangedSince(DateTimeOffset seen) => Stamp(seen) < Stamp(UpdatedAt);
+
+    private static DateTimeOffset Stamp(DateTimeOffset at) => at.AddTicks(-(at.Ticks % TimeSpan.TicksPerMicrosecond));
 
     /// <summary>
     /// household-events 2.27: an admin's answer to a waiting request. Approved, it runs with that admin's rights; rejected,

@@ -32,7 +32,7 @@ internal sealed class DecideApprovalHandler(
             return Result.Fail(EventErrors.Forbidden);
         }
 
-        if (command.SubmittedAt < automation.UpdatedAt)
+        if (command.SeenAt is { } seen && automation.ChangedSince(seen))
         {
             return Result.Fail(AutomationErrors.NotPendingApproval);
         }

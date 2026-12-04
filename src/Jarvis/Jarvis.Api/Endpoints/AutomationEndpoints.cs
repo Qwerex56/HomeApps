@@ -42,7 +42,7 @@ internal sealed class AutomationEndpoints : IEndpoint
             .Produces<AutomationView>();
 
         api.MapPost("/{id:guid}/decide", async (Guid id, DecideAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new DecideApprovalCommand(user.RequiredUserId, id, body.Approve, body.Reason), ct)).ToHttpResult())
+            (await sender.Send(new DecideApprovalCommand(user.RequiredUserId, id, body.Approve, body.Reason, SeenAt: body.ExpectedUpdatedAt), ct)).ToHttpResult())
             .Produces<AutomationView>();
 
         api.MapDelete("/{id:guid}", async (Guid id, ICurrentUser user, ISender sender, CancellationToken ct) =>

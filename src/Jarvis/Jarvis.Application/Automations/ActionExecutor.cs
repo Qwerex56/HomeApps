@@ -144,6 +144,12 @@ internal sealed class ActionExecutor(
 
         // 2.23, 2.25: the switches of every household concerned: the automation's own and the one the call goes to.
         var own = FlowDefinition.IsOwnAccountTool(action, _ => tool.Kind == ToolSourceKind.HomeMix);
+        if (own && automation.EffectiveUserId != automation.AuthorUserId)
+        {
+            errors.Add($"Narzędzia {tool.Name} na „moim koncie” automatyzacja nie może użyć z cudzymi prawami.");
+            return;
+        }
+
         var target = tool.HouseholdId ?? (Guid.TryParse(action.ArgumentHousehold(), out var named) ? named : (Guid?)null);
         var source = new ToolSource(tool.SourceName, tool.SourceName, new Uri("http://source.invalid"), tool.Kind);
         var applying = new List<HouseholdCeiling>();

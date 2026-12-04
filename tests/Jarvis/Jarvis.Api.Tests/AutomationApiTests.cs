@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using HomeApps.BuildingBlocks.Testing;
 using HomeApps.Contracts.Devices;
+using HomeApps.Contracts.Events;
 using HomeApps.Contracts.HomeMix;
 using HomeApps.Contracts.Households;
 using Jarvis.Application.Abstractions;
@@ -13,6 +14,7 @@ using Jarvis.Application.Housekeeping.ApplyRetention;
 using Jarvis.Domain.Automations;
 using Jarvis.Infrastructure.Persistence;
 using MassTransit;
+using MassTransit.Testing;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -54,6 +56,56 @@ public sealed class AutomationApiTests(JarvisFactory factory)
         await Refused(await Client(_member).PostAsJsonAsync($"{Url}/{id}/decide", body), HttpStatusCode.Forbidden, "jarvis.forbidden");
         Assert.Equal(HttpStatusCode.OK, (await Client(_admin).PostAsJsonAsync($"{Url}/{id}/decide", body)).StatusCode);
         await Refused(await Client(_admin).PostAsJsonAsync($"{Url}/{id}/decide", body), HttpStatusCode.Conflict, "jarvis.not_pending_approval");
+    }
+
+    [Fact]
+    public async Task A_guest_cannot_create_an_automation()
+    {
+        Household();
+        var guest = Guid.NewGuid();
+        factory.Roles.Set[(_home, guest)] = HouseholdRole.Guest;
+
+        await Refused(await Client(guest).PostAsJsonAsync(Url, Body(Notify(guest), false)), HttpStatusCode.Forbidden, "jarvis.forbidden");
+    }
+
+    [Fact]
+    public async Task A_cards_decision_counts_only_from_an_admin_on_the_current_request()
+    {
+        Household();
+        var id = (await (await Client(_member).PostAsJsonAsync(Url, Body(Notify(_admin), false))).Content.ReadFromJsonAsync<Row>())!.Id;
+        var requested = factory.Published.OfType<AutomationApprovalRequested>().Single(r => r.AutomationId == id).RequestedAt;
+
+        await Submit(id, _member, requested);
+        await Submit(id, _admin, requested.AddSeconds(-1));
+        Assert.Empty(Decisions(id));
+        Assert.False((await Rows($"{Url}?householdId={_home}", _admin)).Single().Enabled);
+
+        await Submit(id, _admin, requested);
+        await Eventually(() => Task.FromResult(Decisions(id).Count == 1));
+        Assert.True(Decisions(id)[0].Approved);
+        Assert.True((await Rows($"{Url}?householdId={_home}", _admin)).Single().Enabled);
+
+        // Decided already: the card is told how it ended.
+        await Submit(id, _admin, requested, approve: false);
+        await Eventually(() => Task.FromResult(Decisions(id).Count == 2));
+        Assert.True(Decisions(id)[1].Approved);
+
+        (await Client(_admin).DeleteAsync($"{Url}/{id}")).EnsureSuccessStatusCode();
+        await Submit(id, _admin, requested);
+        await Eventually(() => Task.FromResult(Decisions(id).Count == 3));
+        Assert.False(Decisions(id)[2].Approved);
+    }
+
+    private List<AutomationApprovalDecided> Decisions(Guid id) =>
+        [.. factory.Published.OfType<AutomationApprovalDecided>().Where(d => d.AutomationId == id)];
+
+    private async Task Submit(Guid id, Guid by, DateTimeOffset requested, bool approve = true)
+    {
+        int Consumed() => factory.Harness.Consumed.Select<AutomationApprovalSubmitted>().Count(c => c.Context.Message.AutomationId == id);
+        var before = Consumed();
+        await Publish(new AutomationApprovalSubmitted(id, _home, by, approve, null, requested));
+        await Eventually(() => Task.FromResult(Consumed() > before));
+        Assert.Null(factory.Harness.Consumed.Select<AutomationApprovalSubmitted>().Last(c => c.Context.Message.AutomationId == id).Exception);
     }
 
     [Fact]

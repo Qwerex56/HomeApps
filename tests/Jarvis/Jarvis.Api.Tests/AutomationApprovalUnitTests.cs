@@ -3,6 +3,7 @@ using HomeApps.Contracts.Households;
 using HomeApps.Contracts.Notifications;
 using Jarvis.Application.Automations.DecideApproval;
 using Jarvis.Application.Automations.SaveAutomation;
+using Jarvis.Application.Gateway;
 using Jarvis.Domain.Automations;
 
 namespace Jarvis.Api.Tests;
@@ -68,6 +69,61 @@ public sealed class AutomationApprovalUnitTests : IDisposable
         Assert.Equal(ApprovalStatus.Pending, _world.Automations.Items.Single().ApprovalStatus);
     }
 
+    [Fact]
+    public async Task The_request_names_its_save_exactly_even_below_the_databases_precision()
+    {
+        var automation = _world.Add(_world.Member, AutomationWorld.Set());
+        var fine = AutomationWorld.Now.AddTicks(1234567);
+        automation.Define("a", AutomationWorld.Temperature(), AutomationWorld.Cold(), automation.Actions, _world.Member, true, true, fine);
+
+        Assert.False(automation.ChangedSince(automation.UpdatedAt));
+        Assert.False(automation.ChangedSince(fine));
+        Assert.True(automation.ChangedSince(fine.AddMilliseconds(-1)));
+        Assert.Equal("jarvis.not_pending_approval",
+            Code(await Decide(_world.Admin, automation.Id, true, submittedAt: AutomationWorld.Now)));
+        Assert.True((await Decide(_world.Admin, automation.Id, true, submittedAt: automation.UpdatedAt)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task My_account_stays_out_of_flows_an_admin_approves_or_someone_else_wrote()
+    {
+        _world.Tools.Add("notes_add", ToolSourceKind.HomeMix);
+        var mine = new FlowAction(FlowAction.McpTool, "notes_add", System.Text.Json.JsonElement.Parse("""{"household":"my account"}"""));
+
+        var mixed = await Save(_world.Member, null, mine, AutomationWorld.Set());
+        Assert.Equal("jarvis.forbidden", Code(mixed));
+        var own = (await Save(_world.Member, null, mine)).Value;
+        Assert.Equal("jarvis.forbidden", Code(await Save(_world.Admin, own.Id, mine)));
+        Assert.True((await Save(_world.Admin, null, mine, AutomationWorld.Set())).IsSuccess);
+
+        var borrowed = _world.Add(_world.Member, mine);
+        borrowed.Define("a", AutomationWorld.Temperature(), AutomationWorld.Cold(), borrowed.Actions, _world.Admin, false, true, AutomationWorld.Now);
+        await _world.RunAsync(borrowed, _world.Signal());
+
+        Assert.Equal(AutomationRunStatus.Failed, Assert.Single(_world.Automations.Runs).Status);
+        Assert.Empty(_world.Calls.Calls);
+    }
+
+    [Fact]
+    public async Task A_long_flow_is_summarised_up_to_the_chats_limit_and_says_when_it_is_cut()
+    {
+        var long1 = new FlowAction(FlowAction.McpTool, AutomationWorld.Thermostat,
+            System.Text.Json.JsonSerializer.SerializeToElement(new { value = new string('x', 3800) }));
+
+        await Save(_world.Member, null, long1);
+
+        var summary = Assert.Single(_world.Bus.Published.OfType<AutomationApprovalRequested>()).Summary;
+        Assert.Equal(3600, summary.Length);
+        Assert.EndsWith("(całość w panelu Automatyzacje)", summary, StringComparison.Ordinal);
+        Assert.True(Assert.Single(_world.Bus.Published.OfType<NotificationRequested>()).Body.Length <= 500);
+    }
+
+    private Task<FluentResults.Result<Application.Automations.AutomationView>> Save(Guid user, Guid? id, params FlowAction[] actions) =>
+        _world.Saver().Handle(
+            new SaveAutomationCommand(
+                user, id, "Household", _world.Home, "Heating", AutomationWorld.Temperature(), AutomationWorld.Cold(), actions, [], true),
+            CancellationToken.None);
+
     private async Task<Application.Automations.AutomationView> SaveByMember() => (await _world.Saver().Handle(
         new SaveAutomationCommand(
             _world.Member, null, "Household", _world.Home, "Heating", AutomationWorld.Temperature(), AutomationWorld.Cold(),
@@ -77,7 +133,7 @@ public sealed class AutomationApprovalUnitTests : IDisposable
     private Task<FluentResults.Result<Application.Automations.AutomationView>> Decide(
         Guid user, Guid id, bool approve, string? reason = null, DateTimeOffset? submittedAt = null) =>
         new DecideApprovalHandler(_world.Access, _world.Bus, new FixedTime(AutomationWorld.Now))
-            .Handle(new DecideApprovalCommand(user, id, approve, reason, SubmittedAt: submittedAt), CancellationToken.None);
+            .Handle(new DecideApprovalCommand(user, id, approve, reason, SeenAt: submittedAt), CancellationToken.None);
 
     private static string Code(FluentResults.Result<Application.Automations.AutomationView> result) =>
         ((HomeApps.BuildingBlocks.Domain.Errors.AppError)result.Errors[0]).Code;

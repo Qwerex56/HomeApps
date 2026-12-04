@@ -31,7 +31,7 @@ internal sealed partial class HouseholdsRoles(
         (await MembersAsync(householdId, cancellationToken)).TryGetValue(userId, out var member) ? member.Role : null;
 
     public async Task<string?> GetNameAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
-        (await MembersAsync(householdId, cancellationToken)).TryGetValue(userId, out var member) ? member.DisplayName : null;
+        (await MembersAsync(householdId, cancellationToken)).TryGetValue(userId, out var member) ? member.Name ?? member.DisplayName : null;
 
     public async Task<IReadOnlyList<Guid>> ListAdminsAsync(Guid householdId, CancellationToken cancellationToken) =>
         [.. (await MembersAsync(householdId, cancellationToken)).Where(m => m.Value.Role >= HouseholdRole.Admin).Select(m => m.Key)];
@@ -91,7 +91,7 @@ internal sealed partial class HouseholdsRoles(
 
     private sealed record Cached(IReadOnlyDictionary<Guid, View>? Members);
 
-    private sealed record View(Guid UserId, HouseholdRole Role, bool IsActive = true, string? DisplayName = null);
+    private sealed record View(Guid UserId, HouseholdRole Role, bool IsActive = true, string? Name = null, string? DisplayName = null);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The members of household {HouseholdId} did not load; its events are held back for now.")]
     private partial void LogUnreadable(Guid householdId, Exception exception);

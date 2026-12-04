@@ -114,6 +114,14 @@ internal sealed class SaveAutomationHandler(
             return Result.Fail(EventErrors.Forbidden);
         }
 
+        // 2.26, 2.27: "my account" is the account of whom the flow runs as: only in a flow the person writes for
+        // themselves, never in one that waits for an admin or that someone else wrote.
+        if (actions.All.Any(a => FlowDefinition.IsOwnAccountTool(a, IsAddonTool))
+            && ((!selfOnly && !admin) || effective != automation.AuthorUserId))
+        {
+            return Result.Fail(EventErrors.Forbidden);
+        }
+
         if (needsConfirmation && !command.ConfirmActions && !automation.IsConfirmed(actions))
         {
             return Result.Fail(AutomationErrors.ConfirmationRequired);
@@ -132,7 +140,7 @@ internal sealed class SaveAutomationHandler(
         // 2.27: each save that waits is a new request; one that stops waiting closes the old one.
         if (automation.ApprovalStatus == ApprovalStatus.Pending)
         {
-            await AutomationApprovals.RequestAsync(automation, roles, bus, now, cancellationToken);
+            await AutomationApprovals.RequestAsync(automation, roles, bus, cancellationToken);
         }
         else if (waited)
         {
