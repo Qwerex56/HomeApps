@@ -13,9 +13,9 @@ internal sealed class EventWebhookRepository(JarvisDbContext db) : IEventWebhook
     public Task<EventWebhook?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.EventWebhooks.FirstOrDefaultAsync(w => w.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<EventWebhook>> ListAsync(Guid userId, string? clientId, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<EventWebhook>> ListAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken) =>
         await db.EventWebhooks.AsNoTracking()
-            .Where(w => w.UserId == userId && (clientId == null || w.ClientId == clientId))
+            .Where(w => w.UserId == userId && w.SessionId == sessionId)
             .OrderBy(w => w.Id)
             .ToListAsync(cancellationToken);
 

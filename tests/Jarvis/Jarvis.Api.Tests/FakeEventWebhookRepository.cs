@@ -14,14 +14,20 @@ internal sealed class FakeEventWebhookRepository : IEventWebhookRepository
     public Task<EventWebhook?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(Webhooks.FirstOrDefault(w => w.Id == id));
 
-    public Task<IReadOnlyList<EventWebhook>> ListAsync(Guid userId, string? clientId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<EventWebhook>>([.. Webhooks.Where(w => w.UserId == userId && (clientId is null || w.ClientId == clientId))]);
+    public Task<IReadOnlyList<EventWebhook>> ListAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<EventWebhook>>([.. Webhooks.Where(w => w.UserId == userId && w.SessionId == sessionId)]);
 
     public Task<IReadOnlyList<EventWebhook>> ListEnabledAsync(EventScope scope, Guid ownerId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<EventWebhook>>(
             [.. Webhooks.Where(w => w.Enabled && w.Scope == scope && (scope == EventScope.Account ? w.UserId == ownerId : w.HouseholdId == ownerId))]);
 
-    public Task DisableSessionAsync(Guid sessionId, CancellationToken cancellationToken) => Task.CompletedTask;
+    public List<Guid> DisabledSessions { get; } = [];
+
+    public Task DisableSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        DisabledSessions.Add(sessionId);
+        return Task.CompletedTask;
+    }
 
     public Task DisableUserAsync(Guid userId, Guid? householdId, CancellationToken cancellationToken) => Task.CompletedTask;
 

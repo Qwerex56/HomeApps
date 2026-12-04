@@ -48,7 +48,7 @@ internal sealed class RegisterWebhookHandler(
             return Result.Fail<WebhookView>(EventErrors.HouseholdNotFound);
         }
 
-        if ((await webhooks.ListAsync(command.UserId, command.ClientId, cancellationToken)).Count >= EventWebhook.MaxPerApp)
+        if ((await webhooks.ListAsync(command.UserId, command.Grant.SessionId, cancellationToken)).Count(w => w.Enabled) >= EventWebhook.MaxPerApp)
         {
             return Result.Fail<WebhookView>(EventErrors.WebhookLimit);
         }

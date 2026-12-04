@@ -10,7 +10,7 @@ internal sealed class DeleteWebhookHandler(IEventWebhookRepository webhooks) : I
     public async Task<Result> Handle(DeleteWebhookCommand command, CancellationToken cancellationToken)
     {
         var webhook = await webhooks.FindAsync(command.WebhookId, cancellationToken);
-        if (webhook is null || webhook.UserId != command.UserId || (command.ClientId is not null && webhook.ClientId != command.ClientId))
+        if (webhook is null || webhook.UserId != command.UserId || (command.SessionId is { } session && webhook.SessionId != session))
         {
             return Result.Fail(EventErrors.WebhookNotFound);
         }

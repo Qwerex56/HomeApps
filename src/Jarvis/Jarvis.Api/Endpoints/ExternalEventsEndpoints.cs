@@ -91,14 +91,14 @@ internal sealed class ExternalEventsEndpoints : IEndpoint
                 return Refused();
             }
 
-            return (await sender.Send(new ListWebhooksQuery(user.RequiredUserId, caller.ClientId), ct)).ToHttpResult();
+            return (await sender.Send(new ListWebhooksQuery(user.RequiredUserId, caller.Grant.SessionId), ct)).ToHttpResult();
         })
             .Produces<IReadOnlyList<WebhookView>>();
 
-        // The person may remove any of theirs with the app's own sign-in; a connected app only its own.
+        // The person may remove any of theirs with the app's own sign-in; a connected app only those of its session.
         webhooks.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, IOptions<JwtOptions> jwt, ICurrentUser user, ISender sender, IEventStreamRegistry streams, CancellationToken ct) =>
         {
-            string? clientId = null;
+            Guid? sessionId = null;
             if (!principal.Claims.Any(c => c.Type == ClaimNames.Audience && c.Value == jwt.Value.Audience))
             {
                 if (Allowed(principal, jwt.Value, user, streams, c => c.Webhook) is not { } caller)
@@ -106,10 +106,10 @@ internal sealed class ExternalEventsEndpoints : IEndpoint
                     return Refused();
                 }
 
-                clientId = caller.ClientId;
+                sessionId = caller.Grant.SessionId;
             }
 
-            return (await sender.Send(new DeleteWebhookCommand(user.RequiredUserId, clientId, id), ct)).ToHttpResult();
+            return (await sender.Send(new DeleteWebhookCommand(user.RequiredUserId, sessionId, id), ct)).ToHttpResult();
         });
     }
 

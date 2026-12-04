@@ -10,8 +10,8 @@ public interface IEventWebhookRepository
 
     Task<EventWebhook?> FindAsync(Guid id, CancellationToken cancellationToken);
 
-    /// <summary>The person's webhooks, of one app when <paramref name="clientId"/> is given, oldest first.</summary>
-    Task<IReadOnlyList<EventWebhook>> ListAsync(Guid userId, string? clientId, CancellationToken cancellationToken);
+    /// <summary>The webhooks one connected app's session registered for the person, oldest first.</summary>
+    Task<IReadOnlyList<EventWebhook>> ListAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken);
 
     /// <summary>The enabled webhooks of a household, or of an account.</summary>
     Task<IReadOnlyList<EventWebhook>> ListEnabledAsync(EventScope scope, Guid ownerId, CancellationToken cancellationToken);

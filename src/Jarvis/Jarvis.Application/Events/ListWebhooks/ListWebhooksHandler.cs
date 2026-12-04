@@ -8,5 +8,5 @@ internal sealed class ListWebhooksHandler(IEventWebhookRepository webhooks)
     : IQueryHandler<ListWebhooksQuery, IReadOnlyList<WebhookView>>
 {
     public async Task<Result<IReadOnlyList<WebhookView>>> Handle(ListWebhooksQuery query, CancellationToken cancellationToken) =>
-        (await webhooks.ListAsync(query.UserId, query.ClientId, cancellationToken)).Select(w => WebhookView.Of(w)).ToList();
+        (await webhooks.ListAsync(query.UserId, query.SessionId, cancellationToken)).Select(w => WebhookView.Of(w)).ToList();
 }
