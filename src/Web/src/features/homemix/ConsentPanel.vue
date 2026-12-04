@@ -46,6 +46,18 @@ const { t } = useI18n()
         <li v-for="origin in pkg.network" :key="origin" class="font-mono">{{ hostOf(origin) }}</li>
       </ul>
     </section>
+    <section v-if="pkg.publishes.length">
+      <h3 class="mb-1 font-medium">{{ t('homemix.consent.publishes') }}</h3>
+      <ul class="list-inside list-disc text-sm">
+        <li v-for="type in pkg.publishes" :key="type" class="font-mono">{{ type }}</li>
+      </ul>
+    </section>
+    <section v-if="pkg.listens.length">
+      <h3 class="mb-1 font-medium">{{ t('homemix.consent.listens') }}</h3>
+      <ul class="list-inside list-disc text-sm">
+        <li v-for="listened in pkg.listens" :key="listened" class="font-mono">{{ listened }}</li>
+      </ul>
+    </section>
     <label v-if="pkg.jarvis" class="flex items-center gap-2 text-sm">
       <Checkbox v-model="jarvis" binary input-id="homemix-jarvis" />
       {{ t('homemix.consent.jarvis') }}

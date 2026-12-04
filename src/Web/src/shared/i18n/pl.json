@@ -890,6 +890,8 @@
       "always": "działać na swojej stronie i w kafelkach, znać nazwę domu, Twoje imię i Twoją rolę",
       "network": "Może wysyłać dane do:",
       "jarvis": "Pozwól JARVIS-owi korzystać z tego dodatku",
+      "publishes": "Ogłasza zdarzenia:",
+      "listens": "Słucha zdarzeń:",
       "never": "Nigdy nie dostanie Twojego tokenu, emaila, danych innych domów ani ustawień serwera."
     },
     "capability": {

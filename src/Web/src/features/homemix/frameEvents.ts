@@ -1,4 +1,5 @@
 import type { EventName, Events } from '@home-apps/sdk'
+import type { BusEvent } from '@/features/events/api'
 import type { MixEvent } from './realtime'
 
 /** What a frame of this installation hears of a realtime event, or null when it is not its own. */
@@ -29,4 +30,20 @@ export function frameEvent(
       // The new permissions are asked for by the host before the frame hears about them.
       return event.data.householdId === frame.householdId ? 'permissions' : null
   }
+}
+
+/**
+ * What a frame hears of the event bus (household-events 2.10): only what its installation was granted to listen to, in
+ * its own household or account, and never its own add-on's events. The stream already holds only what the person may see.
+ */
+export function busFrameEvent(
+  event: BusEvent,
+  frame: { addonId: string; listens: readonly string[]; householdId: string | null; userId: string },
+): Events['bus.event'] | null {
+  const inScope = frame.householdId
+    ? event.scope === 'Household' && event.householdId === frame.householdId
+    : event.scope === 'Account' && event.userId === frame.userId
+  if (!inScope || event.source === frame.addonId || !frame.listens.includes(`${event.source}:${event.type}`)) return null
+  const { id, source, type, summary, data, occurredAt } = event
+  return { id: id ?? null, source, type, summary, data, at: occurredAt }
 }

@@ -447,6 +447,8 @@ describe('HomeMix consent and widget device picker (2.17)', () => {
       widgets: [],
       repository: null,
       size: 1024,
+      publishes: [],
+      listens: [],
     } as unknown as Package
     const wrapper = mount(ConsentPanel, {
       props: { pkg },
