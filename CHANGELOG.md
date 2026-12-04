@@ -2,6 +2,20 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>` (`V<version>` from 3.0).
 
+## Unreleased
+
+### Added
+
+- **More events on the bus:** `device.went_silent`, `device.paired`, `household.updated`, `household.restored`,
+  `household.ownership_transferred`, `account.enabled`, `account.signed_in` and `addon.removed`, most of them in the
+  automations' catalog too; plugin events are listed there under the plugin's name. See `docs/events-external.md`.
+- **`jarvis_events`:** a read-only gateway tool that reads the bus's history with the caller's rights (a connected app
+  only with "Read events").
+
+### Changed
+
+- **HomeMix:** an add-on may declare up to 40 tools (was 20), and a tool's answer is cut at 12 000 characters (was 4000).
+
 ## 3.1.0 (unreleased)
 
 ### Added

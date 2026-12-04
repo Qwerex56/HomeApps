@@ -67,13 +67,18 @@ An event names a change; read the full data with your own rights (the MCP tools)
 
 | `source` | `type` |
 | --- | --- |
-| `devices` | `device.event.<name>`, `device.removed`, `device.state` (stream only) |
-| `households` | `invite.created`, `member.joined`, `member.left`, `member.role_changed`, `household.archived` |
-| `accounts` | `account.profile_updated`, `account.disabled` |
+| `devices` | `device.event.<name>`, `device.removed`, `device.went_silent`, `device.paired` (admins), `device.state` (stream only) |
+| `households` | `invite.created`, `member.joined`, `member.left`, `member.role_changed`, `household.updated`, `household.archived`, `household.restored`, `household.ownership_transferred` |
+| `accounts` | `account.profile_updated`, `account.signed_in` (`method`, `clientApp`), `account.disabled`, `account.enabled` |
+| `homemix` | `addon.removed` (household admins, or the account's owner) |
 | `notifications` | `notification.requested` |
 | an add-on's id | what its manifest declares (section 5) |
 
-Enabled plugins add the events their manifests declare.
+Enabled plugins add the events their manifests declare (the type is the message's class name in snake case, e.g.
+`task_completed`; only its ids reach the bus).
+
+An MCP client that cannot keep a stream open asks the gateway's read-only tool `jarvis_events` (`scope`, `householdId`,
+`since`, `limit` 1-50) with the same token: the same events, under the same consent ("Read events").
 
 ## 3. The live stream and the history
 
