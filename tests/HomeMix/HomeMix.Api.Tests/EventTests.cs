@@ -34,7 +34,7 @@ public sealed class EventTests(HomeMixApiFactory api) : IClassFixture<HomeMixApi
         new { capabilities = new[] { "storage.household" }, network = Array.Empty<string>(), jarvis = false, publishes = new[] { "heard" }, listens };
 
     private static Task<HttpResponseMessage> PublishAsync(HttpClient client, Guid installation, string type = "heard") =>
-        client.PostAsJsonAsync($"/homemix/api/v1/v1/installations/{installation}/events", new { type, summary = "Coś" });
+        client.PostAsJsonAsync($"/homemix/api/v1/installations/{installation}/events", new { type, summary = "Coś" });
 
     [Fact]
     public async Task Only_declared_events_are_taken_and_sixty_a_minute()
@@ -126,8 +126,8 @@ public sealed class EventTests(HomeMixApiFactory api) : IClassFixture<HomeMixApi
         var id = await admins.InstalledInAsync(household, Zip("1.0.0", Events, "echo2"), Consent());
         var more = await admins.PackageAsync(Zip("1.1.0", Listening, "echo2"));
 
-        using var refused = await admins.PutAsJsonAsync($"/homemix/api/v1/v1/installations/{id}", new { sha256 = more });
-        using var accepted = await admins.PutAsJsonAsync($"/homemix/api/v1/v1/installations/{id}", new { sha256 = more, consent = Consent("devices:device.event.button") });
+        using var refused = await admins.PutAsJsonAsync($"/homemix/api/v1/installations/{id}", new { sha256 = more });
+        using var accepted = await admins.PutAsJsonAsync($"/homemix/api/v1/installations/{id}", new { sha256 = more, consent = Consent("devices:device.event.button") });
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("homemix.consent_required", await refused.CodeAsync());
