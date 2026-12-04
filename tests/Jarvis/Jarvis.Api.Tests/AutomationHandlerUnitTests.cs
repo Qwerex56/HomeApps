@@ -39,7 +39,7 @@ public sealed class AutomationHandlerUnitTests
         roles.Set[(Home, Member)] = HouseholdRole.Member;
         roles.Set[(Home, Admin)] = HouseholdRole.Admin;
         var handler = new SaveAutomationHandler(
-            automations, new AutomationAccess(automations, roles), null!, roles, null!, new FixedTime(Now));
+            automations, new AutomationAccess(automations, roles), null!, roles, null!, new FakeBus(), new FixedTime(Now));
         var shared = Notify(Member, Admin);
 
         var created = (await handler.Handle(Save(Member, null, shared), CancellationToken.None)).Value;

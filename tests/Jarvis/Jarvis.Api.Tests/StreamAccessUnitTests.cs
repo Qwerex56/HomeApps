@@ -160,6 +160,9 @@ public sealed class StreamAccessUnitTests
         public Task<IReadOnlyList<Guid>> ListAdminsAsync(Guid householdId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Guid>>([]);
 
+        public Task<string?> GetNameAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+
         public void Forget(Guid householdId) => Forgotten.Add(householdId);
     }
 }

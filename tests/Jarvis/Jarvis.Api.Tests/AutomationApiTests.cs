@@ -45,6 +45,18 @@ public sealed class AutomationApiTests(JarvisFactory factory)
     }
 
     [Fact]
+    public async Task Only_an_admin_decides_on_a_waiting_automation_and_only_once()
+    {
+        Household();
+        var id = (await (await Client(_member).PostAsJsonAsync(Url, Body(Notify(_admin), false))).Content.ReadFromJsonAsync<Row>())!.Id;
+        var body = new { approve = true };
+
+        await Refused(await Client(_member).PostAsJsonAsync($"{Url}/{id}/decide", body), HttpStatusCode.Forbidden, "jarvis.forbidden");
+        Assert.Equal(HttpStatusCode.OK, (await Client(_admin).PostAsJsonAsync($"{Url}/{id}/decide", body)).StatusCode);
+        await Refused(await Client(_admin).PostAsJsonAsync($"{Url}/{id}/decide", body), HttpStatusCode.Conflict, "jarvis.not_pending_approval");
+    }
+
+    [Fact]
     public async Task Saving_answers_with_the_contracts_codes_and_a_waiting_automation_cannot_be_switched_on()
     {
         Household();

@@ -1,10 +1,12 @@
 using FluentResults;
+using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.BuildingBlocks.Application.Messaging;
 using Jarvis.Application.Abstractions;
+using Jarvis.Domain.Automations;
 
 namespace Jarvis.Application.Automations.DeleteAutomation;
 
-internal sealed class DeleteAutomationHandler(AutomationAccess access, IAutomationRepository automations)
+internal sealed class DeleteAutomationHandler(AutomationAccess access, IAutomationRepository automations, IEventBus bus, TimeProvider time)
     : ICommandHandler<DeleteAutomationCommand>
 {
     public async Task<Result> Handle(DeleteAutomationCommand command, CancellationToken cancellationToken)
@@ -15,7 +17,14 @@ internal sealed class DeleteAutomationHandler(AutomationAccess access, IAutomati
             return found.ToResult();
         }
 
-        automations.Remove(found.Value.Automation);
+        var automation = found.Value.Automation;
+        if (automation.ApprovalStatus == ApprovalStatus.Pending)
+        {
+            await AutomationApprovals.DecidedAsync(
+                automation, false, command.UserId, "Automatyzację usunięto.", bus, time.GetUtcNow(), cancellationToken);
+        }
+
+        automations.Remove(automation);
         return Result.Ok();
     }
 }

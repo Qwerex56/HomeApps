@@ -13,5 +13,7 @@ public static class AutomationErrors
 
     public static Error AwaitingApproval => new AppError("jarvis.awaiting_approval", "An admin of the household has not approved this automation.", ErrorKind.Conflict);
 
+    public static Error NotPendingApproval => new AppError("jarvis.not_pending_approval", "This automation does not wait for an approval.", ErrorKind.Conflict);
+
     public static Error NotFound => new AppError("jarvis.automation_not_found", "There is no such automation.", ErrorKind.NotFound);
 }

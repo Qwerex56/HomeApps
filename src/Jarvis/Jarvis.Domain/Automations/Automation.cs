@@ -11,6 +11,7 @@ public sealed class Automation
 {
     public const int MaxNameLength = 100;
     public const int MaxErrorLength = 500;
+    public const int MaxReasonLength = 300;
     public const int FailureLimit = 5;
 
     private Automation() { }
@@ -121,6 +122,34 @@ public sealed class Automation
         }
 
         Enabled = enabled;
+        UpdatedAt = now;
+        return FluentResults.Result.Ok();
+    }
+
+    /// <summary>
+    /// household-events 2.27: an admin's answer to a waiting request. Approved, it runs with that admin's rights; rejected,
+    /// it stays off and tells its author why.
+    /// </summary>
+    public FluentResults.Result Decide(bool approve, Guid adminUserId, string? reason, DateTimeOffset now)
+    {
+        if (ApprovalStatus != ApprovalStatus.Pending)
+        {
+            return FluentResults.Result.Fail(AutomationErrors.NotPendingApproval);
+        }
+
+        var why = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        ApprovalStatus = approve ? ApprovalStatus.Approved : ApprovalStatus.Rejected;
+        ApprovalReason = why is { Length: > MaxReasonLength } ? why[..MaxReasonLength] : why;
+        Enabled = approve;
+        if (approve)
+        {
+            EffectiveUserId = adminUserId;
+            LastTriggerStateJson = null;
+            ConsecutiveFailures = 0;
+            DisabledByFailures = false;
+            LastError = null;
+        }
+
         UpdatedAt = now;
         return FluentResults.Result.Ok();
     }

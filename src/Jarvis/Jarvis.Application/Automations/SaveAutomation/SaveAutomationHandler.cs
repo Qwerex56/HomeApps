@@ -1,4 +1,5 @@
 using FluentResults;
+using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.BuildingBlocks.Application.Messaging;
 using HomeApps.Contracts.Households;
 using Jarvis.Application.Abstractions;
@@ -10,7 +11,7 @@ namespace Jarvis.Application.Automations.SaveAutomation;
 
 internal sealed class SaveAutomationHandler(
     IAutomationRepository automations, AutomationAccess access, IAutomationTools tools, IHouseholdRoles roles, ISsrfGuard ssrf,
-    TimeProvider time) : ICommandHandler<SaveAutomationCommand, AutomationView>
+    IEventBus bus, TimeProvider time) : ICommandHandler<SaveAutomationCommand, AutomationView>
 {
     public async Task<Result<AutomationView>> Handle(SaveAutomationCommand command, CancellationToken cancellationToken)
     {
@@ -118,12 +119,26 @@ internal sealed class SaveAutomationHandler(
             return Result.Fail(AutomationErrors.ConfirmationRequired);
         }
 
+        var waited = command.Id is not null && automation.ApprovalStatus == ApprovalStatus.Pending;
+        var now = time.GetUtcNow();
         automation.Define(
             command.Name, trigger, command.Condition, actions, effective, needsApproval: !selfOnly && !admin,
-            command.ConfirmActions, time.GetUtcNow());
+            command.ConfirmActions, now);
         if (command.Id is null)
         {
             automations.Add(automation);
+        }
+
+        // 2.27: each save that waits is a new request; one that stops waiting closes the old one.
+        if (automation.ApprovalStatus == ApprovalStatus.Pending)
+        {
+            await AutomationApprovals.RequestAsync(automation, roles, bus, now, cancellationToken);
+        }
+        else if (waited)
+        {
+            await AutomationApprovals.DecidedAsync(
+                automation, admin, command.UserId, admin ? null : "Prośba wycofana: automatyzację zmieniono.", bus, now,
+                cancellationToken);
         }
 
         return AutomationView.Of(automation);
