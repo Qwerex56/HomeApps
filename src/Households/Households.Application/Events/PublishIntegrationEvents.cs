@@ -19,7 +19,8 @@ internal sealed class PublishIntegrationEvents(IEventBus bus, IHouseholdReposito
     IDomainEventHandler<DomainEvents.MemberJoined>,
     IDomainEventHandler<DomainEvents.MemberLeft>,
     IDomainEventHandler<DomainEvents.MemberRoleChanged>,
-    IDomainEventHandler<DomainEvents.OwnershipTransferred>
+    IDomainEventHandler<DomainEvents.OwnershipTransferred>,
+    IDomainEventHandler<DomainEvents.InviteCreated>
 {
     public Task Handle(DomainEventNotification<DomainEvents.HouseholdCreated> notification, CancellationToken cancellationToken)
     {
@@ -75,6 +76,14 @@ internal sealed class PublishIntegrationEvents(IEventBus bus, IHouseholdReposito
         var e = notification.DomainEvent;
         return bus.PublishAsync(
             new Contracts.MemberRoleChanged(e.HouseholdId, e.UserId, e.OldRole.ToContract(), e.NewRole.ToContract()), cancellationToken);
+    }
+
+    public Task Handle(DomainEventNotification<DomainEvents.InviteCreated> notification, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        var e = notification.DomainEvent;
+        return bus.PublishAsync(
+            new Contracts.InviteCreated(e.HouseholdId, e.InviteId, e.CreatedBy, e.Role.ToContract(), e.ExpiresAt, e.CreatedAt), cancellationToken);
     }
 
     public async Task Handle(DomainEventNotification<DomainEvents.OwnershipTransferred> notification, CancellationToken cancellationToken)

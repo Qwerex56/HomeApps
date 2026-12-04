@@ -1,5 +1,6 @@
 using Households.Domain.Households;
 using Households.Domain.Invites;
+using Households.Domain.Settings;
 using Households.Domain.Users;
 using HomeApps.BuildingBlocks.Infrastructure.Persistence;
 using MediatR;
@@ -18,6 +19,8 @@ public sealed class HouseholdsDbContext(DbContextOptions<HouseholdsDbContext> op
     public DbSet<Invite> Invites => Set<Invite>();
 
     public DbSet<UserCopy> Users => Set<UserCopy>();
+
+    public DbSet<HouseholdsServerSettings> ServerSettings => Set<HouseholdsServerSettings>();
 
     /// <summary>
     /// A change to memberships alone would not update the <c>Households</c> row, so its <c>xmin</c> would not guard the

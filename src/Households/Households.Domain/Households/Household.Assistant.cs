@@ -15,7 +15,8 @@ public sealed partial class Household
     /// <summary>D6: Owner and Admin only. Changing nothing is fine.</summary>
     public Result UpdateAssistant(
         Actor actor, bool enabled, string? name, AssistantAccessLevel accessLevel, AssistantToolSources toolSources,
-        int eventDays, int locationEventDays, TimeProvider time)
+        int eventDays, int locationEventDays, TimeProvider time,
+        int? busEventDays = null, bool? automationsCanChange = null, int maxBusEventDays = HouseholdAssistant.MaxBusEventDays)
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(time);
@@ -27,7 +28,8 @@ public sealed partial class Household
             return acting.ToResult();
         }
 
-        var updated = Assistant.Update(enabled, name, accessLevel, toolSources, eventDays, locationEventDays);
+        var updated = Assistant.Update(enabled, name, accessLevel, toolSources, eventDays, locationEventDays,
+            busEventDays, automationsCanChange, maxBusEventDays);
         if (updated.IsSuccess)
         {
             Touch(now);

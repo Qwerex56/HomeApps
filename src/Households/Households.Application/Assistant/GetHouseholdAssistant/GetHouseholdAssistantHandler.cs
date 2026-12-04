@@ -6,7 +6,7 @@ using Households.Domain.Households;
 
 namespace Households.Application.Assistant.GetHouseholdAssistant;
 
-internal sealed class GetHouseholdAssistantHandler(IHouseholdRepository households)
+internal sealed class GetHouseholdAssistantHandler(IHouseholdRepository households, AssistantViews views)
     : IQueryHandler<GetHouseholdAssistantQuery, AssistantView>
 {
     public async Task<Result<AssistantView>> Handle(GetHouseholdAssistantQuery query, CancellationToken cancellationToken)
@@ -19,6 +19,6 @@ internal sealed class GetHouseholdAssistantHandler(IHouseholdRepository househol
 
         return found.Value.Status == HouseholdStatus.Archived
             ? Result.Fail<AssistantView>(HouseholdErrors.NotFound)
-            : AssistantView.From(found.Value.Assistant);
+            : await views.OfAsync(found.Value, cancellationToken);
     }
 }

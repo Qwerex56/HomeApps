@@ -20,7 +20,9 @@ internal sealed class RemoveDeviceHandler(
         }
 
         var satellite = device.Value.IsPairedSatellite;
-        device.Value.Disable(time.GetUtcNow());
+        var now = time.GetUtcNow();
+        var wasDisabled = device.Value.IsDisabled;
+        device.Value.Disable(now);
         links.Drop(device.Value.Id);
         if (satellite)
         {
@@ -30,6 +32,11 @@ internal sealed class RemoveDeviceHandler(
 
         if (device.Value.HouseholdId is { } householdId)
         {
+            if (!wasDisabled)
+            {
+                await bus.PublishAsync(new DeviceRemoved(householdId, device.Value.Id, device.Value.Name, now), cancellationToken);
+            }
+
             stream.Publish(new DeviceStreamMessage(householdId, "changed", new { deviceId = device.Value.Id, reason = "removed" }));
         }
 

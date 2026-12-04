@@ -25,7 +25,12 @@ public sealed class InviteTests
 
         Assert.Equal(f.Id, (await w.Send(new AcceptInviteCommand(invite.Code))).Value);
         Assert.Equal(f.Member, w.Household(f.Id).MemberOf(newcomer)!.InvitedBy);
-        Assert.Equal(new Contracts.MemberJoined(f.Id, newcomer, Contracts.HouseholdRole.Member), Assert.Single(w.Bus.Published));
+        Assert.Equal(
+            new Contracts.MemberJoined(f.Id, newcomer, Contracts.HouseholdRole.Member),
+            Assert.Single(w.Bus.Published.OfType<Contracts.MemberJoined>()));
+        var created = Assert.Single(w.Bus.Published.OfType<Contracts.InviteCreated>());
+        Assert.Equal((f.Id, invite.Id, f.Member, invite.ExpiresAt), (created.HouseholdId, created.InviteId, created.CreatedBy, created.ExpiresAt));
+        Assert.DoesNotContain(invite.Code.Replace("-", string.Empty, StringComparison.Ordinal), created.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

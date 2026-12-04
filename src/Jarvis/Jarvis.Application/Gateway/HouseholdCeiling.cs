@@ -6,6 +6,11 @@ namespace Jarvis.Application.Gateway;
 /// </summary>
 public sealed record HouseholdCeiling(bool Enabled, bool ReadOnly, bool Plugins, bool HomeMix, bool Devices, bool SettingsUnavailable = false)
 {
+    public const int DefaultBusEventDays = 7;
+
+    /// <summary>How long the household keeps its bus history (household-events 2.4); <c>null</c> when Households did not say.</summary>
+    public int? BusEventDays { get; init; }
+
     /// <summary>When Households cannot say: nothing but the core sources, nothing changed.</summary>
     public static HouseholdCeiling Closed { get; } = new(false, true, false, false, false);
 

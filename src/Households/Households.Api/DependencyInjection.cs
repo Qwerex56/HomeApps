@@ -18,7 +18,8 @@ internal static class DependencyInjection
         services.AddSingleton(configuration.GetSection(HouseholdSettings.Section).Get<HouseholdSettings>() ?? new HouseholdSettings());
 
         services.AddAuthorizationBuilder()
-            .AddPolicy(Policies.Admin, policy => policy.RequireRole("Admin", "Owner"));
+            .AddPolicy(Policies.Admin, policy => policy.RequireRole("Admin", "Owner"))
+            .AddPolicy(Policies.Owner, policy => policy.RequireRole("Owner"));
 
         services.AddHouseholdsRateLimits();
 
@@ -30,4 +31,7 @@ internal static class Policies
 {
     /// <summary>The <c>/admin</c> group: server role Admin or Owner (D8).</summary>
     public const string Admin = "households-admin";
+
+    /// <summary>Server-wide settings: server role Owner only.</summary>
+    public const string Owner = "households-owner";
 }
