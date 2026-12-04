@@ -1,11 +1,12 @@
-# Publishes the HomeMix tooling (src/Web/homemix: @home-apps/sdk, @home-apps/css, @home-apps/vue, @home-apps/homemix, @home-apps/create-homemix) to npm on a
-# tag homemix-v<version>, e.g. homemix-v2.4.0 for the packages at 2.4.0. Needs the repository secret NPM_TOKEN
-# (an npm automation token that may publish to the @home-apps scope). See
+# Publishes the HomeMix tooling (src/Web/homemix: @home-apps/sdk, @home-apps/css, @home-apps/vue, @home-apps/homemix,
+# @home-apps/create-homemix) to npm on HomeApps' version tag v<version> (the same tag as release.yaml), or on the older
+# homemix-v<version>. A version already on npm is skipped, so a release that did not change the tooling just passes.
+# Needs the repository secret NPM_TOKEN (an npm automation token that may publish to the @home-apps scope). See
 # docs/homemix-authoring.md for authors and docs/working-with-the-repo.md for releasing.
 name: HomeMix packages
 on:
   push:
-    tags: ['homemix-v*']
+    tags: ['v*.*.*', 'V*.*.*', 'homemix-v*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,11 +29,7 @@ jobs:
         run: npm run build
       - name: Every package has the tag's version
         if: startsWith(github.ref, 'refs/tags/')
-        working-directory: src/Web/homemix
-        run: |
-          for p in sdk css vue cli create-homemix; do
-            test "homemix-v$(node -p "require('./$p/package.json').version")" = "$GITHUB_REF_NAME"
-          done
+        run: node scripts/version.mjs --check "${GITHUB_REF_NAME#homemix-}"
       - name: Check the official add-ons with the built tooling
         run: |
           for dir in homemix/official/*/; do
@@ -42,6 +39,12 @@ jobs:
         working-directory: src/Web/homemix
         run: |
           for p in sdk css vue cli create-homemix; do
+            name=$(node -p "require('./$p/package.json').name")
+            version=$(node -p "require('./$p/package.json').version")
+            if [ -n "$(npm view "$name@$version" version 2>/dev/null)" ]; then
+              echo "$name@$version is on npm already, skipped."
+              continue
+            fi
             npm publish --workspace "$p" --provenance --access public
           done
         env:

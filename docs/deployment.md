@@ -131,8 +131,14 @@ See the "Smoke test" section of [web.md](web.md) for what it covers. Clean up wi
 
 ```bash
 git pull
-docker compose -f compose.prod.yaml up -d --build
+scripts/build.sh --up
 ```
+
+`scripts/build.sh` builds the core images one after another (a small server chokes on eight builds at once) and,
+with `--up`, starts the stack. It uses `COMPOSE_FILE` from `.env` when set, else `compose.prod.yaml`; behind a tunnel
+without `COMPOSE_FILE` pass both files: `scripts/build.sh -f compose.prod.yaml -f compose.tunnel.yaml --up`. The
+NuGet and npm downloads stay in Docker's build cache, so the next update only downloads what changed
+(`docker builder prune` empties it). Plugins are optional and not built here: build them in their own folders.
 
 (Behind a tunnel: `-f compose.prod.yaml -f compose.tunnel.yaml`, or nothing when `COMPOSE_FILE` is set in `.env`.
 The same goes for every command below.)
