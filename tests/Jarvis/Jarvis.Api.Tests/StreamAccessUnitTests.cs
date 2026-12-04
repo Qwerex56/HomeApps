@@ -121,7 +121,7 @@ public sealed class StreamAccessUnitTests
     }
 
     [Fact]
-    public async Task An_erased_account_is_refused_and_is_not_let_back_in_by_enabling()
+    public async Task An_erased_account_is_refused()
     {
         var (harness, provider, _, streams) = await Start();
         await using var _ = provider;
