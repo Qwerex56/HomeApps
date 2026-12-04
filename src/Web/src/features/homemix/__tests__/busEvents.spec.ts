@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { shallowMount } from '@vue/test-utils'
 import { checkManifest } from '@home-apps/sdk'
 import type { BusEvent } from '@/features/events/api'
-import { fullConsent } from '../api'
+import { i18n } from '@/shared/i18n'
+import { fullConsent, type Package } from '../api'
+import ConsentPanel from '../ConsentPanel.vue'
 import { busFrameEvent } from '../frameEvents'
 
 const event: BusEvent = {
@@ -34,6 +37,21 @@ describe('bus events of a frame', () => {
   it('consents to the declared events', () => {
     const pkg = { capabilities: [], network: [], publishes: ['heard'], listens: ['devices:device.event.button'] }
     expect(fullConsent(pkg, false)).toMatchObject({ publishes: ['heard'], listens: pkg.listens })
+  })
+
+  it('shows the announced and heard events on the consent screen', () => {
+    const consent = (publishes: string[], listens: string[]) => {
+      const pkg = { name: { pl: 'Echo' }, version: '1.0.0', capabilities: [], network: [], publishes, listens }
+      return shallowMount(ConsentPanel, { props: { pkg: pkg as unknown as Package }, global: { plugins: [i18n] } }).text()
+    }
+
+    const shown = consent(['heard'], ['devices:device.event.button'])
+    for (const text of ['Ogłasza zdarzenia:', 'heard', 'Słucha zdarzeń:', 'devices:device.event.button']) {
+      expect(shown).toContain(text)
+    }
+    const none = consent([], [])
+    expect(none).not.toContain('Ogłasza zdarzenia:')
+    expect(none).not.toContain('Słucha zdarzeń:')
   })
 
   it('checks events and bus triggers like the server', () => {
