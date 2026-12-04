@@ -336,7 +336,7 @@ a source with no prefix of its own. For JARVIS a HomeMix tool is an ordinary MCP
 - A tool runs the same use cases as the bridge (`storage.*` with the person's token), so roles, limits and
   `data.changed` for open frames hold as for a person clicking.
 - Answers are short plain text, as in [mcp.md](mcp.md): a change says the `answer` (or "Added {key}.", "Updated {key}.", "Deleted {key}."),
-  a `list` gives the newest 30 entries as `- key: field: value, ...`, everything cut at 4000 characters. Wrong
+  a `list` gives the newest 30 entries as `- key: field: value, ...`, everything cut at 12 000 characters. Wrong
   arguments come back as errors before anything is written.
 - A summary for context is a tool `{id}_summary` (`ReadOnly`) listing one collection, from `summary`.
 
@@ -355,7 +355,7 @@ a source with no prefix of its own. For JARVIS a HomeMix tool is an ordinary MCP
 
 | Field | Rule |
 |---|---|
-| `name` | `[a-z][a-z0-9_]{0,39}`, not `summary`; `{id}_{name}` at most 64 characters. At most 20 tools. |
+| `name` | `[a-z][a-z0-9_]{0,39}`, not `summary`; `{id}_{name}` at most 64 characters. At most 40 tools. |
 | `description` | Required, at most 500 characters: JARVIS picks the tool by it. |
 | `collection`, `scope` | A collection name; `household` (default) or `user`, which needs the matching `storage.*` capability. |
 | `action` | `add` (a new entry, key `yyyyMMddHHmmss-xxxxxx`), `list`, `get`, `update` (merges the fields into the entry), `delete`. `get`, `update` and `delete` take a `key` argument. |

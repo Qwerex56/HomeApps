@@ -21,7 +21,7 @@ namespace HomeMix.Api.Mcp;
 internal sealed class ToolRunner(ToolCatalog catalog, ISender sender, ScriptRunner scripts, TimeProvider time)
 {
     public const int MaxListed = 30;
-    private const int MaxAnswer = 4000;
+    private const int MaxAnswer = 12000;
 
     public async Task<Result<string>> CallAsync(
         string name, IReadOnlyDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
