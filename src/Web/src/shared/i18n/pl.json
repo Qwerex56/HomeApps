@@ -247,7 +247,12 @@
       "llm_model": "Podaj nazwę modelu.",
       "llm_timeout": "Limit czasu musi mieć od 1 do 120 sekund.",
       "llm_length": "Adres, nazwa modelu albo klucz są za długie.",
-      "llm_key_required": "Adres wskazuje inny serwer: wpisz klucz API ponownie, zapisany klucz nie zostanie tam wysłany."
+      "llm_key_required": "Adres wskazuje inny serwer: wpisz klucz API ponownie, zapisany klucz nie zostanie tam wysłany.",
+      "invalid_automation": "Wyzwalacz, warunek albo akcje są nieprawidłowe.",
+      "action_never_allowed": "Automatyzacje nigdy nie zmieniają kont ani domów.",
+      "confirmation_required": "Ta akcja wymaga zatwierdzenia przy zapisie",
+      "awaiting_approval": "Czeka na zgodę admina",
+      "automation_not_found": "Nie ma takiej automatyzacji."
     },
     "devices": {
       "name_taken": "W tym domu jest już urządzenie o tej nazwie.",
@@ -366,7 +371,8 @@
       "invitations": "Zaproszenia",
       "history": "Historia",
       "notifications": "Powiadomienia",
-      "devices": "Komputery"
+      "devices": "Komputery",
+      "automations": "Automatyzacje"
     },
     "profile": {
       "title": "Profil",
@@ -700,7 +706,8 @@
       "members": "Domownicy",
       "invites": "Zaproszenia",
       "settings": "Ustawienia",
-      "devices": "JARVIS"
+      "devices": "JARVIS",
+      "automations": "Automatyzacje"
     },
     "join": {
       "title": "Dołącz do domu",
@@ -1194,5 +1201,85 @@
     "codeExpires": "Ważny jednorazowo, do {when}.",
     "codeHow": "Wpisz go w urządzeniu podczas konfiguracji. Dla mostu albo emulatora na Macu:",
     "done": "Gotowe"
+  },
+  "automations": {
+    "title": "Automatyzacje",
+    "new": "Nowa automatyzacja",
+    "edit": "Edytuj automatyzację",
+    "delete": "Usuń",
+    "deleteConfirm": "Usunąć automatyzację „{name}”?",
+    "empty": "Nie ma jeszcze automatyzacji.",
+    "memberHint": "Od razu działają automatyzacje „dla siebie”. Pozostałe czekają na zgodę admina.",
+    "enabled": "Włączona",
+    "history": "Historia przebiegów",
+    "actionLog": "Zapis akcji",
+    "neverRan": "Jeszcze się nie uruchomiła.",
+    "lastRun": "Ostatni przebieg: {when}",
+    "state": {
+      "active": "Aktywna",
+      "off": "Wyłączona",
+      "failed": "Automatyzacja wyłączona po 5 błędach z rzędu",
+      "pending": "Czeka na zgodę admina",
+      "rejected": "Odrzucona"
+    },
+    "run": {
+      "Succeeded": "udany",
+      "Failed": "nieudany",
+      "Skipped": "pominięty",
+      "Rejected": "odrzucony"
+    },
+    "name": "Nazwa",
+    "when": "Gdy",
+    "trigger": "Źródło i zdarzenie",
+    "field": "Pole danych",
+    "edgeLabel": "Kiedy uruchamiać",
+    "edge": {
+      "any": "przy każdym zdarzeniu",
+      "changed": "gdy wartość się zmieni",
+      "roseTo": "gdy wzrośnie lub dopiero wykryto",
+      "fellTo": "gdy spadnie lub przestanie"
+    },
+    "hours": "Tylko w godzinach",
+    "from": "Od",
+    "to": "Do",
+    "if": "Jeśli",
+    "join": "Łączenie warunków",
+    "op": {
+      "and": "wszystkie (I)",
+      "or": "dowolny (LUB)"
+    },
+    "comparison": "Porównanie",
+    "contains": "zawiera",
+    "value": "Wartość",
+    "addRule": "Dodaj porównanie",
+    "then": "Wtedy",
+    "else": "W przeciwnym razie",
+    "action": "Akcja",
+    "addAction": "Dodaj akcję",
+    "remove": "Usuń",
+    "kind": {
+      "notify": "Wyślij powiadomienie",
+      "mcp_tool": "Urządzenie lub narzędzie",
+      "webhook": "Wyślij webhook"
+    },
+    "group": {
+      "device": "Urządzenie",
+      "addon": "Dodatek",
+      "plugin": "Plugin",
+      "core": "HomeApps"
+    },
+    "recipients": "Odbiorcy",
+    "notifyTitle": "Tytuł",
+    "notifyBody": "Treść",
+    "webhookUrl": "Adres webhooka",
+    "tool": "Wybierz narzędzie",
+    "where": "Gdzie",
+    "thisHome": "Ten dom",
+    "myAccount": "Moje konto",
+    "me": "Ja",
+    "save": "Zapisz",
+    "confirmTitle": "Zatwierdź akcje",
+    "confirmText": "Ta automatyzacja będzie wykonywać bez pytania:",
+    "confirmSave": "Zatwierdzam i zapisuję"
   }
 }

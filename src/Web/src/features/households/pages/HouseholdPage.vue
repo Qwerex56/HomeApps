@@ -42,7 +42,10 @@ watch(
 watch(
   () => [household.value, route.name] as const,
   ([value, name]) => {
-    const allowed = name === 'household-members' || name === 'household-settings' || !!value?.myRole
+    const allowed =
+      name === 'household-members' ||
+      name === 'household-settings' ||
+      (name === 'household-automations' ? !!value?.myRole && value.myRole !== 'Guest' : !!value?.myRole)
     if (value && !allowed) void router.replace({ name: 'household-members', params: { id: props.id } })
   },
   { immediate: true },
@@ -82,6 +85,9 @@ const tabs = computed(() => [
   tab('household-members', t('households.tabs.main'), 'pi pi-home'),
   tab('household-widgets', t('households.tabs.widgets'), 'pi pi-th-large'),
   ...(household.value?.myRole ? [tab('household-devices', t('households.tabs.devices'), 'pi pi-sparkles')] : []),
+  ...(household.value?.myRole && household.value.myRole !== 'Guest'
+    ? [tab('household-automations', t('households.tabs.automations'), 'pi pi-bolt')]
+    : []),
   tab('household-settings', t('households.tabs.settings'), 'pi pi-cog'),
 ])
 const apps = computed(() => [...pluginTabs.value, ...mixTabs.value])
