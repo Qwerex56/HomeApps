@@ -147,7 +147,7 @@ public sealed class ScriptToolsTests(HomeMixApiFactory api) : IClassFixture<Home
         var household = api.Household(admin);
         using var admins = api.SignedIn(admin);
         var zip = AddonZip.Create(File.ReadAllText(Path.Combine(pogoda, "homemix.json")),
-            ("index.html", AddonZip.Index), ("tools/forecast.js", File.ReadAllText(Path.Combine(pogoda, "tools", "forecast.js"))));
+            ("index.html", AddonZip.Index), Tool(pogoda, "forecast"), Tool(pogoda, "set_place"));
         var installation = await admins.InstalledInAsync(household, zip, Requests.PogodaForJarvis);
         await using var mcp = await McpTestClient.ConnectAsync(api.Assistant(admin));
 
@@ -168,6 +168,9 @@ public sealed class ScriptToolsTests(HomeMixApiFactory api) : IClassFixture<Home
         put.EnsureSuccessStatusCode();
         Assert.Equal(("Kraków: teraz 3°C, pochmurno, wiatr 12 km/h.\n2026-11-12: deszcz, -1..6°C, deszcz 80%", false), forecast);
     }
+
+    private static (string, string) Tool(string addon, string name) =>
+        ($"tools/{name}.js", File.ReadAllText(Path.Combine(addon, "tools", $"{name}.js")));
 
     private static string Official(string id)
     {
