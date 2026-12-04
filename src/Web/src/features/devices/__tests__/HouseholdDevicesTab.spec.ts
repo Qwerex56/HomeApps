@@ -26,6 +26,9 @@ const defaultAssistant: HouseholdAssistant = {
   toolSources: 'All',
   eventDays: 30,
   locationEventDays: 7,
+  busEventDays: 7,
+  maxBusEventDays: 14,
+  automationsCanChange: true,
 }
 
 const chair: Device = {
@@ -389,6 +392,7 @@ describe('HouseholdDevicesTab role matrix & live stream', () => {
 
     await wrapper.find('#assistantName').setValue('Jarvis Domowy')
     await wrapper.find('#assistant-source-HomeMix').setValue(false)
+    await wrapper.find('#assistant-automations-can-change').setValue(false)
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
@@ -397,6 +401,8 @@ describe('HouseholdDevicesTab role matrix & live stream', () => {
       expect.objectContaining({
         name: 'Jarvis Domowy',
         toolSources: 'Plugins, Devices',
+        busEventDays: 7,
+        automationsCanChange: false,
       }),
     )
 

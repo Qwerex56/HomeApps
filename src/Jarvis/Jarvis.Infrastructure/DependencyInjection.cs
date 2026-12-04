@@ -67,6 +67,9 @@ public static class DependencyInjection
         services.AddHttpClient<IHouseholdCeilings, HouseholdsCeilings>(http => http.Timeout = TimeSpan.FromSeconds(3));
         services.AddHttpClient<IHouseholdDevices, HouseholdDevices>(http => http.Timeout = TimeSpan.FromSeconds(3));
         services.AddSingleton<IVoicePrints, NoVoicePrints>();
+        services.AddHttpClient(HouseholdsRoles.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(3));
+        services.AddSingleton<IHouseholdRoles, HouseholdsRoles>();
+        services.AddSingleton<IEventStreamRegistry, EventStreamRegistry>();
 
         services.AddHostedService<RetentionJob>();
         services.AddHttpClient(PluginEventsHostedBridge.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(5));

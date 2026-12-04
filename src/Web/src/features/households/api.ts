@@ -21,6 +21,12 @@ export type Invite = Schemas['InviteView']
 export type InvitePreview = Schemas['InvitePreviewView']
 export type AdminHousehold = Schemas['AdminHouseholdView']
 
+/** household-events Q1: the server-wide limit of the households' event bus history. */
+export interface HouseholdsServerSettings {
+  maxBusEventDays: number
+  defaultMaxBusEventDays: number
+}
+
 export const VALIDITIES: InviteValidity[] = [
   'ThirtyMinutes',
   'OneHour',
@@ -40,6 +46,7 @@ export const householdKeys = {
   invites: (id: string) => ['households', id, 'invites'] as const,
   preview: (code: string) => ['households', 'invite', code] as const,
   admin: (q: string) => ['households', 'admin', q] as const,
+  serverSettings: ['households', 'server-settings'] as const,
 }
 
 /** docs/households.md. Someone who is not a member gets 404, never 403. */
@@ -148,6 +155,15 @@ export const householdsApi = {
   async all(q: string, before?: string) {
     const params = { ...(q ? { q } : {}), ...(before ? { before } : {}) }
     return (await http.get<AdminHousehold[]>('/admin/households/v1', { params })).data
+  },
+
+  async serverSettings() {
+    return (await http.get<HouseholdsServerSettings>('/admin/households/v1/settings')).data
+  },
+
+  /** The server Owner only. */
+  async updateServerSettings(maxBusEventDays: number) {
+    return (await http.put<HouseholdsServerSettings>('/admin/households/v1/settings', { maxBusEventDays })).data
   },
 }
 

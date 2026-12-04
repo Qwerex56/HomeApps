@@ -123,6 +123,11 @@ export interface HouseholdAssistant {
   toolSources: string
   eventDays: number
   locationEventDays: number
+  /** The history of the event bus, apart from the devices' own event history. */
+  busEventDays: number
+  /** The server's upper limit for `busEventDays`. */
+  maxBusEventDays: number
+  automationsCanChange: boolean
 }
 
 export const deviceKeys = {
@@ -209,6 +214,8 @@ export const devicesApi = {
       toolSources: string | AssistantToolSource[]
       eventDays: number
       locationEventDays: number
+      busEventDays?: number
+      automationsCanChange?: boolean
     },
   ) {
     return (await http.put<HouseholdAssistant>(`/households/v1/${householdId}/assistant`, settings)).data

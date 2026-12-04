@@ -9,6 +9,12 @@ public interface IBusEventRepository
     /// <summary>Whether this message of the source is already in the history.</summary>
     Task<bool> IsRecordedAsync(string source, Guid messageId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// What the filter allows and has not expired, oldest first: the first <paramref name="limit"/> after the event
+    /// <paramref name="since"/>, or without it the newest ones.
+    /// </summary>
+    Task<IReadOnlyList<BusEvent>> ListAsync(BusEventFilter filter, Guid? since, int limit, DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>The households that have history.</summary>
     Task<IReadOnlyList<Guid>> ListHouseholdsAsync(CancellationToken cancellationToken);
 

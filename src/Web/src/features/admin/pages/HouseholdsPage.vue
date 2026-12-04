@@ -16,12 +16,15 @@ import Message from 'primevue/message'
 import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
 import { ADMIN_PAGE, householdKeys, householdsApi, type AdminHousehold } from '@/features/households/api'
+import { useSessionStore } from '@/features/auth/session'
+import EventSettingsCard from './EventSettingsCard.vue'
 
 // Q7: every household for the server Admin and Owner, newest first; restore what was archived (D7).
 const { t, d } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
 const queryClient = useQueryClient()
+const session = useSessionStore()
 
 const search = ref('')
 const q = ref('')
@@ -63,6 +66,7 @@ function archive(h: AdminHousehold) {
 </script>
 
 <template>
+  <EventSettingsCard v-if="session.isOwner" />
   <Card>
     <template #title>{{ t('admin.households.title') }}</template>
     <template #content>
