@@ -252,7 +252,8 @@
       "action_never_allowed": "Automatyzacje nigdy nie zmieniają kont ani domów.",
       "confirmation_required": "Ta akcja wymaga zatwierdzenia przy zapisie",
       "awaiting_approval": "Czeka na zgodę admina",
-      "automation_not_found": "Nie ma takiej automatyzacji."
+      "automation_not_found": "Nie ma takiej automatyzacji.",
+      "not_pending_approval": "Ta automatyzacja nie czeka już na zgodę."
     },
     "devices": {
       "name_taken": "W tym domu jest już urządzenie o tej nazwie.",
@@ -1280,6 +1281,9 @@
     "save": "Zapisz",
     "confirmTitle": "Zatwierdź akcje",
     "confirmText": "Ta automatyzacja będzie wykonywać bez pytania:",
-    "confirmSave": "Zatwierdzam i zapisuję"
+    "confirmSave": "Zatwierdzam i zapisuję",
+    "approve": "Zatwierdź",
+    "reject": "Odrzuć",
+    "reason": "Powód odrzucenia (opcjonalnie)"
   }
 }

@@ -27,6 +27,7 @@ const session = useSessionStore()
 
 const householdId = computed(() => props.household?.id ?? null)
 const allowed = computed(() => !props.household || (!!props.household.myRole && props.household.myRole !== 'Guest'))
+const canDecide = computed(() => props.household?.myRole === 'Owner' || props.household?.myRole === 'Admin')
 const me = computed(() => session.claims?.sub ?? '')
 
 const { data: automations, error, isPending } = useQuery({
@@ -71,6 +72,10 @@ function toggle(id: string, enabled: boolean) {
   return run(() => automationsApi.setEnabled(id, enabled))
 }
 
+function decide(id: string, approve: boolean, reason: string | null) {
+  return run(() => automationsApi.decide(id, approve, reason))
+}
+
 function remove(automation: Automation) {
   confirm.require({
     header: t('automations.delete'),
@@ -105,6 +110,9 @@ async function saved() {
         v-for="automation in automations"
         :key="automation.id"
         :automation="automation"
+        :can-decide="canDecide"
+        :catalog="catalog.data.value?.actions"
+        @decide="(approve: boolean, reason: string | null) => decide(automation.id, approve, reason)"
         @toggle="(value: boolean) => toggle(automation.id, value)"
         @edit="editing = automation"
         @history="history = automation"
