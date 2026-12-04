@@ -2,7 +2,7 @@ using HomeMix.Domain.Manifests;
 
 namespace HomeMix.Application.Triggers;
 
-/// <summary>A trigger of an add-on installed in a household, with how it is doing (the admin's list, UI in H-9).</summary>
+/// <summary>A trigger (<c>state</c>, <c>event</c> or <c>bus</c>) of an add-on installed in a household, with how it is doing (the admin's list, UI in H-9).</summary>
 public sealed record TriggerView(
     Guid InstallationId,
     string AddonId,
@@ -18,4 +18,9 @@ public sealed record TriggerView(
     int ConsecutiveFailures,
     DateTimeOffset? LastRunAt,
     string? LastError,
-    bool DisabledByFailures);
+    bool DisabledByFailures,
+    string? Source = null,
+    string? Type = null)
+{
+    public static string OnName(TriggerKind kind) => kind == TriggerKind.BusEvent ? "bus" : kind.ToString().ToLowerInvariant();
+}
