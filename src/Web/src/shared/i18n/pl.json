@@ -212,7 +212,10 @@
       "device_not_found": "W tym domu nie ma takiego urządzenia.",
       "device_not_a_match": "To urządzenie nie pasuje do wymagań tego widżetu.",
       "devices_household_only": "Urządzenia należą do domu: zainstaluj ten dodatek w domu, żeby z nich korzystać.",
-      "widget_without_devices": "Ten widżet nie korzysta z urządzeń."
+      "widget_without_devices": "Ten widżet nie korzysta z urządzeń.",
+      "undeclared_event": "Dodatek nie zadeklarował tego zdarzenia.",
+      "invalid_event": "To zdarzenie jest niepoprawne.",
+      "not_found": "Ten dodatek nie jest tu zainstalowany."
     },
     "profile": {
       "avatar_too_large": "Zdjęcie jest za duże (najwyżej 2 MB).",
