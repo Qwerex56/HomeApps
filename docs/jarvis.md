@@ -203,6 +203,8 @@ same `client_id`, `redirect_uri`, `code_verifier` and `resource=homeapps` (refre
 
 ## Household events, automations and the event gateway
 
+To connect your own app and listen, follow [events-external.md](events-external.md).
+
 JARVIS owns the event bus of the instance (`BusEvents`, migration `AddEventBus`). Core services and plugins already
 publish their messages; a HomeMix add-on publishes what it declares in its manifest (see
 [homemix-authoring.md](homemix-authoring.md#2-the-manifest)). Each event has a scope (a household or a person's account),
