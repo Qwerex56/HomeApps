@@ -14,6 +14,8 @@ public static class AddonEventErrors
 
     public static Error Forbidden => new AppError("homemix.forbidden", "Guests may not announce a household's events.", ErrorKind.Forbidden);
 
+    public static Error Invalid(string message) => new AppError("homemix.invalid_event", message, ErrorKind.Validation);
+
     public static Error Undeclared(string type) => new AppError(
         "homemix.undeclared_event", $"The add-on did not declare the event '{type}'.", ErrorKind.Validation);
 

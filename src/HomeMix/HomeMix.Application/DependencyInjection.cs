@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<Triggers.TriggerDispatcher>();
         services.TryAddSingleton<Triggers.TriggerRunLimiter>();
         services.TryAddSingleton<Events.AddonEventLimiter>();
+        services.AddScoped<Events.AddonEventPublisher>();
         services.AddScoped<Store.StoreCatalog>();
         services.AddScoped<Store.StoreNumbers>();
         return services;

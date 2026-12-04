@@ -3,7 +3,9 @@ using FluentResults;
 using HomeApps.Contracts.Households;
 using HomeMix.Api.Mcp;
 using HomeMix.Application.Abstractions;
+using HomeMix.Application.Events;
 using HomeMix.Application.Triggers;
+using HomeMix.Domain.Installations;
 using HomeMix.Domain.Manifests;
 using HomeMix.Domain.Triggers;
 using Jint;
@@ -14,10 +16,10 @@ namespace HomeMix.Api.Triggers;
 /// <summary>
 /// Runs a trigger's script, the add-on's <c>triggers/{name}.js</c>, in Jint like a script tool and within the same
 /// <see cref="ScriptLimits"/>: the module exports <c>export default async function (trigger, ctx)</c>. Its <c>ctx</c> is the tool's
-/// <c>context</c> and <c>can</c> plus <c>trigger</c> and <c>devices</c>; no data, members or fetch, because nobody is logged in and the
+/// <c>context</c> and <c>can</c> plus <c>trigger</c>, <c>devices</c> and <c>events</c>; no data, members or fetch, because nobody is logged in and the
 /// script acts as the add-on within its consent and the installer's rights (household-jarvis-devices.md 2.6).
 /// </summary>
-internal sealed class TriggerScriptRunner(ScriptRunner scripts, IAddonDevices devices) : ITriggerScripts
+internal sealed class TriggerScriptRunner(ScriptRunner scripts, IAddonDevices devices, AddonEventPublisher events) : ITriggerScripts
 {
     private const string Bootstrap = """
         const ctx = (() => {
@@ -40,6 +42,9 @@ internal sealed class TriggerScriptRunner(ScriptRunner scripts, IAddonDevices de
               list: (filter) => call('devices.list', filter ?? {}),
               state: (id) => call('devices.state', id),
               set: (id, control, value) => call('devices.set', id, control, value).then(() => undefined),
+            }),
+            events: Object.freeze({
+              publish: (type, summary, data) => call('events.publish', type, summary, data).then(() => undefined),
             }),
           })
         })()
@@ -68,7 +73,7 @@ internal sealed class TriggerScriptRunner(ScriptRunner scripts, IAddonDevices de
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(ScriptLimits.Time);
-        var session = new TriggerSession(run, devices, limit.Token);
+        var session = new TriggerSession(run, devices, events, limit.Token);
         using var engine = new Engine(o => o
             .LimitMemory(ScriptLimits.Memory)
             .MaxStatements(ScriptLimits.Statements)
@@ -97,18 +102,19 @@ internal sealed class TriggerScriptRunner(ScriptRunner scripts, IAddonDevices de
         }
     }
 
-    /// <summary>As the tool's <c>ctx.context()</c>, with the installer as the user (an Admin at least, or the trigger would not run).</summary>
+    /// <summary>As the tool's <c>ctx.context()</c>, with the installer as the user (in a household an Admin at least, or the trigger would not run; on an account its owner).</summary>
     private static string Context(TriggerRun run)
     {
         var installation = run.Installation;
+        var household = installation.TargetKind == TargetKind.Household;
         var permissions = run.Manifest.Permissions
-            .Where(p => Enum.TryParse<HouseholdRole>(p.MinRole, out var min) && HouseholdRole.Admin >= min)
+            .Where(p => !household || (Enum.TryParse<HouseholdRole>(p.MinRole, out var min) && HouseholdRole.Admin >= min))
             .Select(p => p.Id);
         return JsonSerializer.Serialize(new
         {
             addon = new { id = run.Manifest.Id, name = run.Manifest.Name.Pl, version = run.Manifest.Version },
-            installation = new { id = installation.Id, target = "Household" },
-            household = new { id = installation.TargetId, name = string.Empty, myRole = nameof(HouseholdRole.Admin) },
+            installation = new { id = installation.Id, target = household ? "Household" : "User" },
+            household = household ? new { id = installation.TargetId, name = string.Empty, myRole = nameof(HouseholdRole.Admin) } : null,
             user = new { id = installation.InstalledBy, name = string.Empty },
             permissions,
             capabilities = installation.Capabilities,
@@ -121,7 +127,13 @@ internal sealed class TriggerScriptRunner(ScriptRunner scripts, IAddonDevices de
 
     private static string Info(TriggerRun run)
     {
-        var o = run.Occurrence;
+        if (run.BusEvent is { } e)
+        {
+            return JsonSerializer.Serialize(
+                new { id = run.Trigger.Id, on = "bus", @event = new { id = e.EventId, source = e.Source, type = e.Type, summary = e.Summary, data = e.Data }, at = e.At }, Json);
+        }
+
+        var o = run.Occurrence!;
         var device = new { id = o.Device.Id, name = o.Device.Name, slug = o.Slug, model = o.Device.Model, roles = o.Device.Roles, capabilities = o.Device.Capabilities };
         return o.Kind == TriggerKind.State
             ? JsonSerializer.Serialize(new { id = run.Trigger.Id, on = "state", device, changed = o.Changed, at = o.At }, Json)

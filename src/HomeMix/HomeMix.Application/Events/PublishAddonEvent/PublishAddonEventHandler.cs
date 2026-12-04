@@ -1,8 +1,6 @@
-using System.Text.Json;
 using FluentResults;
 using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.BuildingBlocks.Application.Messaging;
-using HomeApps.Contracts.HomeMix;
 using HomeApps.Contracts.Households;
 using HomeMix.Application.Abstractions;
 using HomeMix.Application.Blocks;
@@ -16,9 +14,7 @@ internal sealed class PublishAddonEventHandler(
     IHouseholdRoles households,
     Blocklist blocklist,
     ICurrentUser currentUser,
-    AddonEventLimiter limiter,
-    IEventBus bus,
-    TimeProvider time) : ICommandHandler<PublishAddonEventCommand>
+    AddonEventPublisher publisher) : ICommandHandler<PublishAddonEventCommand>
 {
     public async Task<Result> Handle(PublishAddonEventCommand command, CancellationToken cancellationToken)
     {
@@ -48,22 +44,6 @@ internal sealed class PublishAddonEventHandler(
             return Result.Fail(AddonEventErrors.NotFound);
         }
 
-        if (!installation.DeclaredPublishEvents.Contains(command.Type, StringComparer.Ordinal))
-        {
-            return Result.Fail(AddonEventErrors.Undeclared(command.Type));
-        }
-
-        if (limiter.TryAcquire(installation.Id) is { } wait)
-        {
-            return Result.Fail(AddonEventErrors.RateLimited(Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))));
-        }
-
-        var data = command.Data is { ValueKind: JsonValueKind.Object } fields ? fields.GetRawText() : null;
-        await bus.PublishAsync(
-            new AddonEventPublished(
-                installation.Id, installation.AddonId, installation.TargetKind.ToString(), installation.TargetId, me,
-                command.Type, command.Summary, data, time.GetUtcNow()),
-            cancellationToken);
-        return Result.Ok();
+        return await publisher.PublishAsync(installation, me, command.Type, command.Summary, command.Data, cancellationToken);
     }
 }
