@@ -35,6 +35,13 @@ public static class PluginEventTranslation
         return Snake(typeName[(typeName.LastIndexOf('.') + 1)..]);
     }
 
+    /// <summary>A plugin's message as people read it in the automations' catalog: <c>TaskCompleted</c> is "Task completed".</summary>
+    public static string TitleOf(string typeName)
+    {
+        var words = TypeOf(typeName).Replace('_', ' ');
+        return words.Length == 0 ? words : string.Concat(char.ToUpperInvariant(words[0]).ToString(), words[1..]);
+    }
+
     public static RecordBusEventCommand? From(string pluginId, string typeName, JsonElement message, DateTimeOffset at)
     {
         ArgumentNullException.ThrowIfNull(typeName);

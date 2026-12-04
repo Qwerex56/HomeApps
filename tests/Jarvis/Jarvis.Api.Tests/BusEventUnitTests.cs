@@ -206,6 +206,50 @@ public sealed class BusEventUnitTests
     }
 
     [Fact]
+    public async Task More_core_messages_become_events_with_their_audience()
+    {
+        var sender = new RecordingSender();
+        await using var provider = new ServiceCollection()
+            .AddSingleton<ISender>(sender)
+            .AddSingleton(TimeProvider.System)
+            .AddMassTransitTestHarness(bus => bus.AddConsumer<CoreEventsConsumer>())
+            .BuildServiceProvider(true);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+        var (household, person, heir) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        await harness.Bus.Publish(new DeviceWentSilent(household, Guid.NewGuid(), "salon", Now));
+        await harness.Bus.Publish(new HouseholdDevicePaired(Guid.NewGuid(), household, "fotel"));
+        await harness.Bus.Publish(new HouseholdUpdated(household, "Dom", null));
+        await harness.Bus.Publish(new HouseholdRestored(household));
+        await harness.Bus.Publish(new OwnershipTransferred(household, "Dom", person, heir, OwnershipTransferReason.OwnerErased));
+        await harness.Bus.Publish(new HomeApps.Contracts.Accounts.UserEnabled(person));
+        await harness.Bus.Publish(new HomeApps.Contracts.Auth.IdentitySignedIn(person, Now, HomeApps.Contracts.Auth.SignInMethod.Google, "web"));
+        await harness.Bus.Publish(new HomeApps.Contracts.HomeMix.AddonInstallationRemoved(Guid.NewGuid(), "notatki", "Household", household, Now));
+        await harness.Bus.Publish(new HomeApps.Contracts.HomeMix.AddonInstallationRemoved(Guid.NewGuid(), "pomodoro", "User", person, Now));
+        await harness.InactivityTask;
+
+        var sent = sender.Sent.Cast<RecordBusEventCommand>().ToList();
+        Assert.Equal(9, sent.Count);
+        Assert.Equal(EventVisibility.Member, Assert.Single(sent, c => c.Type == "device.went_silent").Visibility);
+        Assert.Equal(EventVisibility.Admin, Assert.Single(sent, c => c.Type == "device.paired").Visibility);
+        Assert.Single(sent, c => c.Type == "household.updated");
+        Assert.Single(sent, c => c.Type == "household.restored");
+        var heirs = Assert.Single(sent, c => c.Type == "household.ownership_transferred");
+        Assert.Equal((Guid?)heir, heirs.UserId);
+        Assert.DoesNotContain(person.ToString(), heirs.DataJson, StringComparison.Ordinal);
+        Assert.Equal((EventScope.Account, (Guid?)person), sent.Where(c => c.Type == "account.enabled").Select(c => (c.Scope, c.UserId)).Single());
+        Assert.Contains("\"method\":\"Google\"", Assert.Single(sent, c => c.Type == "account.signed_in").DataJson, StringComparison.Ordinal);
+        var removed = sent.Where(c => c.Type == "addon.removed").ToList();
+        Assert.Contains(removed, c => c is { Scope: EventScope.Household, Visibility: EventVisibility.Admin } && c.HouseholdId == household);
+        Assert.Contains(removed, c => c is { Scope: EventScope.Account, Visibility: EventVisibility.OwnerOnly } && c.UserId == person);
+    }
+
+    [Fact]
+    public void A_plugins_message_reads_as_words_in_the_catalog() =>
+        Assert.Equal("Task completed", PluginEventTranslation.TitleOf("HomeApps.Todo.Contracts.TaskCompleted"));
+
+    [Fact]
     public async Task A_redelivered_message_is_recorded_and_announced_once()
     {
         var events = new FakeBusEventRepository();

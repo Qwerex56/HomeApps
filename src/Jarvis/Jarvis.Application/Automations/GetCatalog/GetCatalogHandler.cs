@@ -41,17 +41,26 @@ internal sealed class GetCatalogHandler(
                     new CatalogTrigger(Household, "devices", device.Name, $"device.event.{e}", e, device.DeviceId, [])));
             }
 
+            triggers.Add(Core("devices", "Urządzenia", "device.went_silent", "Urządzenie przestało się odzywać"));
             triggers.Add(Core("households", "Dom", "member.joined", "Ktoś dołączył do domu"));
             triggers.Add(Core("households", "Dom", "member.left", "Ktoś opuścił dom"));
+            triggers.Add(Core("households", "Dom", "household.updated", "Zmieniono dane domu"));
+            triggers.Add(Core("households", "Dom", "household.ownership_transferred", "Dom ma nowego właściciela"));
             if (role >= HouseholdRole.Admin)
             {
                 triggers.Add(Core("households", "Dom", "member.role_changed", "Zmieniono rolę domownika"));
                 triggers.Add(Core("households", "Dom", "invite.created", "Utworzono zaproszenie"));
+                triggers.Add(Core("devices", "Urządzenia", "device.paired", "Sparowano urządzenie"));
+                triggers.Add(Core("homemix", "Dodatki", "addon.removed", "Odinstalowano dodatek"));
             }
         }
         else
         {
             triggers.Add(new CatalogTrigger(Account, "accounts", "Konto", "account.profile_updated", "Zmieniono profil", null, []));
+            triggers.Add(new CatalogTrigger(Account, "accounts", "Konto", "account.signed_in", "Zalogowano się", null,
+                [new EventField("method", "Sposób", "string"), new EventField("clientApp", "Aplikacja", "string")]));
+            triggers.Add(new CatalogTrigger(Account, "homemix", "Dodatki", "addon.removed", "Odinstalowano dodatek", null,
+                [new EventField("addonId", "Dodatek", "string")]));
             triggers.Add(new CatalogTrigger(Account, "notifications", "Powiadomienia", "notification.requested", "Nowe powiadomienie", null,
                 [new EventField("source", "Źródło", "string"), new EventField("category", "Rodzaj", "string")]));
         }

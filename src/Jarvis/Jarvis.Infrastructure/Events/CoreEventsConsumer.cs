@@ -2,6 +2,7 @@ using Jarvis.Application.Automations;
 using System.Text.Json;
 using FluentResults;
 using HomeApps.Contracts.Accounts;
+using HomeApps.Contracts.Auth;
 using HomeApps.Contracts.Devices;
 using HomeApps.Contracts.HomeMix;
 using HomeApps.Contracts.Households;
@@ -20,13 +21,21 @@ namespace Jarvis.Infrastructure.Events;
 public sealed class CoreEventsConsumer(ISender sender, TimeProvider time) :
     IConsumer<DeviceEventOccurred>,
     IConsumer<DeviceRemoved>,
+    IConsumer<DeviceWentSilent>,
+    IConsumer<HouseholdDevicePaired>,
     IConsumer<InviteCreated>,
     IConsumer<MemberJoined>,
     IConsumer<MemberLeft>,
     IConsumer<MemberRoleChanged>,
     IConsumer<HouseholdArchived>,
+    IConsumer<HouseholdRestored>,
+    IConsumer<HouseholdUpdated>,
+    IConsumer<OwnershipTransferred>,
     IConsumer<UserProfileUpdated>,
     IConsumer<UserDisabled>,
+    IConsumer<UserEnabled>,
+    IConsumer<IdentitySignedIn>,
+    IConsumer<AddonInstallationRemoved>,
     IConsumer<NotificationRequested>,
     IConsumer<AddonEventPublished>
 {
@@ -49,6 +58,24 @@ public sealed class CoreEventsConsumer(ISender sender, TimeProvider time) :
         return SendAsync(context, new RecordBusEventCommand(
             EventScope.Household, m.HouseholdId, null, "devices", "device.removed", $"Usunięto urządzenie: {m.Name}",
             EventVisibility.Member, m.RemovedAt, JsonSerializer.Serialize(new { deviceId = m.DeviceId }, Json)));
+    }
+
+    public Task Consume(ConsumeContext<DeviceWentSilent> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        return SendAsync(context, new RecordBusEventCommand(
+            EventScope.Household, m.HouseholdId, null, "devices", "device.went_silent", $"Urządzenie milczy: {m.Name}",
+            EventVisibility.Member, At(context), JsonSerializer.Serialize(new { deviceId = m.DeviceId, lastStatusAt = m.LastStatusAt }, Json)));
+    }
+
+    public Task Consume(ConsumeContext<HouseholdDevicePaired> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        return SendAsync(context, new RecordBusEventCommand(
+            EventScope.Household, m.HouseholdId, null, "devices", "device.paired", $"Sparowano urządzenie: {m.Name}",
+            EventVisibility.Admin, At(context), JsonSerializer.Serialize(new { deviceId = m.DeviceId }, Json)));
     }
 
     /// <summary>The author is the subject, so "forget me" finds it; no code, link or email is in the message.</summary>
@@ -98,6 +125,38 @@ public sealed class CoreEventsConsumer(ISender sender, TimeProvider time) :
             "Dom zarchiwizowano", EventVisibility.Member, At(context)));
     }
 
+    public Task Consume(ConsumeContext<HouseholdRestored> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return SendAsync(context, new RecordBusEventCommand(
+            EventScope.Household, context.Message.HouseholdId, null, "households", "household.restored",
+            "Dom przywrócono", EventVisibility.Member, At(context)));
+    }
+
+    /// <summary>The name and description stay with Households; the receiver reads them with its own rights.</summary>
+    public Task Consume(ConsumeContext<HouseholdUpdated> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return SendAsync(context, new RecordBusEventCommand(
+            EventScope.Household, context.Message.HouseholdId, null, "households", "household.updated",
+            "Zmieniono dane domu", EventVisibility.Member, At(context)));
+    }
+
+    /// <summary>The new owner is the subject, so "forget me" finds it; an erased owner's id is not kept.</summary>
+    public Task Consume(ConsumeContext<OwnershipTransferred> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        if (m.Reason == OwnershipTransferReason.OwnerErased)
+        {
+            return SendAsync(context, Member(context, m.HouseholdId, m.ToUserId, "household.ownership_transferred", "Dom ma nowego właściciela",
+                EventVisibility.Member, new { toUserId = m.ToUserId, reason = m.Reason.ToString() }));
+        }
+
+        return SendAsync(context, Member(context, m.HouseholdId, m.ToUserId, "household.ownership_transferred", "Dom ma nowego właściciela",
+            EventVisibility.Member, new { fromUserId = m.FromUserId, toUserId = m.ToUserId, reason = m.Reason.ToString() }));
+    }
+
     public Task Consume(ConsumeContext<UserProfileUpdated> context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -108,6 +167,35 @@ public sealed class CoreEventsConsumer(ISender sender, TimeProvider time) :
     {
         ArgumentNullException.ThrowIfNull(context);
         return SendAsync(context, Account(context.Message.UserId, "accounts", "account.disabled", "Konto wyłączono", At(context)));
+    }
+
+    public Task Consume(ConsumeContext<UserEnabled> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return SendAsync(context, Account(context.Message.UserId, "accounts", "account.enabled", "Konto włączono", At(context)));
+    }
+
+    /// <summary>Only how and from which app: no address or device ever reaches the bus.</summary>
+    public Task Consume(ConsumeContext<IdentitySignedIn> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        return SendAsync(context, Account(m.UserId, "accounts", "account.signed_in", "Zalogowano się na konto", m.At) with
+        {
+            DataJson = JsonSerializer.Serialize(new { method = m.Method.ToString(), clientApp = m.ClientApp }, Json),
+        });
+    }
+
+    /// <summary>A household's admins see an add-on leave; an account's owner sees their own.</summary>
+    public Task Consume(ConsumeContext<AddonInstallationRemoved> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        var household = m.TargetKind == "Household";
+        return SendAsync(context, new RecordBusEventCommand(
+            household ? EventScope.Household : EventScope.Account, household ? m.TargetId : null, household ? null : m.TargetId,
+            "homemix", "addon.removed", $"Odinstalowano dodatek: {m.AddonId}", household ? EventVisibility.Admin : EventVisibility.OwnerOnly,
+            m.RemovedAt, JsonSerializer.Serialize(new { installationId = m.InstallationId, addonId = m.AddonId }, Json)));
     }
 
     /// <summary>D6: one account event per recipient, so nobody learns of another's notification.</summary>
