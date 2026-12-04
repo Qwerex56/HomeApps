@@ -201,6 +201,43 @@ same `client_id`, `redirect_uri`, `code_verifier` and `resource=homeapps` (refre
 `aud` is `homeapps`, so the gateway, `/jarvis/voice` and the confirmations accept it. Any other app asking for
 `resource=homeapps` gets `invalid_target`. Production: `Auth__Clients__3__*` in `compose.prod.yaml`.
 
+## Household events, automations and the event gateway
+
+JARVIS owns the event bus of the instance (`BusEvents`, migration `AddEventBus`). Core services and plugins already
+publish their messages; a HomeMix add-on publishes what it declares in its manifest (see
+[homemix-authoring.md](homemix-authoring.md#2-the-manifest)). Each event has a scope (a household or a person's account),
+a source, a visibility (`Guest`, `Member`, `Admin`, `OwnerOnly`) and a short summary; the data stays with the owner
+and is read with the reader's own rights.
+
+- **Live and catch-up.** The web app reads `GET /jarvis/api/v1/events/stream` (SSE, `Last-Event-ID` catch-up) through
+  one connection; `GET /jarvis/api/v1/events?scope=&householdId=&since=` returns the history. A person who leaves a
+  household or loses a role, or a disabled, erased or signed-out account, loses the stream at once.
+- **History.** A household keeps 7 days by default; the Owner of the server sets the ceiling (1-30 days) on the admin
+  page, and each household chooses its own days in its JARVIS card. Accounts keep 7 days. High-frequency device
+  `state` changes are not stored, only events. The setting is `Households:MaxBusEventDays` (default 30).
+- **External apps** use `/jarvis/events`, `/jarvis/events/stream` and `/jarvis/events/webhooks` with a connected
+  app's token. Nothing is delivered without consent (see [auth.md](auth.md#connected-apps-oauth-21)): reading needs
+  `eventsRead`, webhooks `eventsWebhook` (with one HTTPS host), location events `eventsLocation`. Apps cannot publish;
+  `POST /jarvis/events` answers `403 jarvis.external_publish_forbidden`. Webhooks are signed with HMAC-SHA256, retried
+  5 times (10 s to 30 min) and switched off after 10 failed deliveries, with a notification to the owner. Private
+  addresses (the instance's own services, Docker, localhost, cloud metadata) are refused.
+- **Automations** (`/jarvis/api/v1/automations`) run on the server without an open page: a trigger (an event from the
+  catalog), an optional condition (comparisons, `AND`/`OR`, `if`/`else`, a time window in the household's time zone),
+  and actions (device control, add-on or plugin tool, notification, webhook). Actions go through the same checks as
+  JARVIS's tools and show up in the action log with the automation's name. A run times out after 15 s; a loop guard,
+  a rate limit and 5 failures in a row disable the automation.
+- **Who may create them.** Admin and Owner: for the household or for themselves. Member: only "for self" automations
+  (their own notifications, data and account add-ons), which run at once. Guest: none. Any Member automation that
+  touches the household (a device, a plugin, a household add-on) waits as `Pending` until an Admin approves or rejects
+  it on the Automations panel (`POST /jarvis/api/v1/automations/{id}/decide`, `409 jarvis.not_pending_approval` when
+  it was already decided or the request is older than the last save). Admins are notified; with the Chat plugin on
+  they get an Approve/Reject card in "Dom" too (see [plugin-chat.md](plugin-chat.md#automation-approvals)).
+- **Household switch.** "Automatyzacje mogą zmieniać" on the household's JARVIS card (Admin) lets automations change
+  things; when it is off, only read actions and notifications run and the rest is skipped with a history entry.
+- **Whose account runs it.** A flow runs as its author; a Member's approved flow that an Admin approves runs as the
+  effective user, so JARVIS refuses "my account" actions in it when the effective user is not the author (the editor
+  says so).
+
 ## Production
 
 `compose.prod.yaml` runs JARVIS next to the other services (database `homeapps_jarvis`, migrated on start). In `.env`:

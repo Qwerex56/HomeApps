@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`
 
 ### Added
 
+- **Household events and automations (household-events S1-S6):** one event bus in JARVIS (household history 7 days by
+  default, up to `Households:MaxBusEventDays`, 30), one live stream in the web app, add-ons declare the events they
+  publish and listen to (`events` in `homemix.json`, re-consent on change), external apps get consent-based event
+  access and signed webhooks (`/jarvis/events*`, `/jarvis/events/webhooks`), and automations run on the server with
+  Member approval (`POST /jarvis/api/v1/automations/{id}/decide`; a Chat card when the Chat plugin is on). Needs
+  `scripts/pack.sh` before building HomeApps.Chat. See `docs/jarvis.md`, `docs/auth.md`, `docs/homemix-authoring.md`
+  and `docs/plugin-chat.md`.
 - **Settings for sleepy household devices (H-4 S2):** a control changed on a battery device that sleeps is kept by the
   server (`pendingSettings` on `GET /devices/{id}/state`) and sent back in the answer of `POST /devices/report`, now
   `{results, settings}` (the frame results are unchanged). The device clears a value when it reports it in a `state`

@@ -82,6 +82,7 @@ included (`409 household.full`).
 | `Households:MaxMembers` | People per household (default 100; `HOUSEHOLDS_MAX_MEMBERS` in compose). |
 | `Households:RateLimits:Invites`, `InvitesWindow` | Invite codes opened or accepted (default 10 in `00:01:00`). |
 | `Households:RateLimits:Changes`, `ChangesWindow` | Other changes (default 30 in `00:10:00`). |
+| `Households:MaxBusEventDays` | The most days a household may keep its event history (default 30, 1-30). The server Owner can lower it in the admin page; `GET`/`PUT /admin/v1/households/settings` (Admin+ reads, Owner writes). See [jarvis.md](jarvis.md#household-events-automations-and-the-event-gateway). |
 
 ## Events
 

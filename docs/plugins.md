@@ -107,7 +107,7 @@ What clients get (abridged):
 | `ui` | The ES module the web app imports, its pages inside a household (`/homes/{id}/apps/{plugin}/{path}`) and its widgets with where they may stand. |
 | `display` | Compact JSON for e-paper and small screens, with how often to fetch it. |
 | `mcp.tools` | Tool names, so JARVIS knows what to expect before it connects. |
-| `events` | Integration messages it publishes and consumes. Documentation only. |
+| `events` | Integration messages it publishes and consumes. Documentation only: since 3.0.1 the instance's event bus (JARVIS) takes every message listed in `HOMEAPPS_PLUGINS` plugins' `events.publishes`, except the internal `HomeApps.Contracts.Assistant.*` ones. Add-ons declare theirs in `homemix.json` ([homemix-authoring.md](homemix-authoring.md)). |
 | `notifications` | The kinds of notifications it sends (HomeApps 2.2.0+). People mute a plugin per household on their notification settings; only plugins listed here appear there. |
 
 ## Switching a plugin on in a household
