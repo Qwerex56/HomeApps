@@ -9,16 +9,23 @@ internal static class ToolScope
 {
     public static bool Fits(Guid? householdId, AutomationTool tool, FlowAction action)
     {
-        var named = action.ArgumentHousehold();
+        if (action.HasUnclearHousehold())
+        {
+            return false;
+        }
+
         if (householdId is not { } household)
         {
             return true;
         }
 
-        if (tool.HouseholdId is { } own && own != household)
+        // A device's tool must be this household's: one without a household is on a person's own computer.
+        if ((tool.Kind == ToolSourceKind.Devices || tool.HouseholdId is not null) && tool.HouseholdId != household)
         {
             return false;
         }
+
+        var named = action.ArgumentHousehold();
 
         return named is null || (Guid.TryParse(named, out var id) && id == household)
             || (tool.Kind == ToolSourceKind.HomeMix && named == FlowAction.MyAccount);

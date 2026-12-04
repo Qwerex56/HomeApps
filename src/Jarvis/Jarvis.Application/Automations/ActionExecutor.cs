@@ -200,29 +200,45 @@ internal sealed class ActionExecutor(
             automation.EffectiveUserId, own ? null : automation.HouseholdId ?? tool.HouseholdId, automation.Id, automation.Name,
             tool.Name, arguments, result, failed, tool.ReadOnly, time));
 
-    /// <summary>An add-on or plugin tool of a household automation is told which household, when the flow does not say.</summary>
+    /// <summary>
+    /// A household automation's tool is told that household (or the person's own account) under the name the tool takes,
+    /// whatever the flow spelled or left out, so no other household is reached.
+    /// </summary>
     private static string? Arguments(Automation automation, FlowAction action, AutomationTool tool)
     {
         var arguments = action.Args is { ValueKind: JsonValueKind.Object } args
             ? args.EnumerateObject().ToDictionary(p => p.Name, p => p.Value)
             : [];
-        if (automation.HouseholdId is { } household && action.ArgumentHousehold() is null)
+        if (automation.HouseholdId is { } household)
         {
-            var name = tool.Kind == ToolSourceKind.HomeMix ? "household"
-                : tool.Kind == ToolSourceKind.Plugins && Has(tool.InputSchema, "householdId") ? "householdId"
-                : null;
-            if (name is not null)
+            var spelled = arguments.Keys.Where(FlowAction.IsHouseholdKey).ToList();
+            var names = tool.Kind == ToolSourceKind.HomeMix ? ["household"] : Declared(tool.InputSchema);
+            if (names.Count == 0)
             {
-                arguments[name] = JsonSerializer.SerializeToElement(household);
+                names = spelled;
+            }
+
+            var value = JsonSerializer.SerializeToElement(
+                action.ArgumentHousehold() == FlowAction.MyAccount ? FlowAction.MyAccount : household.ToString());
+            foreach (var name in spelled)
+            {
+                arguments.Remove(name);
+            }
+
+            foreach (var name in names)
+            {
+                arguments[name] = value;
             }
         }
 
         return arguments.Count == 0 ? null : JsonSerializer.Serialize(arguments);
     }
 
-    private static bool Has(JsonElement schema, string property) =>
+    private static List<string> Declared(JsonElement schema) =>
         schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("properties", out var properties)
-        && properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty(property, out _);
+        && properties.ValueKind == JsonValueKind.Object
+            ? [.. properties.EnumerateObject().Select(p => p.Name).Where(FlowAction.IsHouseholdKey)]
+            : [];
 
     private static string Reference(Automation automation) => $"automation:{automation.Id}";
 

@@ -1,5 +1,7 @@
 using FluentResults;
 using HomeApps.BuildingBlocks.Application.Messaging;
+using HomeApps.Contracts.Households;
+using Jarvis.Domain.Events;
 
 namespace Jarvis.Application.Automations.ToggleAutomation;
 
@@ -14,7 +16,14 @@ internal sealed class ToggleAutomationHandler(AutomationAccess access, TimeProvi
             return found.ToResult();
         }
 
-        var automation = found.Value.Automation;
+        var (automation, role) = found.Value;
+
+        // One that runs with someone else's rights is switched only by an admin.
+        if (role < HouseholdRole.Admin && automation.EffectiveUserId != command.UserId)
+        {
+            return Result.Fail(EventErrors.Forbidden);
+        }
+
         var set = automation.SetEnabled(command.Enabled, time.GetUtcNow());
         return set.IsFailed ? set : AutomationView.Of(automation);
     }

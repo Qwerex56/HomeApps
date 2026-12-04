@@ -51,7 +51,8 @@ public static class FlowDefinition
     private static bool IsValid(FlowAction action) => action?.Kind switch
     {
         FlowAction.McpTool => !string.IsNullOrWhiteSpace(action.Tool)
-            && action.Args is null or { ValueKind: JsonValueKind.Object or JsonValueKind.Null },
+            && action.Args is null or { ValueKind: JsonValueKind.Object or JsonValueKind.Null }
+            && !action.HasUnclearHousehold(),
         FlowAction.Notification => action.Notify is { UserIds.Count: > 0, Title.Length: > 0 and <= 100, Body.Length: <= 500 },
         FlowAction.WebhookCall => action.Webhook is { Url.Length: > 0 and <= 512 },
         _ => false,

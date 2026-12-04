@@ -69,7 +69,7 @@ internal sealed class GetCatalogHandler(
             var addon = tool.Kind == ToolSourceKind.HomeMix;
             if ((tool.Kind == ToolSourceKind.Core && !tool.ReadOnly)
                 || (query.HouseholdId is null && !addon)
-                || (tool.HouseholdId is { } own && own != query.HouseholdId)
+                || ((tool.Kind == ToolSourceKind.Devices || tool.HouseholdId is not null) && (query.HouseholdId is null || tool.HouseholdId != query.HouseholdId))
                 || (ceiling is not null && !ceiling.AllowsForAutomation(Source(tool), true)))
             {
                 continue;
