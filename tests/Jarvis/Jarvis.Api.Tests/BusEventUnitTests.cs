@@ -154,6 +154,31 @@ public sealed class BusEventUnitTests
     }
 
     [Fact]
+    public async Task An_add_ons_event_is_recorded_for_its_household_or_account()
+    {
+        var sender = new RecordingSender();
+        await using var provider = new ServiceCollection()
+            .AddSingleton<ISender>(sender)
+            .AddSingleton(TimeProvider.System)
+            .AddMassTransitTestHarness(bus => bus.AddConsumer<CoreEventsConsumer>())
+            .BuildServiceProvider(true);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+        var (household, actor, owner) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        await harness.Bus.Publish(new HomeApps.Contracts.HomeMix.AddonEventPublished(Guid.NewGuid(), "echo", "Household", household, actor, "heard", "Coś", null, Now));
+        await harness.Bus.Publish(new HomeApps.Contracts.HomeMix.AddonEventPublished(Guid.NewGuid(), "echo", "User", owner, owner, "heard", "Coś", """{"n":1}""", Now));
+        await harness.InactivityTask;
+
+        var sent = sender.Sent.Cast<RecordBusEventCommand>().ToList();
+        Assert.Equal(2, sent.Count);
+        var home = Assert.Single(sent, c => c.Scope == EventScope.Household);
+        Assert.Equal(((Guid?)household, (Guid?)actor, "echo", "heard", EventVisibility.Member), (home.HouseholdId, home.UserId, home.Source, home.Type, home.Visibility));
+        var account = Assert.Single(sent, c => c.Scope == EventScope.Account);
+        Assert.Equal(((Guid?)null, (Guid?)owner, EventVisibility.OwnerOnly, """{"n":1}"""), (account.HouseholdId, account.UserId, account.Visibility, account.DataJson));
+    }
+
+    [Fact]
     public async Task A_removed_device_and_a_new_invite_become_household_events()
     {
         var sender = new RecordingSender();
