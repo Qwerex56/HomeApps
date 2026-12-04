@@ -110,6 +110,20 @@ public sealed class EventTests
     }
 
     [Fact]
+    public async Task Ending_a_connected_app_session_publishes_app_session_revoked_for_the_gateways()
+    {
+        var identity = Guid.NewGuid();
+        var session = Guid.NewGuid();
+
+        await Dispatch([new DomainEvents.AppSessionEnded(identity, session, "jarvis-desktop", _w.Time.Now)]);
+
+        var revoked = Assert.IsType<Contracts.AppSessionRevoked>(Assert.Single(_w.Bus.Published));
+        Assert.Equal(session, revoked.SessionId);
+        Assert.Equal(identity, revoked.UserId);
+        Assert.Equal("jarvis-desktop", revoked.ClientId);
+    }
+
+    [Fact]
     public void Every_domain_event_has_a_handler()
     {
         var handled = typeof(PublishIntegrationEvents).Assembly.GetTypes()
