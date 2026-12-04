@@ -82,6 +82,45 @@ public sealed class BusEventTriggerTests
     }
 
     [Fact]
+    public async Task An_add_on_hears_only_the_events_it_was_granted()
+    {
+        var installation = Install(InstallTarget.Household(HouseholdId));
+        var ungranted = new BusEventTriggerOccurrence(Guid.NewGuid(), true, HouseholdId, null, "devices", "other.type", "Coś", "Member", null, Now);
+
+        await Dispatcher(installation, Adam).DispatchAsync(ungranted, CancellationToken.None);
+
+        Assert.Empty(_scripts.Runs);
+    }
+
+    [Fact]
+    public async Task An_add_on_does_not_run_its_own_bus_trigger_on_its_own_event()
+    {
+        const string selfManifest = """
+            {
+              "homemixVersion": 1, "id": "nasluch", "version": "1.0.0", "requires": { "homeApps": "2.3.0" },
+              "name": { "pl": "Nasłuch" }, "entry": "index.html",
+              "events": { "publishes": [ { "type": "heard", "title": { "pl": "Usłyszano" } } ], "listens": ["nasluch:heard"] },
+              "triggers": [ { "on": "bus", "source": "nasluch", "type": "heard", "script": "triggers/heard.js" } ]
+            }
+            """;
+        var selfPackage = AddonPackage.Create(
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(selfManifest))), selfManifest,
+            [new PackageFile("homemix.json", 100), new PackageFile("index.html", 10), new PackageFile("triggers/heard.js", 10)],
+            1024, null, null, Adam, Now).Value;
+        var installation = Installation.Install(
+            selfPackage, InstallTarget.Household(HouseholdId),
+            new Consent([], [], false) { Publishes = ["heard"], Listens = ["nasluch:heard"] }, Adam, Now).Value;
+        var dispatcher = new TriggerDispatcher(
+            new TriggerInstallations(installation), new TriggerPackages(selfPackage), FakeBlocks.Blocklist(), _states, _scripts, new FakeAdmins(Adam),
+            new TriggerRunLimiter(_time), _bus, new CountingUnitOfWork(), _time, NullLogger<TriggerDispatcher>.Instance);
+        var own = new BusEventTriggerOccurrence(Guid.NewGuid(), true, HouseholdId, null, "nasluch", "heard", "Coś", "Member", null, Now);
+
+        await dispatcher.DispatchAsync(own, CancellationToken.None);
+
+        Assert.Empty(_scripts.Runs);
+    }
+
+    [Fact]
     public async Task The_publisher_takes_declared_types_within_the_limit()
     {
         var installation = Install(InstallTarget.User(Adam));
