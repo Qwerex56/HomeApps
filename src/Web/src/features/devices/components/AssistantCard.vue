@@ -49,6 +49,9 @@ const draft = reactive<{
   sources: AssistantToolSource[]
   eventDays: number
   locationEventDays: number
+  busEventDays: number
+  maxBusEventDays: number
+  automationsCanChange: boolean
 }>({
   enabled: true,
   name: 'JARVIS',
@@ -56,6 +59,9 @@ const draft = reactive<{
   sources: [...ALL_TOOL_SOURCES],
   eventDays: 30,
   locationEventDays: 7,
+  busEventDays: 7,
+  maxBusEventDays: 30,
+  automationsCanChange: true,
 })
 
 function syncFrom(value: HouseholdAssistant | undefined) {
@@ -66,6 +72,9 @@ function syncFrom(value: HouseholdAssistant | undefined) {
   draft.sources = parseToolSources(value.toolSources)
   draft.eventDays = value.eventDays
   draft.locationEventDays = value.locationEventDays
+  draft.busEventDays = value.busEventDays
+  draft.maxBusEventDays = value.maxBusEventDays
+  draft.automationsCanChange = value.automationsCanChange
 }
 
 watch(assistant, (value) => syncFrom(value), { immediate: true })
@@ -104,6 +113,11 @@ function validate(): boolean {
     localError.value = t('errors.household.assistant_retention_invalid')
     return false
   }
+  const busDays = Number(draft.busEventDays)
+  if (!Number.isInteger(busDays) || busDays < 1 || busDays > draft.maxBusEventDays) {
+    localError.value = t('jarvis.assistant.busEventDaysInvalid', { max: draft.maxBusEventDays })
+    return false
+  }
   return true
 }
 
@@ -118,6 +132,8 @@ async function performSave() {
         toolSources: serializeToolSources(draft.sources),
         eventDays: Number(draft.eventDays),
         locationEventDays: Number(draft.locationEventDays),
+        busEventDays: Number(draft.busEventDays),
+        automationsCanChange: draft.automationsCanChange,
       })
     },
     (problem) => {
@@ -256,6 +272,34 @@ function submitForm() {
             </template>
           </FormField>
         </div>
+
+        <FormField
+          id="assistantBusEventDays"
+          :label="t('jarvis.assistant.busEventDays', { max: draft.maxBusEventDays })"
+          :errors="form.fieldErrors.value.busEventDays"
+        >
+          <template #default="{ invalid }">
+            <InputNumber
+              input-id="assistantBusEventDays"
+              v-model="draft.busEventDays"
+              :min="1"
+              :max="draft.maxBusEventDays"
+              :disabled="!canEdit || form.busy.value"
+              :invalid="invalid"
+              fluid
+            />
+            <small class="text-muted-color">{{ t('jarvis.assistant.busEventDaysHint') }}</small>
+          </template>
+        </FormField>
+
+        <label class="flex items-center justify-between gap-3">
+          <span class="text-sm font-medium">{{ t('jarvis.assistant.automationsCanChange') }}</span>
+          <ToggleSwitch
+            v-model="draft.automationsCanChange"
+            input-id="assistant-automations-can-change"
+            :disabled="!canEdit || form.busy.value"
+          />
+        </label>
 
         <p v-if="!canEdit" class="text-xs text-muted-color">{{ t('devices.readOnlyHint') }}</p>
         <div v-else class="flex justify-end">

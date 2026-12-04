@@ -152,7 +152,8 @@
       "not_archived": "Ten dom nie jest zarchiwizowany.",
       "assistant_name_invalid": "Nazwa asystenta musi mieć od 1 do 32 znaków.",
       "assistant_retention_invalid": "Czas przechowywania zdarzeń jest nieprawidłowy (1–365 dni, z położeniem do 90 dni i nie dłużej niż pozostałe).",
-      "assistant_settings_invalid": "Ustawienia uprawnień albo źródeł asystenta są nieprawidłowe."
+      "assistant_settings_invalid": "Ustawienia uprawnień albo źródeł asystenta są nieprawidłowe.",
+      "max_bus_event_days_invalid": "Maksymalna historia zdarzeń musi mieć od 1 do 30 dni."
     },
     "invite": {
       "not_found": "Nie ma takiego zaproszenia.",
@@ -578,7 +579,12 @@
       "members": "Osób",
       "created": "Utworzony",
       "restore": "Przywróć",
-      "restored": "Dom przywrócony"
+      "restored": "Dom przywrócony",
+      "eventSettings": {
+        "title": "Ustawienia zdarzeń domów",
+        "maxDays": "Maksymalna historia zdarzeń domu (dni)",
+        "saved": "Ustawienia zdarzeń domów zapisane."
+      }
     },
     "plugins": {
       "title": "Pluginy serwera",
@@ -1058,6 +1064,10 @@
       },
       "eventDays": "Przechowywanie zdarzeń (dni)",
       "locationEventDays": "Zdarzenia z położeniem (dni)",
+      "busEventDays": "Historia magistrali zdarzeń domu (1–{max} dni)",
+      "busEventDaysHint": "Osobna od historii zdarzeń urządzeń.",
+      "busEventDaysInvalid": "Historia magistrali zdarzeń musi mieć od 1 do {max} dni.",
+      "automationsCanChange": "Automatyzacje mogą wprowadzać zmiany",
       "saved": "Ustawienia JARVIS-a zapisane.",
       "confirmOffTitle": "Wyłączyć JARVIS-a domu?",
       "confirmOff": "Satelity w tym domu przestaną odpowiadać (także po podaniu PIN-u), a JARVIS nie użyje narzędzi tego domu."
