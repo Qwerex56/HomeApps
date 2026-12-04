@@ -20,7 +20,17 @@ export interface ConsentPreview {
   resource: string
 }
 
-export interface ConnectedApp {
+/** What an app may receive from the event bus (household-events 2.13). */
+export interface EventConsent {
+  eventsRead: boolean
+  eventsWebhook: boolean
+  eventsLocation: boolean
+  eventsAccount: boolean
+  eventsHouseholdIds: string[]
+  eventsWebhookHost: string | null
+}
+
+export interface ConnectedApp extends EventConsent {
   /** The app's session; disconnecting ends it. */
   id: string
   clientId: string
@@ -48,6 +58,18 @@ export function authorizationRequestFrom(query: Record<string, unknown>): Author
   }
 }
 
+/** The host of what was typed: a bare host or a whole https address. Empty when it is neither. */
+export function webhookHostOf(text: string): string {
+  const value = text.trim()
+  if (!value) return ''
+  try {
+    const url = new URL(value.includes('://') ? value : `https://${value}`)
+    return url.protocol === 'https:' ? url.hostname : ''
+  } catch {
+    return ''
+  }
+}
+
 export const appsApi = {
   async preview(request: AuthorizationRequest) {
     const params = {
@@ -63,8 +85,8 @@ export const appsApi = {
   },
 
   /** Where to send the browser: back to the app with a code, or with error=access_denied. */
-  async decide(request: AuthorizationRequest, allow: boolean) {
-    return (await http.post<{ location: string }>('/auth/oauth/consent', { ...request, allow })).data.location
+  async decide(request: AuthorizationRequest, allow: boolean, events?: EventConsent) {
+    return (await http.post<{ location: string }>('/auth/oauth/consent', { ...request, ...events, allow })).data.location
   },
 
   async connected() {
