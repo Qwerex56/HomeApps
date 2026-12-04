@@ -117,7 +117,7 @@ async function decide(allow: boolean) {
           </label>
           <div v-if="events.webhook" class="flex flex-col gap-1">
             <label for="webhook-host" class="text-sm">{{ t('connect.events.host') }}</label>
-            <InputText id="webhook-host" v-model="events.host" placeholder="https://agent.example.com" :invalid="incomplete" />
+            <InputText id="webhook-host" v-model="events.host" placeholder="https://agent.example.com" :invalid="events.host.trim().length > 0 && !webhookHost" />
             <small v-if="webhookHost" class="text-muted-color">{{ t('connect.events.hostApproved', { host: webhookHost }) }}</small>
           </div>
           <template v-if="events.read || events.webhook">
