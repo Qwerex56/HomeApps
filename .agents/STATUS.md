@@ -32,6 +32,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 | household-events | ADR (spec-debate) | done | | specs/household-events-adr.md (stages S1-S6; S6 also ../HomeApps.Chat) | 2026-12-02 |
 | household-events | S1 | done (PR #89 merged; Docker tests NOT RUN; docs and retro after last stage) | feat/household-events-s1 | specs/household-events-adr.md | 2026-12-02 |
 | household-events | S2 | done (PR pending; review 2 rounds, DA approved; Docker tests NOT RUN; docs and retro after last stage) | feat/household-events-s2 | specs/household-events-adr.md | 2026-12-04 |
+| household-events | S3 | done (PR pending; review 3 rounds, DA approved after 1 fix; Docker API tests NOT RUN; docs and retro after last stage) | feat/household-events-s3 | specs/household-events-adr.md | 2026-12-04 |
 
 ## Decisions
 - 2026-11-21 (owner): agy roles run directly from the Coordinator, never through a Claude subagent. Devil's Advocate on agy uses `gemini-4-argon-<effort>`.
