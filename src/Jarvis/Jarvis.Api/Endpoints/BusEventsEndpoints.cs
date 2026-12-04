@@ -31,8 +31,13 @@ internal sealed class BusEventsEndpoints : IEndpoint
     {
         var events = app.MapVersionedGroup("/jarvis/api").MapGroup("/events").WithTags("Events").RequireFirstParty();
 
-        events.MapGet("/", async (string? scope, string? householdId, string? since, string? limit, ICurrentUser user, ISender sender, CancellationToken ct) =>
+        events.MapGet("/", async (string? scope, string? householdId, string? since, string? limit, ICurrentUser user, ISender sender, IEventStreamRegistry streams, CancellationToken ct) =>
         {
+            if (streams.IsBlocked(user.RequiredUserId))
+            {
+                return Result.Fail(EventErrors.Forbidden).ToHttpResult();
+            }
+
             // Read as text, so a limit that is no number answers with the same code as one out of range.
             int? size = null;
             if (!string.IsNullOrEmpty(limit))
@@ -44,7 +49,7 @@ internal sealed class BusEventsEndpoints : IEndpoint
         })
             .Produces<IReadOnlyList<BusEventView>>();
 
-        events.MapGet("/stream", (string? lastEventId, HttpRequest request, ICurrentUser user, ISender sender, IEventStreamRegistry streams, IConfiguration configuration, CancellationToken ct) =>
+        events.MapGet("/stream", (string? lastEventId, HttpRequest request, ICurrentUser user, ISender sender, IEventStreamRegistry streams, IConfiguration configuration, TimeProvider time, CancellationToken ct) =>
         {
             if (streams.IsBlocked(user.RequiredUserId))
             {
@@ -55,14 +60,17 @@ internal sealed class BusEventsEndpoints : IEndpoint
             var header = request.Headers["Last-Event-ID"].ToString();
             var last = Guid.TryParse(string.IsNullOrEmpty(header) ? lastEventId : header, out var id) ? id : (Guid?)null;
             return TypedResults.ServerSentEvents(ReadAsync(
-                streams, sender, user.RequiredUserId, last, configuration.GetValue<TimeSpan?>(LifetimeSetting) ?? MaxLifetime, ct));
+                streams, sender, time, user.RequiredUserId, last, configuration.GetValue<TimeSpan?>(LifetimeSetting) ?? MaxLifetime, ct));
         });
     }
 
     internal static async IAsyncEnumerable<SseItem<string>> ReadAsync(
-        IEventStreamRegistry streams, ISender sender, Guid userId, Guid? lastEventId, TimeSpan maxLifetime,
+        IEventStreamRegistry streams, ISender sender, TimeProvider time, Guid userId, Guid? lastEventId, TimeSpan maxLifetime,
         [EnumeratorCancellation] CancellationToken requestAborted = default)
     {
+        // A client that has seen no event yet gets a place to catch up from, taken before it starts listening.
+        var cursor = lastEventId is null ? Guid.CreateVersion7(time.GetUtcNow()) : (Guid?)null;
+
         // Subscribed before the history is read, so nothing falls between the two.
         using var subscription = streams.Subscribe(userId);
 
@@ -76,7 +84,7 @@ internal sealed class BusEventsEndpoints : IEndpoint
         }
 
         // Sends the response headers at once.
-        yield return Ping();
+        yield return Ping(cursor);
 
         var replayed = new HashSet<Guid>();
         var after = lastEventId;
@@ -152,7 +160,7 @@ internal sealed class BusEventsEndpoints : IEndpoint
         }
     }
 
-    private static SseItem<string> Ping() => new("{}", "ping");
+    private static SseItem<string> Ping(Guid? cursor = null) => new("{}", "ping") { EventId = cursor?.ToString() };
 
     private static SseItem<string> Item(StreamFrame frame) =>
         new(JsonSerializer.Serialize(frame.Data, Json), frame.Event) { EventId = frame.Data.Id?.ToString() };

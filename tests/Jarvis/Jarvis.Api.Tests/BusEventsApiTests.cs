@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using HomeApps.BuildingBlocks.Testing;
 using HomeApps.Contracts.Households;
+using Jarvis.Application.Abstractions;
 using Jarvis.Application.Events.RecordBusEvent;
 using Jarvis.Domain.Events;
 using MassTransit;
@@ -21,12 +22,22 @@ public sealed class BusEventsApiTests(JarvisFactory factory)
     public async Task A_connected_app_is_refused_and_a_foreign_household_is_not_found()
     {
         var app = factory.CreateClient(TestJwt.CreateAppToken(_person, JarvisFactory.Resource, "app_claude"));
-        var person = factory.CreateClient(TestJwt.CreateToken(_person));
+        var person = factory.CreateClient(TestJwt.CreateTokenWithClient(_person, "web"));
 
         Assert.Equal(HttpStatusCode.Forbidden, (await app.GetAsync("/jarvis/api/v1/events")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.GetAsync("/jarvis/api/v1/events/stream")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await person.GetAsync($"/jarvis/api/v1/events?householdId={_home}")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await person.GetAsync("/jarvis/api/v1/events?limit=x")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_disabled_account_reads_neither_history_nor_stream()
+    {
+        var client = factory.CreateClient(TestJwt.CreateTokenWithClient(_person, "web"));
+        factory.Services.GetRequiredService<IEventStreamRegistry>().Block(_person);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/jarvis/api/v1/events")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/jarvis/api/v1/events/stream")).StatusCode);
     }
 
     [Fact]

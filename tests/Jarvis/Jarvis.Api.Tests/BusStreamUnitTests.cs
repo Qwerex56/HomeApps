@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.ServerSentEvents;
 using System.Text;
 using FluentResults;
 using HomeApps.BuildingBlocks.Domain.Errors;
+using HomeApps.Contracts.Devices;
+using HomeApps.Contracts.Events;
 using HomeApps.Contracts.Households;
 using Jarvis.Api.Endpoints;
 using Jarvis.Application.Abstractions;
@@ -13,6 +16,8 @@ using Jarvis.Domain.Events;
 using Jarvis.Infrastructure.Events;
 using Jarvis.Infrastructure.Gateway;
 using Jarvis.Infrastructure.Persistence;
+using MassTransit;
+using MassTransit.Testing;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -154,7 +159,7 @@ public sealed class BusStreamUnitTests
         var registry = new EventStreamRegistry(roles, new FixedTime(Now));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await using var stream = BusEventsEndpoints
-            .ReadAsync(registry, services.GetRequiredService<ISender>(), Person, seen.Id, TimeSpan.FromMinutes(1), timeout.Token)
+            .ReadAsync(registry, services.GetRequiredService<ISender>(), new FixedTime(Now), Person, seen.Id, TimeSpan.FromMinutes(1), timeout.Token)
             .GetAsyncEnumerator(timeout.Token);
 
         async Task<SseItem<string>> Next()
@@ -176,6 +181,115 @@ public sealed class BusStreamUnitTests
 
         registry.Evict(Person);
         Assert.False(await stream.MoveNextAsync());
+    }
+
+    [Fact]
+    public async Task A_stream_without_a_cursor_gets_one_to_catch_up_from()
+    {
+        var (services, _, roles) = Application();
+        var registry = new EventStreamRegistry(roles, new FixedTime(Now));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var stream = BusEventsEndpoints
+            .ReadAsync(registry, services.GetRequiredService<ISender>(), new FixedTime(Now), Person, null, TimeSpan.FromMinutes(1), timeout.Token)
+            .GetAsyncEnumerator(timeout.Token);
+
+        Assert.True(await stream.MoveNextAsync());
+
+        Assert.Equal("ping", stream.Current.EventType);
+        var cursor = Guid.Parse(stream.Current.EventId!);
+        Assert.True(cursor.CompareTo(Event(59).Id) > 0);
+        Assert.True(cursor.CompareTo(Event(61).Id) < 0);
+    }
+
+    [Fact]
+    public async Task A_device_state_change_goes_out_live_only_with_the_device_in_its_data()
+    {
+        var registry = new RecordingRegistry();
+        var device = Guid.NewGuid();
+        await using var provider = await Consuming<DeviceEventsConsumer>(registry);
+        var bus = provider.GetRequiredService<ITestHarness>();
+
+        await bus.Bus.Publish(new DeviceStateChanged(Home, device, "fotel", """{"temperature":19}""", Now));
+        await bus.Bus.Publish(new DeviceStateChanged(Home, device, "fotel", "not json", Now));
+        await bus.InactivityTask;
+
+        Assert.Empty(registry.Recorded);
+        Assert.Equal(2, registry.Live.Count);
+        Assert.All(registry.Live, e =>
+        {
+            Assert.Null(e.Id);
+            Assert.Equal(("device.state", "Household", (Guid?)Home), (e.Type, e.Scope, e.HouseholdId));
+            Assert.Equal(device, e.Data!.Value.GetProperty("deviceId").GetGuid());
+        });
+        Assert.Single(registry.Live, e => e.Data!.Value.TryGetProperty("temperature", out var t) && t.GetInt32() == 19);
+    }
+
+    [Fact]
+    public async Task A_recorded_event_is_published_to_the_streams()
+    {
+        var registry = new RecordingRegistry();
+        var id = Guid.CreateVersion7(Now);
+        await using var provider = await Consuming<LiveEventsConsumer>(registry);
+        var bus = provider.GetRequiredService<ITestHarness>();
+
+        await bus.Bus.Publish(new BusEventRecorded(
+            id, "Household", Home, null, "devices", "device.event.button", "s", "Member", false, Now, """{"clicks":1}""", null, 0));
+        await bus.InactivityTask;
+
+        Assert.Empty(registry.Live);
+        var sent = Assert.Single(registry.Recorded);
+        Assert.Equal(((Guid?)id, (Guid?)Home, "Member"), (sent.Id, sent.HouseholdId, sent.Visibility));
+        Assert.Equal(1, sent.Data!.Value.GetProperty("clicks").GetInt32());
+    }
+
+    private static async Task<ServiceProvider> Consuming<TConsumer>(IEventStreamRegistry registry)
+        where TConsumer : class, IConsumer
+    {
+        var provider = new ServiceCollection()
+            .AddSingleton(registry)
+            .AddMassTransitTestHarness(bus => bus.AddConsumer<TConsumer>())
+            .BuildServiceProvider(true);
+        await provider.GetRequiredService<ITestHarness>().Start();
+        return provider;
+    }
+
+    private sealed class RecordingRegistry : IEventStreamRegistry
+    {
+        public ConcurrentQueue<BusEventView> Recorded { get; } = new();
+
+        public ConcurrentQueue<BusEventView> Live { get; } = new();
+
+        public IEventSubscription Subscribe(Guid userId) => throw new NotSupportedException();
+
+        public Task PublishAsync(BusEventView busEvent, CancellationToken cancellationToken)
+        {
+            Recorded.Enqueue(busEvent);
+            return Task.CompletedTask;
+        }
+
+        public Task PublishLiveAsync(BusEventView change, CancellationToken cancellationToken)
+        {
+            Live.Enqueue(change);
+            return Task.CompletedTask;
+        }
+
+        public void Evict(Guid userId)
+        {
+        }
+
+        public void EvictAll()
+        {
+        }
+
+        public void Block(Guid userId)
+        {
+        }
+
+        public void Unblock(Guid userId)
+        {
+        }
+
+        public bool IsBlocked(Guid userId) => false;
     }
 
     [Fact]

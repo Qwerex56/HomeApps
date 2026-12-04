@@ -2,7 +2,7 @@
 // Last-Event-ID catch-up. No external library and no Pinia: the caller supplies accessToken() and refresh().
 import type { BusEvent } from './api'
 
-export type EventStreamEvent = { type: 'ping' } | { type: 'bus_event' | 'device_state'; id?: string; data: BusEvent }
+export type EventStreamEvent = { type: 'ping'; id?: string } | { type: 'bus_event' | 'device_state'; id?: string; data: BusEvent }
 
 export class EventStreamHttpError extends Error {
   constructor(readonly status: number) {
@@ -19,7 +19,7 @@ export function parseEventBlock(block: string): EventStreamEvent | null {
     else if (line.startsWith('id:')) id = line.slice(3).trim() || undefined
     else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
   }
-  if (event === 'ping') return { type: 'ping' }
+  if (event === 'ping') return { type: 'ping', id }
   if ((event !== 'bus_event' && event !== 'device_state') || dataLines.length === 0) return null
   try {
     const data: unknown = JSON.parse(dataLines.join('\n'))

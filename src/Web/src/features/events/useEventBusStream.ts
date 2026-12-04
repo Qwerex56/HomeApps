@@ -52,8 +52,10 @@ function start() {
     refresh: () => current.refresh(),
     signal: mine.signal,
     onEvent(event) {
-      if (event.type === 'ping' || mine.signal.aborted) return
+      if (mine.signal.aborted) return
+      // The first ping of a stream opened without a cursor carries one, so a break before any event loses nothing.
       if (event.id) lastEventId = event.id
+      if (event.type === 'ping') return
       for (const holder of holders) holder.listener?.(event.type, event.data)
     },
   }).then(again, (error: unknown) => {
