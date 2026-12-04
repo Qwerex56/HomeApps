@@ -10,6 +10,7 @@ using MassTransit;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using HomeApps.Contracts.Households;
 
 namespace HomeMix.Api.Tests;
 
@@ -33,7 +34,7 @@ public sealed class EventTests(HomeMixApiFactory api) : IClassFixture<HomeMixApi
         new { capabilities = new[] { "storage.household" }, network = Array.Empty<string>(), jarvis = false, publishes = new[] { "heard" }, listens };
 
     private static Task<HttpResponseMessage> PublishAsync(HttpClient client, Guid installation, string type = "heard") =>
-        client.PostAsJsonAsync($"/homemix/api/installations/{installation}/events", new { type, summary = "Coś" });
+        client.PostAsJsonAsync($"/homemix/api/v1/v1/installations/{installation}/events", new { type, summary = "Coś" });
 
     [Fact]
     public async Task Only_declared_events_are_taken_and_sixty_a_minute()
@@ -60,6 +61,63 @@ public sealed class EventTests(HomeMixApiFactory api) : IClassFixture<HomeMixApi
     }
 
     [Fact]
+    public async Task Members_and_their_assistant_announce_but_guests_and_strangers_do_not()
+    {
+        var admin = Guid.NewGuid();
+        var member = Guid.NewGuid();
+        var guest = Guid.NewGuid();
+        var household = api.Household(admin);
+        api.Households.Set(household, member, HouseholdRole.Member);
+        api.Households.Set(household, guest, HouseholdRole.Guest);
+        using var admins = api.SignedIn(admin);
+        var id = await admins.InstalledInAsync(household, Zip("1.0.0", Events, "echo5"), Consent());
+
+        using var anonymous = api.CreateClient();
+        using var guests = api.SignedIn(guest);
+        using var strangers = api.SignedIn(Guid.NewGuid());
+        using var assistant = api.Assistant(member);
+        using var unsigned = await PublishAsync(anonymous, id);
+        using var forbidden = await PublishAsync(guests, id);
+        using var outsider = await PublishAsync(strangers, id);
+        using var assisted = await PublishAsync(assistant, id);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, unsigned.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Equal("homemix.forbidden", await forbidden.CodeAsync());
+        Assert.Equal(HttpStatusCode.NotFound, outsider.StatusCode);
+        Assert.Equal("homemix.not_found", await outsider.CodeAsync());
+        Assert.Equal(HttpStatusCode.Accepted, assisted.StatusCode);
+    }
+
+    [Fact]
+    public async Task Another_persons_removed_or_blocked_installation_is_not_found()
+    {
+        var admin = Guid.NewGuid();
+        var household = api.Household(admin);
+        using var admins = api.SignedIn(admin);
+        using var onAccount = await admins.PostAsJsonAsync(
+            "/homemix/api/v1/me/installations", new { sha256 = await admins.PackageAsync(Zip("1.0.0", Events, "echo6")), consent = Consent() });
+        onAccount.EnsureSuccessStatusCode();
+        var mine = (await onAccount.ReadJsonAsync()).GetProperty("id").GetGuid();
+        var removed = await admins.InstalledInAsync(household, Zip("1.0.0", Events, "echo7"), Consent());
+        var blocked = await admins.InstalledInAsync(household, Zip("1.0.0", Events, "echo8"), Consent());
+        (await admins.DeleteAsync($"/homemix/api/v1/installations/{removed}")).EnsureSuccessStatusCode();
+        using var owner = api.WithRole(Guid.NewGuid(), "Owner");
+        (await owner.PutAsJsonAsync("/homemix/api/v1/admin/blocks/echo8", new { reason = "no" })).EnsureSuccessStatusCode();
+
+        using var others = api.SignedIn(Guid.NewGuid());
+        using var theirs = await PublishAsync(others, mine);
+        using var gone = await PublishAsync(admins, removed);
+        using var stopped = await PublishAsync(admins, blocked);
+
+        foreach (var response in new[] { theirs, gone, stopped })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal("homemix.not_found", await response.CodeAsync());
+        }
+    }
+
+    [Fact]
     public async Task An_update_that_listens_to_more_needs_a_new_consent()
     {
         var admin = Guid.NewGuid();
@@ -68,8 +126,8 @@ public sealed class EventTests(HomeMixApiFactory api) : IClassFixture<HomeMixApi
         var id = await admins.InstalledInAsync(household, Zip("1.0.0", Events, "echo2"), Consent());
         var more = await admins.PackageAsync(Zip("1.1.0", Listening, "echo2"));
 
-        using var refused = await admins.PutAsJsonAsync($"/homemix/api/installations/{id}", new { sha256 = more });
-        using var accepted = await admins.PutAsJsonAsync($"/homemix/api/installations/{id}", new { sha256 = more, consent = Consent("devices:device.event.button") });
+        using var refused = await admins.PutAsJsonAsync($"/homemix/api/v1/v1/installations/{id}", new { sha256 = more });
+        using var accepted = await admins.PutAsJsonAsync($"/homemix/api/v1/v1/installations/{id}", new { sha256 = more, consent = Consent("devices:device.event.button") });
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("homemix.consent_required", await refused.CodeAsync());
@@ -93,7 +151,7 @@ public sealed class EventTests(HomeMixApiFactory api) : IClassFixture<HomeMixApi
         var sha = await admins.PackageAsync(Zip("1.0.0", Listening, "echo3"));
         var consent = Consent("devices:device.event.button");
         using var inHousehold = await admins.InstallInAsync(household, sha, consent);
-        using var onAccount = await admins.PostAsJsonAsync("/homemix/api/me/installations", new { sha256 = sha, consent });
+        using var onAccount = await admins.PostAsJsonAsync("/homemix/api/v1/me/installations", new { sha256 = sha, consent });
         inHousehold.EnsureSuccessStatusCode();
         onAccount.EnsureSuccessStatusCode();
 
