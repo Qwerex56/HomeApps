@@ -14,12 +14,15 @@ internal sealed class FakeToolCallRepository : IToolCallRepository
         Task.FromResult<IReadOnlyList<ToolCall>>([.. Calls.Where(c => c.RunId == runId).OrderBy(c => c.CalledAt)]);
 
     public Task<IReadOnlyList<ToolCall>> ListForRunsAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ToolCall>>([.. Calls.Where(c => runIds.Contains(c.RunId)).OrderBy(c => c.CalledAt)]);
+        Task.FromResult<IReadOnlyList<ToolCall>>([.. Calls.Where(c => c.RunId is { } run && runIds.Contains(run)).OrderBy(c => c.CalledAt)]);
 
     public Task<IReadOnlyList<ToolCall>> ListPendingForUserAsync(Guid userId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ToolCall>>([.. Calls
             .Where(c => c.UserId == userId && c.Status == ToolCallStatus.NeedsConfirmation && (c.ConfirmBy == null || c.ConfirmBy > DateTimeOffset.UtcNow))
             .OrderByDescending(c => c.CalledAt)]);
+
+    public Task<IReadOnlyList<ToolCall>> ListLogAsync(Guid userId, Guid? householdId, bool automations, int limit, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 
     public void Add(ToolCall toolCall) => Calls.Add(toolCall);
 }

@@ -1,3 +1,4 @@
+using Jarvis.Application.Automations;
 using System.Text.Json;
 using FluentResults;
 using HomeApps.Contracts.Accounts;
@@ -115,9 +116,13 @@ public sealed class CoreEventsConsumer(ISender sender, TimeProvider time) :
         ArgumentNullException.ThrowIfNull(context);
         var m = context.Message;
         var data = JsonSerializer.Serialize(new { source = m.Source, category = m.Category, url = m.Url, householdId = m.HouseholdId }, Json);
+        var (automation, depth) = AutomationTag.Read(m.Source, m.Tag);
         foreach (var userId in m.UserIds.Distinct())
         {
-            await SendAsync(context, Account(userId, "notifications", "notification.requested", m.Title, At(context)) with { DataJson = data });
+            await SendAsync(context, Account(userId, "notifications", "notification.requested", m.Title, At(context)) with
+            {
+                DataJson = data, CorrelationAutomationId = automation, CorrelationDepth = depth,
+            });
         }
     }
 

@@ -1,3 +1,4 @@
+using Jarvis.Application.Actions.ListActionLog;
 using HomeApps.BuildingBlocks.Api.Endpoints;
 using HomeApps.BuildingBlocks.Api.Results;
 using HomeApps.BuildingBlocks.Application.Abstractions;
@@ -41,6 +42,10 @@ internal sealed class AssistantEndpoints : IEndpoint
         api.MapPost("/confirmations/{id:guid}", async (Guid id, DecisionRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
             (await sender.Send(new DecideCommand(user.RequiredUserId, id, body.Approve, body.Remember), ct)).ToHttpResult())
             .Produces<ActionView>();
+
+        api.MapGet("/actions", async (Guid? householdId, int? limit, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ListActionLogQuery(user.RequiredUserId, householdId, limit), ct)).ToHttpResult())
+            .Produces<IReadOnlyList<ActionLogView>>();
 
         // The list is the person's own: no AllowAssistant(), so an assistant's token is refused by the kit's guard (spec 2.14).
         api.MapGet("/preapproved-tools", async (ICurrentUser user, IPreApprovedToolStore store, CancellationToken ct) =>

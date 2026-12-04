@@ -27,14 +27,18 @@ internal sealed partial class HouseholdsRoles(
     /// <summary>Counts the changes of a household, so an answer asked for before a change is not kept after it.</summary>
     private readonly ConcurrentDictionary<Guid, int> _changes = new();
 
-    public async Task<HouseholdRole?> GetRoleAsync(Guid householdId, Guid userId, CancellationToken cancellationToken)
+    public async Task<HouseholdRole?> GetRoleAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
+        (await MembersAsync(householdId, cancellationToken)).TryGetValue(userId, out var role) ? role : null;
+
+    public async Task<IReadOnlyList<Guid>> ListAdminsAsync(Guid householdId, CancellationToken cancellationToken) =>
+        [.. (await MembersAsync(householdId, cancellationToken)).Where(m => m.Value >= HouseholdRole.Admin).Select(m => m.Key)];
+
+    private async Task<IReadOnlyDictionary<Guid, HouseholdRole>> MembersAsync(Guid householdId, CancellationToken cancellationToken)
     {
         var members = cache.TryGetValue(Key(householdId), out Cached? known) && known is not null
             ? known.Members
             : await LoadAsync(householdId, cancellationToken);
-        return members is null
-            ? throw new HouseholdRolesUnavailableException()
-            : members.TryGetValue(userId, out var role) ? role : null;
+        return members ?? throw new HouseholdRolesUnavailableException();
     }
 
     public void Forget(Guid householdId)

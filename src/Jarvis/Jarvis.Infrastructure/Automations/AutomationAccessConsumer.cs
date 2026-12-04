@@ -1,0 +1,51 @@
+using HomeApps.Contracts.Accounts;
+using HomeApps.Contracts.Devices;
+using HomeApps.Contracts.HomeMix;
+using HomeApps.Contracts.Households;
+using Jarvis.Application.Automations.DisableAutomations;
+using MassTransit;
+using MediatR;
+
+namespace Jarvis.Infrastructure.Automations;
+
+/// <summary>household-events §4: when a device, an add-on, a household or a person goes, the automations that need it stop.</summary>
+public sealed class AutomationAccessConsumer(ISender sender) :
+    IConsumer<DeviceRemoved>,
+    IConsumer<HouseholdArchived>,
+    IConsumer<UserDisabled>,
+    IConsumer<AddonInstallationRemoved>
+{
+    public Task Consume(ConsumeContext<DeviceRemoved> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        return sender.Send(
+            new DisableAutomationsCommand($"Usunięto urządzenie: {m.Name}.", HouseholdId: m.HouseholdId, DeviceId: m.DeviceId),
+            context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<HouseholdArchived> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return sender.Send(
+            new DisableAutomationsCommand("Dom zarchiwizowano.", HouseholdId: context.Message.HouseholdId), context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<UserDisabled> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return sender.Send(new DisableAutomationsCommand("Konto wyłączono.", UserId: context.Message.UserId), context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<AddonInstallationRemoved> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        var household = m.TargetKind == "Household";
+        return sender.Send(
+            new DisableAutomationsCommand(
+                $"Usunięto dodatek {m.AddonId}.", HouseholdId: household ? m.TargetId : null, UserId: household ? null : m.TargetId,
+                AddonId: m.AddonId),
+            context.CancellationToken);
+    }
+}

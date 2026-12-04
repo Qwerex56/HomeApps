@@ -28,6 +28,13 @@ public static class PluginEventTranslation
             : $"{typeName[..dot]}:{typeName[(dot + 1)..]}";
     }
 
+    /// <summary>The bus type of a plugin's message: its class name in snake case.</summary>
+    public static string TypeOf(string typeName)
+    {
+        ArgumentNullException.ThrowIfNull(typeName);
+        return Snake(typeName[(typeName.LastIndexOf('.') + 1)..]);
+    }
+
     public static RecordBusEventCommand? From(string pluginId, string typeName, JsonElement message, DateTimeOffset at)
     {
         ArgumentNullException.ThrowIfNull(typeName);

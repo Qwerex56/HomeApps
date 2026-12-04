@@ -29,7 +29,7 @@ internal sealed class AwaitExternalConfirmationHandler(
                 && p.Arguments == command.Arguments
                 && p.StatusAt(now) == ToolCallStatus.NeedsConfirmation)
             {
-                var associatedRun = await runs.FindAsync(p.RunId, cancellationToken);
+                var associatedRun = p.RunId is { } runId ? await runs.FindAsync(runId, cancellationToken) : null;
                 if (associatedRun is not null
                     && associatedRun.Channel == McpChannel
                     && associatedRun.Reference == command.ClientId)

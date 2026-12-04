@@ -1,0 +1,234 @@
+using System.Text.Json;
+using HomeApps.BuildingBlocks.Application.Abstractions;
+using HomeApps.Contracts.Notifications;
+using Jarvis.Application.Abstractions;
+using Jarvis.Application.Gateway;
+using Jarvis.Domain.Automations;
+using Jarvis.Domain.ToolCalls;
+
+namespace Jarvis.Application.Automations;
+
+/// <summary>
+/// household-events 2.22, 2.23, 2.25, 2.29: carries out the actions of one run. Tools go through the gateway's checks and
+/// are written to the action log with the automation's name; their effects reach people from the owner of the resource.
+/// </summary>
+internal sealed class ActionExecutor(
+    IAutomationTools tools, IAutomationWebhooks webhooks, IHouseholdCeilings ceilings, IHouseholdRoles roles,
+    IToolCallRepository calls, IAutomationThrottle throttle, IEventBus bus, TimeProvider time)
+{
+    private const string ReadOnlyHousehold = "Automatyzacje w tym domu nie mogą zmieniać (ustawienie domu).";
+
+    public async Task<(AutomationRunStatus Status, string? Summary, string? Error)> RunAsync(
+        Automation automation, IReadOnlyList<FlowAction> actions, AutomationSignal signal, HouseholdCeiling? ceiling,
+        TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var done = new List<string>();
+        var skipped = new List<string>();
+        var errors = new List<string>();
+        using var limit = new CancellationTokenSource(timeout, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+        IReadOnlyList<AutomationTool>? listed = null;
+        try
+        {
+            foreach (var action in actions)
+            {
+                switch (action.Kind)
+                {
+                    case FlowAction.Notification:
+                        await NotifyAsync(automation, action.Notify!, signal, done, errors, linked.Token);
+                        break;
+                    case FlowAction.WebhookCall:
+                        await WebhookAsync(automation, action.Webhook!, signal, ceiling, done, skipped, errors, linked.Token);
+                        break;
+                    default:
+                        listed ??= await tools.ListAsync(automation.EffectiveUserId, Reference(automation), linked.Token);
+                        await ToolAsync(automation, action, listed, ceiling, done, skipped, errors, linked.Token);
+                        break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            errors.Add($"Przekroczono limit czasu ({timeout.TotalSeconds:0} s).");
+        }
+        catch (Exception exception) when (exception is HttpRequestException or HouseholdRolesUnavailableException)
+        {
+            errors.Add(exception.Message);
+        }
+
+        var status = errors.Count > 0 ? AutomationRunStatus.Failed
+            : skipped.Count > 0 ? AutomationRunStatus.Skipped
+            : AutomationRunStatus.Succeeded;
+        return (status, Joined(done.Concat(skipped)), Joined(errors));
+    }
+
+    private async Task NotifyAsync(
+        Automation automation, FlowNotify notify, AutomationSignal signal, List<string> done, List<string> errors,
+        CancellationToken cancellationToken)
+    {
+        var recipients = new List<Guid>();
+        foreach (var userId in notify.UserIds.Distinct())
+        {
+            if (automation.HouseholdId is { } household
+                ? await roles.GetRoleAsync(household, userId, cancellationToken) is not null
+                : userId == automation.AuthorUserId)
+            {
+                recipients.Add(userId);
+            }
+        }
+
+        if (recipients.Count == 0)
+        {
+            errors.Add("Nie ma już komu wysłać powiadomienia.");
+            return;
+        }
+
+        await bus.PublishAsync(
+            new NotificationRequested(
+                recipients, "jarvis", "automation", notify.Title, notify.Body, AutomationNotices.Url(automation), automation.HouseholdId,
+                AutomationTag.Of(automation.Id, signal.Depth + 1)),
+            cancellationToken);
+        done.Add("Wysłano powiadomienie");
+    }
+
+    private async Task WebhookAsync(
+        Automation automation, FlowWebhook webhook, AutomationSignal signal, HouseholdCeiling? ceiling,
+        List<string> done, List<string> skipped, List<string> errors, CancellationToken cancellationToken)
+    {
+        if (ceiling is { AutomationsCanChange: false })
+        {
+            skipped.Add($"Pominięto webhook: {ReadOnlyHousehold}");
+            return;
+        }
+
+        if (!throttle.TryChange(automation.Id, $"webhook:{webhook.Url}"))
+        {
+            skipped.Add("Pominięto webhook: wysłany przed chwilą.");
+            return;
+        }
+
+        var body = JsonSerializer.Serialize(
+            new
+            {
+                automationId = automation.Id,
+                automationName = automation.Name,
+                @event = new { id = signal.EventId, source = signal.Source, type = signal.Type, summary = signal.Summary, occurredAt = signal.OccurredAt, data = signal.Data },
+            },
+            FlowDefinition.Json);
+        if (await webhooks.PostAsync(new Uri(webhook.Url), body, cancellationToken) is { } error)
+        {
+            errors.Add($"Webhook: {error}");
+        }
+        else
+        {
+            done.Add("Wysłano webhook");
+        }
+    }
+
+    private async Task ToolAsync(
+        Automation automation, FlowAction action, IReadOnlyList<AutomationTool> listed, HouseholdCeiling? ceiling,
+        List<string> done, List<string> skipped, List<string> errors, CancellationToken cancellationToken)
+    {
+        var tool = listed.FirstOrDefault(t => t.Name == action.Tool);
+        if (tool is null)
+        {
+            errors.Add($"Narzędzie {action.Tool} jest niedostępne.");
+            return;
+        }
+
+        if (tool is { Kind: ToolSourceKind.Core, ReadOnly: false } || !ToolScope.Fits(automation.HouseholdId, tool, action))
+        {
+            errors.Add($"Narzędzia {tool.Name} automatyzacja nie może użyć.");
+            return;
+        }
+
+        // 2.23, 2.25: the switches of every household concerned: the automation's own and the one the call goes to.
+        var own = FlowDefinition.IsOwnAccountTool(action, _ => tool.Kind == ToolSourceKind.HomeMix);
+        var target = tool.HouseholdId ?? (Guid.TryParse(action.ArgumentHousehold(), out var named) ? named : (Guid?)null);
+        var source = new ToolSource(tool.SourceName, tool.SourceName, new Uri("http://source.invalid"), tool.Kind);
+        var applying = new List<HouseholdCeiling>();
+        if (ceiling is not null)
+        {
+            applying.Add(ceiling);
+        }
+
+        if (target is { } other && other != automation.HouseholdId)
+        {
+            applying.Add(await ceilings.GetAsync(other, cancellationToken));
+        }
+
+        if (applying.Any(c => !c.AllowsForAutomation(source, tool.ReadOnly)))
+        {
+            skipped.Add(applying.Any(c => !tool.ReadOnly && !c.AutomationsCanChange)
+                ? $"Pominięto {tool.Name}: {ReadOnlyHousehold}"
+                : $"Pominięto {tool.Name}: dom nie pozwala na to źródło.");
+            return;
+        }
+
+        var arguments = Arguments(automation, action, tool);
+        if (!tool.ReadOnly && !throttle.TryChange(automation.Id, $"{tool.Name}:{arguments}"))
+        {
+            skipped.Add($"Pominięto {tool.Name}: wykonane przed chwilą.");
+            return;
+        }
+
+        ToolOutcome outcome;
+        try
+        {
+            outcome = await tools.CallAsync(automation.EffectiveUserId, tool.Name, arguments, Reference(automation), cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            Log(automation, tool, arguments, "Przekroczono limit czasu.", true, own);
+            throw;
+        }
+
+        Log(automation, tool, arguments, outcome.Text, outcome.Failed, own);
+        if (outcome.Failed)
+        {
+            errors.Add($"{tool.Name}: {outcome.Text}");
+        }
+        else
+        {
+            done.Add($"Wykonano {tool.Name}");
+        }
+    }
+
+    /// <summary>A call on the person's own account belongs to no household, so its admins do not read it.</summary>
+    private void Log(Automation automation, AutomationTool tool, string? arguments, string result, bool failed, bool own) =>
+        calls.Add(ToolCall.RecordForAutomation(
+            automation.EffectiveUserId, own ? null : automation.HouseholdId ?? tool.HouseholdId, automation.Id, automation.Name,
+            tool.Name, arguments, result, failed, tool.ReadOnly, time));
+
+    /// <summary>An add-on or plugin tool of a household automation is told which household, when the flow does not say.</summary>
+    private static string? Arguments(Automation automation, FlowAction action, AutomationTool tool)
+    {
+        var arguments = action.Args is { ValueKind: JsonValueKind.Object } args
+            ? args.EnumerateObject().ToDictionary(p => p.Name, p => p.Value)
+            : [];
+        if (automation.HouseholdId is { } household && action.ArgumentHousehold() is null)
+        {
+            var name = tool.Kind == ToolSourceKind.HomeMix ? "household"
+                : tool.Kind == ToolSourceKind.Plugins && Has(tool.InputSchema, "householdId") ? "householdId"
+                : null;
+            if (name is not null)
+            {
+                arguments[name] = JsonSerializer.SerializeToElement(household);
+            }
+        }
+
+        return arguments.Count == 0 ? null : JsonSerializer.Serialize(arguments);
+    }
+
+    private static bool Has(JsonElement schema, string property) =>
+        schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("properties", out var properties)
+        && properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty(property, out _);
+
+    private static string Reference(Automation automation) => $"automation:{automation.Id}";
+
+    private static string? Joined(IEnumerable<string> lines)
+    {
+        var text = string.Join(" ", lines);
+        return text.Length == 0 ? null : text;
+    }
+}

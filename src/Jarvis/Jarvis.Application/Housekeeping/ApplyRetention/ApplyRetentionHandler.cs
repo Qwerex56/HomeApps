@@ -6,13 +6,14 @@ using Jarvis.Application.Gateway;
 namespace Jarvis.Application.Housekeeping.ApplyRetention;
 
 internal sealed class ApplyRetentionHandler(IRunRepository runs, IConversationRepository conversations,
-    IBusEventRepository busEvents, IHouseholdCeilings ceilings, TimeProvider time) : ICommandHandler<ApplyRetentionCommand>
+    IBusEventRepository busEvents, IHouseholdCeilings ceilings, IAutomationRepository automations, TimeProvider time) : ICommandHandler<ApplyRetentionCommand>
 {
     public async Task<Result> Handle(ApplyRetentionCommand command, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         await runs.ApplyRetentionAsync(now - ApplyRetentionCommand.ContentLifetime, now - ApplyRetentionCommand.RowLifetime, cancellationToken);
         await conversations.ForgetSatelliteMessagesAsync(now - ApplyRetentionCommand.ContentLifetime, cancellationToken);
+        await automations.DeleteRunsBeforeAsync(now - ApplyRetentionCommand.RowLifetime, cancellationToken);
         await PruneBusAsync(now, cancellationToken);
         return Result.Ok();
     }

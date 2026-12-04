@@ -1,0 +1,55 @@
+using Jarvis.Application.Abstractions;
+using Jarvis.Domain.Automations;
+using Jarvis.Domain.Events;
+using Microsoft.EntityFrameworkCore;
+
+namespace Jarvis.Infrastructure.Persistence;
+
+internal sealed class AutomationRepository(JarvisDbContext db) : IAutomationRepository
+{
+    public Task<Automation?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Automations.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Automation>> ListForHouseholdAsync(Guid householdId, CancellationToken cancellationToken) =>
+        await db.Automations.Where(a => a.HouseholdId == householdId).OrderByDescending(a => a.CreatedAt).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Automation>> ListForAccountAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.Automations.Where(a => a.Scope == EventScope.Account && a.AuthorUserId == userId)
+            .OrderByDescending(a => a.CreatedAt).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Automation>> ListInvolvingAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.Automations.Where(a => a.AuthorUserId == userId || a.EffectiveUserId == userId).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Guid>> ListEnabledIdsAsync(Guid? householdId, Guid? userId, CancellationToken cancellationToken)
+    {
+        var enabled = db.Automations.AsNoTracking().Where(a => a.Enabled);
+        enabled = householdId is { } household
+            ? enabled.Where(a => a.HouseholdId == household)
+            : enabled.Where(a => a.Scope == EventScope.Account && a.AuthorUserId == userId);
+        return await enabled.Select(a => a.Id).ToListAsync(cancellationToken);
+    }
+
+    public Task<bool> HasRunAsync(Guid automationId, Guid triggerEventId, CancellationToken cancellationToken) =>
+        db.AutomationRuns.AnyAsync(r => r.AutomationId == automationId && r.TriggerEventId == triggerEventId, cancellationToken);
+
+    public async Task<IReadOnlyList<AutomationRun>> ListRunsAsync(Guid automationId, int limit, CancellationToken cancellationToken) =>
+        await db.AutomationRuns.AsNoTracking().Where(r => r.AutomationId == automationId)
+            .OrderByDescending(r => r.StartedAt).Take(limit).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<AutomationRun>> ListLastRunsAsync(IReadOnlyCollection<Guid> automationIds, CancellationToken cancellationToken) =>
+        automationIds.Count == 0
+            ? []
+            : await db.AutomationRuns.AsNoTracking()
+                .Where(r => automationIds.Contains(r.AutomationId)
+                    && !db.AutomationRuns.Any(n => n.AutomationId == r.AutomationId && n.StartedAt > r.StartedAt))
+                .ToListAsync(cancellationToken);
+
+    public void Add(Automation automation) => db.Automations.Add(automation);
+
+    public void AddRun(AutomationRun run) => db.AutomationRuns.Add(run);
+
+    public void Remove(Automation automation) => db.Automations.Remove(automation);
+
+    public Task DeleteRunsBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken) =>
+        db.AutomationRuns.Where(r => r.StartedAt < before).ExecuteDeleteAsync(cancellationToken);
+}

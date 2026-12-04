@@ -1,3 +1,4 @@
+using Jarvis.Domain.Automations;
 using HomeApps.BuildingBlocks.Infrastructure.Persistence;
 using Jarvis.Domain.Conversations;
 using Jarvis.Domain.Events;
@@ -29,4 +30,8 @@ public sealed class JarvisDbContext(DbContextOptions<JarvisDbContext> options, I
     public DbSet<BusEvent> BusEvents => Set<BusEvent>();
 
     public DbSet<EventWebhook> EventWebhooks => Set<EventWebhook>();
+
+    public DbSet<Automation> Automations => Set<Automation>();
+
+    public DbSet<AutomationRun> AutomationRuns => Set<AutomationRun>();
 }

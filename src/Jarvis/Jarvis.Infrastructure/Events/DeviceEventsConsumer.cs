@@ -13,7 +13,12 @@ public sealed class DeviceEventsConsumer(IEventStreamRegistry streams) : IConsum
     public Task Consume(ConsumeContext<DeviceStateChanged> context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var m = context.Message;
+        return streams.PublishLiveAsync(View(context.Message), context.CancellationToken);
+    }
+
+    /// <summary>The change as an event of the bus, with the changed values and the device as its data.</summary>
+    internal static BusEventView View(DeviceStateChanged m)
+    {
         var data = new Dictionary<string, object?>();
         try
         {
@@ -31,11 +36,9 @@ public sealed class DeviceEventsConsumer(IEventStreamRegistry streams) : IConsum
         }
 
         data["deviceId"] = m.DeviceId;
-        return streams.PublishLiveAsync(
-            new BusEventView(
-                null, nameof(EventScope.Household), m.HouseholdId, null, "devices", "device.state",
-                $"{m.Device?.Name ?? m.Slug}: zmiana stanu", nameof(EventVisibility.Member), false, m.At,
-                JsonSerializer.SerializeToElement(data)),
-            context.CancellationToken);
+        return new BusEventView(
+            null, nameof(EventScope.Household), m.HouseholdId, null, "devices", "device.state",
+            $"{m.Device?.Name ?? m.Slug}: zmiana stanu", nameof(EventVisibility.Member), false, m.At,
+            JsonSerializer.SerializeToElement(data));
     }
 }
