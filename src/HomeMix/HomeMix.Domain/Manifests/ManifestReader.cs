@@ -108,8 +108,9 @@ internal sealed partial class ManifestReader(JsonElement root)
             _problems.Add("tools and summary are for JARVIS: set jarvis to true.");
         }
 
-        var triggers = new TriggersReader(root, _problems).Triggers();
-        if (triggers.Count > 0 && !capabilities.Contains(AddonCapabilities.Devices))
+        var events = new EventsReader(root, _problems).Events();
+        var triggers = new TriggersReader(root, events?.Listens ?? [], _problems).Triggers();
+        if (triggers.Exists(t => t.On != TriggerKind.BusEvent) && !capabilities.Contains(AddonCapabilities.Devices))
         {
             _problems.Add($"triggers: reacting to devices needs the capability {AddonCapabilities.Devices}.");
         }
@@ -123,7 +124,7 @@ internal sealed partial class ManifestReader(JsonElement root)
             id, addonVersion, requires!, name!, description, icon, targets, entry, pages, widgets,
             capabilities.Distinct(StringComparer.Ordinal).ToList(),
             network.Select(o => o.TrimEnd('/')).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            permissions, jarvis, declared, summary, triggers);
+            permissions, jarvis, declared, summary, triggers, events);
     }
 
     private List<TargetKind> Targets()

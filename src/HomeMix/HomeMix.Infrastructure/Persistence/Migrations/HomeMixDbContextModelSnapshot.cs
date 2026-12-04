@@ -195,10 +195,24 @@ namespace HomeMix.Infrastructure.Persistence.Migrations
                         .HasColumnName("DevicePicks")
                         .HasDefaultValueSql("'[]'::jsonb");
 
+                    b.Property<string>("_listenEvents")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("DeclaredListenEvents")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.PrimitiveCollection<List<string>>("_network")
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("Network");
+
+                    b.Property<string>("_publishEvents")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("DeclaredPublishEvents")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<string>("_widgets")
                         .IsRequired()

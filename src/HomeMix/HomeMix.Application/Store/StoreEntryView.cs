@@ -38,6 +38,12 @@ public sealed record StoreEntryView(
     int Hearts = 0,
     bool Hearted = false)
 {
+    /// <summary>The event types it announces.</summary>
+    public IReadOnlyList<string> Publishes { get; init; } = [];
+
+    /// <summary>What it listens to, as <c>source:type</c>.</summary>
+    public IReadOnlyList<string> Listens { get; init; } = [];
+
     /// <summary>Where its numbers come from (<see cref="StoreEvent.SourceOf"/>).</summary>
     [JsonIgnore]
     public string Source => Builtin ? Domain.Store.ListingKey.OfficialSource : Repository ?? string.Empty;
@@ -45,10 +51,18 @@ public sealed record StoreEntryView(
     public static StoreEntryView From(StoreListing listing, AddonManifest manifest, Guid? me) => new(
         listing.Key, listing.Official, false, listing.AddonId, listing.Repository, manifest.Name, manifest.Description, manifest.Icon,
         manifest.Version, listing.PackageSha256, listing.Readme, listing.PublishedAt, listing.Problem, manifest.Capabilities,
-        manifest.Network, manifest.Jarvis, manifest.Targets, listing.Status.ToString(), me is { } id && listing.IsAuthor(id), listing.SubmittedAt);
+        manifest.Network, manifest.Jarvis, manifest.Targets, listing.Status.ToString(), me is { } id && listing.IsAuthor(id), listing.SubmittedAt)
+    {
+        Publishes = manifest.PublishedEvents(),
+        Listens = manifest.ListenedEvents(),
+    };
 
     public static StoreEntryView FromBuiltin(AddonManifest manifest, string sha256) => new(
         Domain.Store.ListingKey.Official(manifest.Id), true, true, manifest.Id, null, manifest.Name, manifest.Description, manifest.Icon,
         manifest.Version, sha256, null, null, null, manifest.Capabilities, manifest.Network, manifest.Jarvis, manifest.Targets,
-        nameof(ListingStatus.Listed), false);
+        nameof(ListingStatus.Listed), false)
+    {
+        Publishes = manifest.PublishedEvents(),
+        Listens = manifest.ListenedEvents(),
+    };
 }

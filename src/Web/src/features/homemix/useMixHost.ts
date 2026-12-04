@@ -6,11 +6,12 @@ import type { Document, HomeMixContext, HouseholdRole, Scope, WidgetPlace, Widge
 import { toProblem } from '@/api/problem'
 import { errorMessage } from '@/api/errorMessage'
 import { useDeviceStream } from '@/features/devices/useDeviceStream'
+import { useEventBusStream } from '@/features/events/useEventBusStream'
 import { householdsApi } from '@/features/households/api'
 import { homemixApi, type Installation } from './api'
 import { currentTheme } from './theme'
 import { localized } from '@/features/plugins/registry'
-import { frameEvent } from './frameEvents'
+import { busFrameEvent, frameEvent } from './frameEvents'
 import { useMixRealtime } from './realtime'
 import { checkDeviceId } from './deviceId'
 
@@ -103,6 +104,21 @@ export function useMixHost(frame: Ref<HTMLIFrameElement | undefined>, options: (
     },
   )
 
+  // The bus events the installation was granted to listen to, over the app's one live connection.
+  useEventBusStream((type, event) => {
+    if (type !== 'bus_event') return
+    const o = options()
+    const heard = busFrameEvent(event, {
+      addonId: o.installation.addonId,
+      listens: o.installation.listens,
+      targetKind: o.installation.targetKind,
+      targetId: o.installation.targetId,
+      householdId: o.household?.id ?? null,
+      userId: o.user.id,
+    })
+    if (heard) emit(window_(), 'bus.event', heard)
+  })
+
   // navigate (a page to another) and open (a widget to its add-on) both show one of the add-on's pages: on the wall
   // tablet in full there, otherwise in the household or on my account.
   async function show(path: unknown) {
@@ -188,6 +204,10 @@ export function useMixHost(frame: Ref<HTMLIFrameElement | undefined>, options: (
     'devices.state': ({ id }) => homemixApi.devices.state(options().installation.id, checkDeviceId(id)),
     async 'devices.set'({ id, control, value }) {
       await homemixApi.devices.set(options().installation.id, checkDeviceId(id), control, value)
+      return null
+    },
+    async 'events.publish'({ type, summary, data }) {
+      await homemixApi.publishEvent(options().installation.id, type, summary, data)
       return null
     },
     'notify.push': (notification) => homemixApi.notify(options().installation.id, notification),

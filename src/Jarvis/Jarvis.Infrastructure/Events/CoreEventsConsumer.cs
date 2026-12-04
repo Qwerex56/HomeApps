@@ -2,6 +2,7 @@ using System.Text.Json;
 using FluentResults;
 using HomeApps.Contracts.Accounts;
 using HomeApps.Contracts.Devices;
+using HomeApps.Contracts.HomeMix;
 using HomeApps.Contracts.Households;
 using HomeApps.Contracts.Notifications;
 using Jarvis.Application.Events.RecordBusEvent;
@@ -25,7 +26,8 @@ public sealed class CoreEventsConsumer(ISender sender, TimeProvider time) :
     IConsumer<HouseholdArchived>,
     IConsumer<UserProfileUpdated>,
     IConsumer<UserDisabled>,
-    IConsumer<NotificationRequested>
+    IConsumer<NotificationRequested>,
+    IConsumer<AddonEventPublished>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -117,6 +119,20 @@ public sealed class CoreEventsConsumer(ISender sender, TimeProvider time) :
         {
             await SendAsync(context, Account(userId, "notifications", "notification.requested", m.Title, At(context)) with { DataJson = data });
         }
+    }
+
+    /// <summary>
+    /// household-events 2.2, 2.8: a household's add-on speaks to its members, an account's to its owner. The actor of a
+    /// household event is its subject, so "forget me" finds it.
+    /// </summary>
+    public Task Consume(ConsumeContext<AddonEventPublished> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var m = context.Message;
+        var household = m.TargetKind == "Household";
+        return SendAsync(context, new RecordBusEventCommand(
+            household ? EventScope.Household : EventScope.Account, household ? m.TargetId : null, household ? m.ActorUserId : m.TargetId,
+            m.AddonId, m.Type, m.Summary, household ? EventVisibility.Member : EventVisibility.OwnerOnly, m.OccurredAt, m.DataJson, CorrelationDepth: m.CorrelationDepth));
     }
 
     private RecordBusEventCommand Member(

@@ -9,7 +9,13 @@ export type Installation = Schemas['InstallationView'] & {
   devicePicks?: { widgetId: string; deviceId: string }[]
 }
 export type Package = Schemas['PackageView']
-export type Consent = { capabilities: string[]; network: string[]; jarvis: boolean }
+export type Consent = {
+  capabilities: string[]
+  network: string[]
+  jarvis: boolean
+  publishes: string[]
+  listens: string[]
+}
 export type MyAccess = Schemas['MyAccessView']
 export type StoreEntry = Schemas['StoreEntryView']
 export type MyListing = Schemas['MyListingView']
@@ -186,6 +192,10 @@ export const homemixApi = {
   async remove(installationId: string) {
     await http.delete(`${base}/installations/${installationId}`)
   },
+  /** Announces an event the add-on declared; the server sets its scope and keeps the limit. */
+  async publishEvent(installationId: string, type: string, summary: string, data?: Record<string, unknown>) {
+    await http.post(`${base}/installations/${installationId}/events`, { type, summary, data: data ?? null })
+  },
   async access(installationId: string) {
     return (await http.get<MyAccess>(`${base}/installations/${installationId}/me`)).data
   },
@@ -244,8 +254,17 @@ export function useInstallations(target: MaybeRefOrGetter<MixTarget | null>) {
 }
 
 /** Consent to everything a package asks for. */
-export function fullConsent(pkg: Pick<Package, 'capabilities' | 'network'>, jarvis: boolean): Consent {
-  return { capabilities: [...pkg.capabilities], network: [...pkg.network], jarvis }
+export function fullConsent(
+  pkg: Pick<Package, 'capabilities' | 'network' | 'publishes' | 'listens'>,
+  jarvis: boolean,
+): Consent {
+  return {
+    capabilities: [...pkg.capabilities],
+    network: [...pkg.network],
+    jarvis,
+    publishes: [...pkg.publishes],
+    listens: [...pkg.listens],
+  }
 }
 
 export function hostOf(origin: string) {

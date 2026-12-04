@@ -10,6 +10,7 @@ using HomeMix.Application.Data.DeleteDocument;
 using HomeMix.Application.Data.GetDocument;
 using HomeMix.Application.Data.ListDocuments;
 using HomeMix.Application.Data.PutDocument;
+using HomeMix.Application.Events.PublishAddonEvent;
 using HomeMix.Domain.Data;
 using HomeMix.Domain.Installations;
 using HomeMix.Domain.Manifests;
@@ -51,6 +52,8 @@ internal sealed class ScriptSession(
                     Id, Scope(Option(args, 3, "scope")), Text(args, 0), Text(args, 1), Arg(args, 2), Version(args, 3)), cancellationToken).GetAwaiter().GetResult()),
                 "data.delete" => ReadOnlyRefusal() ?? Answer(sender.Send(new DeleteDocumentCommand(
                     Id, Scope(Option(args, 2, "scope")), Text(args, 0), Text(args, 1), Version(args, 2)), cancellationToken).GetAwaiter().GetResult()),
+                "events.publish" => ReadOnlyRefusal() ?? Answer(sender.Send(new PublishAddonEventCommand(
+                    Id, Text(args, 0), Text(args, 1), Arg(args, 2) is { ValueKind: not JsonValueKind.Undefined } data ? data : null), cancellationToken).GetAwaiter().GetResult()),
                 "members" => Members(),
                 "fetch" => Fetch(Text(args, 0), Arg(args, 1)),
                 _ => Error("homemix.unknown_method", $"ctx has no {method}."),
@@ -71,7 +74,7 @@ internal sealed class ScriptSession(
     }
 
     private string? ReadOnlyRefusal() => call.Tool!.ReadOnly
-        ? Error("homemix.read_only_tool", "This tool is readOnly in homemix.json: it may not change data.")
+        ? Error("homemix.read_only_tool", "This tool is readOnly in homemix.json: it may not change data or announce events.")
         : null;
 
     private string Members()

@@ -13,11 +13,14 @@ export interface DeviceMatch {
   pick?: 'manual'
 }
 
-/** A server-side reaction to a household device (docs/homemix-authoring.md, "Triggers"). Needs the `devices` capability. */
+/** A server-side reaction to a household device (docs/homemix-authoring.md, "Triggers"). The device kinds need the `devices` capability. */
 export interface AddonTrigger {
   /** Names it in the household's list; defaults to the script's file name. */
   id?: string
-  on: 'state' | 'event'
+  on: 'state' | 'event' | 'bus'
+  /** bus: who announces the event, and which; "source:type" must be in events.listens. */
+  source?: string
+  type?: string
   capability?: string
   role?: string
   model?: string
@@ -27,6 +30,13 @@ export interface AddonTrigger {
   name?: string
   /** A path under triggers/ in the package, run like a script tool with ctx.trigger and ctx.devices. */
   script: string
+}
+
+export interface AddonEvents {
+  /** At most 20 types the add-on announces, with their data. */
+  publishes?: { type: string; title: LocalizedText; data?: Record<string, { type: ToolFieldType; description?: string }> }[]
+  /** At most 20, each "source:type", e.g. devices:device.event.button. */
+  listens?: string[]
 }
 
 export interface HomeMixManifest {
@@ -62,6 +72,8 @@ export interface HomeMixManifest {
   summary?: { collection: string; scope?: 'household' | 'user'; description?: string }
   /** At most 10; they run on the server, so the add-on reacts when nobody has a page open. */
   triggers?: AddonTrigger[]
+  /** What the add-on announces and listens to on the bus; the installer consents to it. */
+  events?: AddonEvents
 }
 
 export type ToolAction = 'add' | 'list' | 'get' | 'update' | 'delete' | 'script'
@@ -84,7 +96,7 @@ export interface AddonTool {
   answer?: string
 }
 
-export const RESERVED_IDS = ['households', 'accounts', 'jarvis', 'homemix', 'notifications', 'auth']
+export const RESERVED_IDS = ['households', 'accounts', 'jarvis', 'homemix', 'notifications', 'auth', 'devices']
 export const CAPABILITIES: Capability[] = ['storage.household', 'storage.user', 'household.members', 'notify', 'devices', 'devices.control']
 export const ALLOWED_EXTENSIONS = ['.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.webp', '.woff2', '.md']
 export const MAX_FILES = 500
@@ -161,6 +173,7 @@ export function checkManifest(json: unknown): string[] {
   if (m.capabilities?.includes('devices.control') && !m.capabilities.includes('devices'))
     problems.push('capabilities: devices.control needs devices as well.')
   checkTools(m, problems)
+  checkEvents(m, problems)
   checkTriggers(m, problems)
   return problems
 }
@@ -189,26 +202,64 @@ function checkDevices(widget: NonNullable<HomeMixManifest['widgets']>[number], m
   }
 }
 
+const eventType = /^[a-z][a-z0-9_.]{0,63}$/
+const listened = /^[a-z][a-z0-9-]{1,30}:[a-z][A-Za-z0-9_.]{0,127}$/
+
+function checkEvents(m: Partial<HomeMixManifest>, problems: string[]) {
+  if (m.events === undefined) return
+  if (!m.events || typeof m.events !== 'object' || Array.isArray(m.events)) return void problems.push('events must be an object.')
+  const list = <T>(value: T[] | undefined, at: string): T[] => {
+    if (value === undefined) return []
+    if (Array.isArray(value) && value.length <= 20) return value
+    problems.push(`events.${at} must be an array of at most 20.`)
+    return []
+  }
+  const types = new Set<string>()
+  list(m.events.publishes, 'publishes').forEach((e, i) => {
+    const at = `events.publishes[${i}]`
+    if (!e || typeof e !== 'object') return void problems.push(`${at} must be an object.`)
+    if (typeof e.type !== 'string' || !eventType.test(e.type))
+      return void problems.push(`${at}.type must be a name of lowercase letters, digits, '.' and '_'.`)
+    if (types.has(e.type)) problems.push('events.publishes: every type must be different.')
+    types.add(e.type)
+    text(e.title, `${at}.title`, true, problems)
+    if (e.data === undefined) return
+    if (!e.data || typeof e.data !== 'object' || Array.isArray(e.data)) return void problems.push(`${at}.data must be an object of fields.`)
+    for (const [field, spec] of Object.entries(e.data))
+      if (!fieldName.test(field) || !fieldTypes.includes(spec?.type))
+        problems.push(`${at}.data.${field} needs a type: string, integer, number or boolean.`)
+  })
+  for (const entry of list(m.events.listens, 'listens'))
+    if (typeof entry !== 'string' || !listened.test(entry))
+      problems.push('events.listens: each must be "source:type", e.g. devices:device.event.button.')
+}
+
 const fieldName2 = /^[A-Za-z][A-Za-z0-9_.]{0,60}$/
 
 function checkTriggers(m: Partial<HomeMixManifest>, problems: string[]) {
   if (m.triggers === undefined) return
   if (!Array.isArray(m.triggers)) return void problems.push('triggers must be an array.')
-  if (m.triggers.length && !m.capabilities?.includes('devices'))
+  if (m.triggers.some((t) => t?.on !== 'bus') && !m.capabilities?.includes('devices'))
     problems.push('triggers: reacting to devices needs the capability devices.')
   if (m.triggers.length > 10) problems.push('triggers: at most 10.')
   const ids = new Set<string>()
   m.triggers.forEach((t, i) => {
     const at = `triggers[${i}]`
     if (!t || typeof t !== 'object') return void problems.push(`${at} must be an object.`)
-    if (t.on !== 'state' && t.on !== 'event') problems.push(`${at}.on must be "state" or "event".`)
+    if (t.on !== 'state' && t.on !== 'event' && t.on !== 'bus') problems.push(`${at}.on must be "state", "event" or "bus".`)
     const pattern = (value: unknown, name: string, re: RegExp, what: string) => {
       if (value !== undefined && !(typeof value === 'string' && re.test(value))) problems.push(`${at}.${name} must be ${what}.`)
     }
     pattern(t.capability, 'capability', capabilityName, 'a capability name such as weather or qwerex56/akwarium')
     pattern(t.role, 'role', roleName, 'a role such as weather_station')
     pattern(t.model, 'model', modelName, 'a model such as qwerex56/fotel-v1')
-    if (t.capability === undefined && t.role === undefined && t.model === undefined)
+    if (t.on === 'bus') {
+      if ([t.capability, t.role, t.model, t.field, t.name].some((v) => v !== undefined))
+        problems.push(`${at}: a "bus" trigger takes source and type only, no device matching.`)
+      if (!t.source || !t.type || !Array.isArray(m.events?.listens) || !m.events.listens.includes(`${t.source}:${t.type}`))
+        problems.push(`${at}: a "bus" trigger needs a source and a type listed in events.listens as "source:type".`)
+    } else if (t.source !== undefined || t.type !== undefined) problems.push(`${at}.source and .type are for "bus" triggers.`)
+    if (t.on !== 'bus' && t.capability === undefined && t.role === undefined && t.model === undefined)
       problems.push(`${at}: needs a capability, a role or a model, like a widget's devices.`)
     pattern(t.field, 'field', fieldName2, "a state value's name such as temperature")
     pattern(t.name, 'name', fieldName2, "an event's name such as pressed")

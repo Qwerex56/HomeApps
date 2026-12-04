@@ -117,6 +117,20 @@ function createContext(manifest, tool, store, role) {
         throw new ToolError('homemix.capability_missing', 'The add-on did not declare household.members.')
       return [{ id: 'dev-user', name: 'Ty', avatarUrl: null, role }]
     }),
+    events: Object.freeze({
+      publish: host((type, summary, data) => {
+        if (tool.readOnly)
+          throw new ToolError('homemix.read_only_tool', 'This tool is readOnly in homemix.json: it may not announce events.')
+        if (!(manifest.events?.publishes ?? []).some((e) => e.type === type))
+          throw new ToolError('homemix.undeclared_event', `The add-on did not declare the event '${type}'.`)
+        if (typeof summary !== 'string' || !summary.trim() || summary.length > 256)
+          throw new ToolError('homemix.invalid_event', 'summary is required, at most 256 characters.')
+        if (data != null && (typeof data !== 'object' || Array.isArray(data) || JSON.stringify(data).length > 8192))
+          throw new ToolError('homemix.invalid_event', 'data must be an object of at most 8192 characters.')
+        // Only checked here: the dev tool has no bus.
+        console.error(`event ${type}: ${summary}`)
+      }),
+    }),
     fetch: host(async (url, init = {}) => {
       const target = new URL(String(url))
       const allowed = (manifest.network ?? []).some((o) => new URL(o).origin === target.origin)

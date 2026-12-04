@@ -15,6 +15,8 @@ public sealed class Installation
     private List<string> _network = [];
     private List<WidgetChoice> _widgets = [];
     private List<DevicePick> _devicePicks = [];
+    private List<string> _publishEvents = [];
+    private List<string> _listenEvents = [];
 
     /// <summary>The quick links bar holds at most this many add-ons (UI 2.4.1, P5).</summary>
     public const int MaxPins = 8;
@@ -37,6 +39,12 @@ public sealed class Installation
     public IReadOnlyList<string> Capabilities => _capabilities;
 
     public IReadOnlyList<string> Network => _network;
+
+    /// <summary>The event types it was granted to announce (household-events 2.8).</summary>
+    public IReadOnlyList<string> DeclaredPublishEvents => _publishEvents;
+
+    /// <summary>What it was granted to listen to, as <c>source:type</c> (household-events 2.10).</summary>
+    public IReadOnlyList<string> DeclaredListenEvents => _listenEvents;
 
     /// <summary>The widget chosen for each place that has a choice (<see cref="WidgetChoice"/>).</summary>
     public IReadOnlyList<WidgetChoice> Widgets => _widgets;
@@ -78,7 +86,7 @@ public sealed class Installation
             return Result.Fail(InstallationErrors.TargetNotSupported(target.Kind));
         }
 
-        var missing = Missing(manifest.Capabilities, manifest.Network, consent);
+        var missing = Missing(manifest, consent);
         if (missing.Count > 0)
         {
             return Result.Fail(InstallationErrors.ConsentRequired(missing));
@@ -94,6 +102,8 @@ public sealed class Installation
             TargetId = target.Id,
             _capabilities = [.. manifest.Capabilities],
             _network = [.. manifest.Network],
+            _publishEvents = [.. manifest.PublishedEvents()],
+            _listenEvents = [.. manifest.ListenedEvents()],
             JarvisAllowed = manifest.Jarvis && consent.Jarvis,
             InstalledBy = by,
             InstalledAt = now,
@@ -125,10 +135,12 @@ public sealed class Installation
 
         var asksMore = manifest.Capabilities.Except(_capabilities, StringComparer.Ordinal)
             .Concat(manifest.Network.Except(_network, StringComparer.OrdinalIgnoreCase))
+            .Concat(manifest.PublishedEvents().Except(_publishEvents, StringComparer.Ordinal))
+            .Concat(manifest.ListenedEvents().Except(_listenEvents, StringComparer.Ordinal))
             .ToList();
         if (asksMore.Count > 0)
         {
-            var missing = consent is null ? asksMore : Missing(manifest.Capabilities, manifest.Network, consent);
+            var missing = consent is null ? asksMore : Missing(manifest, consent);
             if (missing.Count > 0)
             {
                 return Result.Fail(InstallationErrors.ConsentRequired(missing));
@@ -141,6 +153,8 @@ public sealed class Installation
         _devicePicks = [.. _devicePicks.Where(p => manifest.Widgets.Any(w => w.Id == p.WidgetId && w.Devices.Count > 0))];
         _capabilities = [.. manifest.Capabilities];
         _network = [.. manifest.Network];
+        _publishEvents = [.. manifest.PublishedEvents()];
+        _listenEvents = [.. manifest.ListenedEvents()];
         JarvisAllowed = manifest.Jarvis && (consent?.Jarvis ?? JarvisAllowed);
         UpdatedBy = by;
         UpdatedAt = now;
@@ -268,8 +282,10 @@ public sealed class Installation
         return widget is null ? null : choice with { Size = widget.Sizes.Contains(choice.Size ?? widget.Size) ? choice.Size : widget.Size };
     }
 
-    private static List<string> Missing(IReadOnlyList<string> capabilities, IReadOnlyList<string> network, Consent consent) =>
-        capabilities.Except(consent.Capabilities, StringComparer.Ordinal)
-            .Concat(network.Except(consent.Network, StringComparer.OrdinalIgnoreCase))
+    private static List<string> Missing(AddonManifest manifest, Consent consent) =>
+        manifest.Capabilities.Except(consent.Capabilities, StringComparer.Ordinal)
+            .Concat(manifest.Network.Except(consent.Network, StringComparer.OrdinalIgnoreCase))
+            .Concat(manifest.PublishedEvents().Except(consent.Publishes, StringComparer.Ordinal))
+            .Concat(manifest.ListenedEvents().Except(consent.Listens, StringComparer.Ordinal))
             .ToList();
 }

@@ -8,6 +8,6 @@ public static class ReservedAddonIds
 {
     public static IReadOnlySet<string> Core { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "households", "accounts", "jarvis", "homemix", "notifications", "auth",
+        "households", "accounts", "jarvis", "homemix", "notifications", "auth", "devices",
     };
 }

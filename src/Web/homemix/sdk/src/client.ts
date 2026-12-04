@@ -61,6 +61,13 @@ export interface HomeMix {
     /** New values of any device of the household as they arrive; returns the unsubscribe function. */
     onState(listener: (data: Events['device.state']) => void): () => void
   }
+  /** Events of the bus (homemix.json events, docs/homemix-authoring.md). */
+  events: {
+    /** Announces a declared type; fails with rate_limited over 60 a minute. */
+    publish(type: string, summary: string, data?: Record<string, unknown>): Promise<void>
+    /** Events the add-on listens to as they arrive; returns the unsubscribe function. */
+    on(listener: (event: Events['bus.event']) => void): () => void
+  }
   on<E extends EventName>(event: E, listener: (data: Events[E]) => void): () => void
 }
 
@@ -145,6 +152,12 @@ export function connect(options: ConnectOptions = {}): HomeMix {
         await call('devices.set', { id, control, value })
       },
       onState: (listener) => listen('device.state', listener),
+    },
+    events: {
+      publish: async (type, summary, data) => {
+        await call('events.publish', { type, summary, data })
+      },
+      on: (listener) => listen('bus.event', listener),
     },
     members: () => call('members'),
     toast: async (message, severity) => {

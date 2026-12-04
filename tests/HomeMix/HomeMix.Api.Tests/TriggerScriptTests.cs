@@ -1,9 +1,13 @@
 using System.Text;
 using System.Text.Json;
 using FluentResults;
+using HomeApps.BuildingBlocks.Application.Abstractions;
+using HomeApps.Contracts;
+using HomeApps.Contracts.HomeMix;
 using HomeMix.Api.Mcp;
 using HomeMix.Api.Triggers;
 using HomeMix.Application.Abstractions;
+using HomeMix.Application.Events;
 using HomeMix.Application.Triggers;
 using HomeMix.Domain.Devices;
 using HomeMix.Domain.Installations;
@@ -50,7 +54,7 @@ public sealed class TriggerScriptTests
         var station = new DeviceCandidate(Guid.NewGuid(), "Stacja", true, "a/stacja", ["weather_station"], ["weather"]);
         var occurrence = new TriggerOccurrence(
             HouseholdId, station, "stacja", TriggerKind.State, JsonElement.Parse(json), null, null, null, Now);
-        var runner = new TriggerScriptRunner(new ScriptRunner(new ScriptFiles(script), null!, NullLogger<ScriptRunner>.Instance), _devices);
+        var runner = new TriggerScriptRunner(new ScriptRunner(new ScriptFiles(script), null!, NullLogger<ScriptRunner>.Instance), _devices, Publisher());
         return (runner, new TriggerRun(installation, package.Manifest, package.Manifest.Triggers[0], occurrence));
     }
 
@@ -130,7 +134,7 @@ public sealed class TriggerScriptTests
               if (trigger.on !== 'event' || trigger.event.name !== 'pressed' || trigger.event.payload.kind !== 'long') throw new Error('bad')
             }
             """, "{}");
-        var occurrence = run.Occurrence with
+        var occurrence = run.Occurrence! with
         {
             Kind = TriggerKind.Event, Changed = null, EventName = "pressed", Payload = JsonElement.Parse("""{"kind":"long"}"""),
         };
@@ -170,10 +174,61 @@ public sealed class TriggerScriptTests
     public async Task A_missing_script_fails_the_run()
     {
         var (runner, run) = Setup(Cold, """{"temperature":1}""");
-        var empty = new TriggerScriptRunner(new ScriptRunner(new ScriptFiles(null), null!, NullLogger<ScriptRunner>.Instance), _devices);
+        var empty = new TriggerScriptRunner(new ScriptRunner(new ScriptFiles(null), null!, NullLogger<ScriptRunner>.Instance), _devices, Publisher());
 
         Assert.Contains("is missing", Problem(await empty.RunAsync(run, CancellationToken.None)), StringComparison.Ordinal);
         Assert.NotNull(runner);
+    }
+
+    [Fact]
+    public async Task An_accounts_bus_trigger_announces_events_and_has_no_devices()
+    {
+        const string manifest = """
+            {
+              "homemixVersion": 1, "id": "echo", "version": "1.0.0", "requires": { "homeApps": "2.3.0" },
+              "name": { "pl": "Echo" }, "entry": "index.html",
+              "events": { "publishes": [ { "type": "heard", "title": { "pl": "Usłyszano" } } ], "listens": ["devices:device.event.button"] },
+              "triggers": [ { "on": "bus", "source": "devices", "type": "device.event.button", "script": "triggers/cold.js" } ]
+            }
+            """;
+        const string script = """
+            export default async function (trigger, ctx) {
+              const me = await ctx.context()
+              if (trigger.on !== 'bus' || trigger.event.source !== 'devices' || trigger.event.data.clicks !== 1 || me.installation.target !== 'User' || me.household !== null) throw new Error('bad')
+              await ctx.events.publish('heard', 'Przycisk', { clicks: trigger.event.data.clicks })
+              await ctx.devices.list().then(() => { throw new Error('devices answered') }, (e) => { if (e.code !== 'homemix.devices_unavailable') throw e })
+              await ctx.events.publish('other', 'x')
+            }
+            """;
+        var package = AddonPackage.Create(
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(manifest))), manifest,
+            [new PackageFile("homemix.json", 100), new PackageFile("index.html", 10), new PackageFile("triggers/cold.js", 10)], 1024, null, null, Installer, Now).Value;
+        var consent = new Consent([], [], false) { Publishes = ["heard"], Listens = ["devices:device.event.button"] };
+        var installation = Installation.Install(package, InstallTarget.User(Installer), consent, Installer, Now).Value;
+        var occurrence = new BusEventTriggerOccurrence(
+            Guid.NewGuid(), false, null, Installer, "devices", "device.event.button", "Przycisk", "OwnerOnly", JsonElement.Parse("""{"clicks":1}"""), Now, CorrelationDepth: 2);
+        var runner = new TriggerScriptRunner(new ScriptRunner(new ScriptFiles(script), null!, NullLogger<ScriptRunner>.Instance), _devices, Publisher());
+
+        var result = await runner.RunAsync(new TriggerRun(installation, package.Manifest, package.Manifest.Triggers[0], null, occurrence), CancellationToken.None);
+
+        Assert.Contains("homemix.undeclared_event", Problem(result), StringComparison.Ordinal);
+        Assert.Equal(3, Assert.IsType<AddonEventPublished>(Assert.Single(_published.Messages)).CorrelationDepth);
+    }
+
+    private readonly RecordingBus _published = new();
+
+    private AddonEventPublisher Publisher() => new(new AddonEventLimiter(TimeProvider.System), _published, TimeProvider.System);
+
+    private sealed class RecordingBus : IEventBus
+    {
+        public List<object> Messages { get; } = [];
+
+        public Task PublishAsync<TMessage>(TMessage message, CancellationToken cancellationToken = default)
+            where TMessage : class, IIntegrationEvent
+        {
+            Messages.Add(message);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class ScriptFiles(string? script) : IPackageStore
