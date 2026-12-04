@@ -17,7 +17,7 @@ public sealed class BusEventTriggerConsumer(TriggerDispatcher dispatcher) : ICon
         await dispatcher.DispatchAsync(
             new BusEventTriggerOccurrence(
                 m.EventId, m.Scope == "Household", m.HouseholdId, m.UserId, m.Source, m.Type, m.Summary, m.Visibility,
-                data?.RootElement.Clone(), m.OccurredAt),
+                data?.RootElement.Clone(), m.OccurredAt, m.CorrelationDepth),
             context.CancellationToken);
     }
 }

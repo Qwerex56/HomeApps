@@ -166,7 +166,7 @@ public sealed class BusEventUnitTests
         await harness.Start();
         var (household, actor, owner) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
 
-        await harness.Bus.Publish(new HomeApps.Contracts.HomeMix.AddonEventPublished(Guid.NewGuid(), "echo", "Household", household, actor, "heard", "Coś", null, Now));
+        await harness.Bus.Publish(new HomeApps.Contracts.HomeMix.AddonEventPublished(Guid.NewGuid(), "echo", "Household", household, actor, "heard", "Coś", null, Now, 2));
         await harness.Bus.Publish(new HomeApps.Contracts.HomeMix.AddonEventPublished(Guid.NewGuid(), "echo", "User", owner, owner, "heard", "Coś", """{"n":1}""", Now));
         await harness.InactivityTask;
 
@@ -175,6 +175,7 @@ public sealed class BusEventUnitTests
         var home = Assert.Single(sent, c => c.Scope == EventScope.Household);
         Assert.Equal(((Guid?)household, (Guid?)actor, "echo", "heard", EventVisibility.Member), (home.HouseholdId, home.UserId, home.Source, home.Type, home.Visibility));
         var account = Assert.Single(sent, c => c.Scope == EventScope.Account);
+        Assert.Equal((2, 0), (home.CorrelationDepth, account.CorrelationDepth));
         Assert.Equal(((Guid?)null, (Guid?)owner, EventVisibility.OwnerOnly, """{"n":1}"""), (account.HouseholdId, account.UserId, account.Visibility, account.DataJson));
     }
 
@@ -219,6 +220,19 @@ public sealed class BusEventUnitTests
 
         Assert.Equal(["notes", "todo"], events.Events.Select(e => e.Source));
         Assert.Equal(2, bus.Published.Count);
+    }
+
+    [Fact]
+    public async Task The_announcement_keeps_the_correlation_depth()
+    {
+        var bus = new FakeBus();
+        var handler = new RecordBusEventHandler(new FakeBusEventRepository(), bus, new FixedTime(Now));
+
+        await handler.Handle(
+            new RecordBusEventCommand(EventScope.Household, Guid.NewGuid(), null, "echo", "heard", "s", EventVisibility.Member, Now, CorrelationDepth: 2),
+            CancellationToken.None);
+
+        Assert.Equal(2, Assert.IsType<HomeApps.Contracts.Events.BusEventRecorded>(Assert.Single(bus.Published)).CorrelationDepth);
     }
 
     [Fact]

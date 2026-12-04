@@ -18,7 +18,8 @@ namespace HomeMix.Application.Triggers;
 /// <para>
 /// An event of the bus (household-events 2.10) runs the <c>bus</c> triggers of the household's or the account's add-ons that were
 /// granted to listen to it, never the announcing add-on's own (loop guard). In a household the installer must still be Admin or
-/// Owner and an <c>OwnerOnly</c> event is never delivered; an account hears only its own account events.
+/// Owner and an <c>OwnerOnly</c> event is never delivered; an account hears only its own account events. An event
+/// <see cref="MaxCorrelationDepth"/> hops deep runs nothing, so add-ons cannot wake each other forever.
 /// </para>
 /// </summary>
 public sealed partial class TriggerDispatcher(
@@ -35,6 +36,7 @@ public sealed partial class TriggerDispatcher(
     ILogger<TriggerDispatcher> logger)
 {
     private const string OwnerOnly = "OwnerOnly";
+    private const int MaxCorrelationDepth = 3;
 
     public async Task DispatchAsync(TriggerOccurrence occurrence, CancellationToken cancellationToken)
     {
@@ -53,6 +55,12 @@ public sealed partial class TriggerDispatcher(
     public async Task DispatchAsync(BusEventTriggerOccurrence occurrence, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(occurrence);
+
+        if (occurrence.CorrelationDepth >= MaxCorrelationDepth)
+        {
+            LogTooDeep(logger, occurrence.Source, occurrence.Type, occurrence.CorrelationDepth);
+            return;
+        }
 
         InstallTarget target;
         if (occurrence.IsHousehold && occurrence.HouseholdId is { } householdId && occurrence.Visibility != OwnerOnly)
@@ -215,6 +223,9 @@ public sealed partial class TriggerDispatcher(
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "The trigger {AddonId}/{TriggerId} skipped a change its own add-on made.")]
     private static partial void LogOwnChange(ILogger logger, string addonId, string triggerId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The event {Source}:{Type} is {Depth} hops deep; no trigger runs for it.")]
+    private static partial void LogTooDeep(ILogger logger, string source, string type, int depth);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The add-on {AddonId} reached its limit of {PerMinute} trigger runs a minute; a run is skipped.")]
     private static partial void LogRateLimited(ILogger logger, string addonId, int perMinute);

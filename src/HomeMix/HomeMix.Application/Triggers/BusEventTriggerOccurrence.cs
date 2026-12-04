@@ -7,6 +7,7 @@ namespace HomeMix.Application.Triggers;
 /// <param name="UserId">Whose account an account event is, or the person a household event is about.</param>
 /// <param name="Visibility">The lowest who may see it, e.g. <c>Member</c> or <c>OwnerOnly</c>.</param>
 /// <param name="Data">The event's fields, or <c>null</c>.</param>
+/// <param name="CorrelationDepth">How many automations or triggers in a row led to it.</param>
 public sealed record BusEventTriggerOccurrence(
     Guid EventId,
     bool IsHousehold,
@@ -17,4 +18,5 @@ public sealed record BusEventTriggerOccurrence(
     string Summary,
     string Visibility,
     JsonElement? Data,
-    DateTimeOffset At);
+    DateTimeOffset At,
+    int CorrelationDepth = 0);

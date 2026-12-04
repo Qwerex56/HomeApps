@@ -15,7 +15,8 @@ namespace HomeMix.Application.Events;
 public sealed class AddonEventPublisher(AddonEventLimiter limiter, IEventBus bus, TimeProvider time)
 {
     public async Task<Result> PublishAsync(
-        Installation installation, Guid actorUserId, string type, string summary, JsonElement? data, CancellationToken cancellationToken)
+        Installation installation, Guid actorUserId, string type, string summary, JsonElement? data, int correlationDepth,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(installation);
 
@@ -39,7 +40,7 @@ public sealed class AddonEventPublisher(AddonEventLimiter limiter, IEventBus bus
         await bus.PublishAsync(
             new AddonEventPublished(
                 installation.Id, installation.AddonId, installation.TargetKind.ToString(), installation.TargetId, actorUserId,
-                type, summary, fields, time.GetUtcNow()),
+                type, summary, fields, time.GetUtcNow(), correlationDepth),
             cancellationToken);
         return Result.Ok();
     }

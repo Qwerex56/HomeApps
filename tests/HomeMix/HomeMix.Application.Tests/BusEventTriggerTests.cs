@@ -121,23 +121,34 @@ public sealed class BusEventTriggerTests
     }
 
     [Fact]
+    public async Task A_chain_of_events_stops_at_the_third_hop()
+    {
+        var dispatcher = Dispatcher(Install(InstallTarget.User(Adam)));
+
+        await dispatcher.DispatchAsync(Event(false, Adam, "OwnerOnly") with { CorrelationDepth = 2 }, CancellationToken.None);
+        await dispatcher.DispatchAsync(Event(false, Adam, "OwnerOnly") with { CorrelationDepth = 3 }, CancellationToken.None);
+
+        Assert.Equal(2, Assert.Single(_scripts.Runs).BusEvent!.CorrelationDepth);
+    }
+
+    [Fact]
     public async Task The_publisher_takes_declared_types_within_the_limit()
     {
         var installation = Install(InstallTarget.User(Adam));
         var publisher = new AddonEventPublisher(new AddonEventLimiter(_time), _bus, _time);
 
-        Assert.True((await publisher.PublishAsync(installation, Adam, "other", "x", null, CancellationToken.None)).IsFailed);
-        Assert.True((await publisher.PublishAsync(installation, Adam, "heard", "", null, CancellationToken.None)).IsFailed);
-        Assert.True((await publisher.PublishAsync(installation, Adam, "heard", "x", JsonElement.Parse("[1]"), CancellationToken.None)).IsFailed);
+        Assert.True((await publisher.PublishAsync(installation, Adam, "other", "x", null, 0, CancellationToken.None)).IsFailed);
+        Assert.True((await publisher.PublishAsync(installation, Adam, "heard", "", null, 0, CancellationToken.None)).IsFailed);
+        Assert.True((await publisher.PublishAsync(installation, Adam, "heard", "x", JsonElement.Parse("[1]"), 0, CancellationToken.None)).IsFailed);
         for (var i = 0; i < AddonEventLimiter.PerMinute; i++)
         {
-            Assert.True((await publisher.PublishAsync(installation, Adam, "heard", "x", null, CancellationToken.None)).IsSuccess);
+            Assert.True((await publisher.PublishAsync(installation, Adam, "heard", "x", null, 0, CancellationToken.None)).IsSuccess);
         }
 
-        var limited = await publisher.PublishAsync(installation, Adam, "heard", "x", null, CancellationToken.None);
+        var limited = await publisher.PublishAsync(installation, Adam, "heard", "x", null, 0, CancellationToken.None);
         Assert.Equal(60, limited.Errors[0].Metadata[AddonEventErrors.RetryAfterKey]);
         Assert.Equal(AddonEventLimiter.PerMinute, _bus.Published.OfType<AddonEventPublished>().Count());
         _time.Now += TimeSpan.FromMinutes(1);
-        Assert.True((await publisher.PublishAsync(installation, Adam, "heard", "x", null, CancellationToken.None)).IsSuccess);
+        Assert.True((await publisher.PublishAsync(installation, Adam, "heard", "x", null, 0, CancellationToken.None)).IsSuccess);
     }
 }

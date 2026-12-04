@@ -206,13 +206,13 @@ public sealed class TriggerScriptTests
         var consent = new Consent([], [], false) { Publishes = ["heard"], Listens = ["devices:device.event.button"] };
         var installation = Installation.Install(package, InstallTarget.User(Installer), consent, Installer, Now).Value;
         var occurrence = new BusEventTriggerOccurrence(
-            Guid.NewGuid(), false, null, Installer, "devices", "device.event.button", "Przycisk", "OwnerOnly", JsonElement.Parse("""{"clicks":1}"""), Now);
+            Guid.NewGuid(), false, null, Installer, "devices", "device.event.button", "Przycisk", "OwnerOnly", JsonElement.Parse("""{"clicks":1}"""), Now, CorrelationDepth: 2);
         var runner = new TriggerScriptRunner(new ScriptRunner(new ScriptFiles(script), null!, NullLogger<ScriptRunner>.Instance), _devices, Publisher());
 
         var result = await runner.RunAsync(new TriggerRun(installation, package.Manifest, package.Manifest.Triggers[0], null, occurrence), CancellationToken.None);
 
         Assert.Contains("homemix.undeclared_event", Problem(result), StringComparison.Ordinal);
-        Assert.IsType<AddonEventPublished>(Assert.Single(_published.Messages));
+        Assert.Equal(3, Assert.IsType<AddonEventPublished>(Assert.Single(_published.Messages)).CorrelationDepth);
     }
 
     private readonly RecordingBus _published = new();

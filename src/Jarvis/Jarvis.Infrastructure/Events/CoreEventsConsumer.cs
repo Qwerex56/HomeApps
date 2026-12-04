@@ -132,7 +132,7 @@ public sealed class CoreEventsConsumer(ISender sender, TimeProvider time) :
         var household = m.TargetKind == "Household";
         return SendAsync(context, new RecordBusEventCommand(
             household ? EventScope.Household : EventScope.Account, household ? m.TargetId : null, household ? m.ActorUserId : m.TargetId,
-            m.AddonId, m.Type, m.Summary, household ? EventVisibility.Member : EventVisibility.OwnerOnly, m.OccurredAt, m.DataJson));
+            m.AddonId, m.Type, m.Summary, household ? EventVisibility.Member : EventVisibility.OwnerOnly, m.OccurredAt, m.DataJson, CorrelationDepth: m.CorrelationDepth));
     }
 
     private RecordBusEventCommand Member(

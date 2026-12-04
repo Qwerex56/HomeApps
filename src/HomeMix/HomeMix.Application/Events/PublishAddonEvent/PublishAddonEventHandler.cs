@@ -44,6 +44,6 @@ internal sealed class PublishAddonEventHandler(
             return Result.Fail(AddonEventErrors.NotFound);
         }
 
-        return await publisher.PublishAsync(installation, me, command.Type, command.Summary, command.Data, cancellationToken);
+        return await publisher.PublishAsync(installation, me, command.Type, command.Summary, command.Data, correlationDepth: 0, cancellationToken);
     }
 }

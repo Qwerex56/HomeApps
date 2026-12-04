@@ -79,7 +79,9 @@ internal sealed class TriggerSession(TriggerRun run, IAddonDevices devices, Addo
     private string Publish(List<JsonElement> args)
     {
         var data = Arg(args, 2) is { ValueKind: not JsonValueKind.Undefined } value ? value : (JsonElement?)null;
-        var published = events.PublishAsync(run.Installation, Installer, Text(args, 0), Text(args, 1), data, cancellationToken).GetAwaiter().GetResult();
+        // A trigger's event is one hop further than what woke it, so chains of add-ons end.
+        var depth = (run.BusEvent?.CorrelationDepth ?? 0) + 1;
+        var published = events.PublishAsync(run.Installation, Installer, Text(args, 0), Text(args, 1), data, depth, cancellationToken).GetAwaiter().GetResult();
         return published.IsSuccess ? Value(null) : Error(published.Errors[0]);
     }
 

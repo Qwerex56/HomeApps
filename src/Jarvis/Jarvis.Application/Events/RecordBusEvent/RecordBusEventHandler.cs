@@ -25,7 +25,7 @@ internal sealed class RecordBusEventHandler(IBusEventRepository events, IEventBu
         await bus.PublishAsync(
             new BusEventRecorded(
                 recorded.Id, recorded.Scope.ToString(), recorded.HouseholdId, recorded.UserId, recorded.Source, recorded.Type,
-                recorded.Summary, recorded.Visibility.ToString(), recorded.IsLocation, recorded.OccurredAt, recorded.DataJson, null, 0),
+                recorded.Summary, recorded.Visibility.ToString(), recorded.IsLocation, recorded.OccurredAt, recorded.DataJson, null, command.CorrelationDepth),
             cancellationToken);
         return Result.Ok();
     }
