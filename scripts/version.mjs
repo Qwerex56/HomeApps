@@ -103,7 +103,8 @@ function set(version) {
   write(locks[1], JSON.stringify(homemix, null, 2) + '\n');
 
   const changelog = read('CHANGELOG.md');
-  if (!new RegExp(`^## ${version.replaceAll('.', '\\.')}\\b`, 'm').test(changelog)) {
+  const heading = `## ${version}`;
+  if (!changelog.split('\n').some(line => line === heading || line.startsWith(`${heading} `))) {
     write('CHANGELOG.md', changelog.replace(/^## Unreleased$/m, `## ${version}`));
   }
 }
