@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>` (`V<version>` from 3.0).
 
-## Unreleased
+## 3.1.1
 
 ### Added
 
@@ -21,7 +21,7 @@ Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`
 
 - **HomeMix:** an add-on may declare up to 40 tools (was 20), and a tool's answer is cut at 12 000 characters (was 4000).
 
-## 3.1.0 (unreleased)
+## 3.1.0
 
 ### Added
 
