@@ -140,6 +140,7 @@ Interwał raportu 60 s, chyba że napisano inaczej.
 | P5 | Deep sleep długi | `/report` | 300 s, potem 900 s | jak P4; liczy się czas wybudzenia i prąd średni |
 | P6 | Zmiana interwału w locie | oba | P2 i P5, zmiana 60 → 10 → 300 z aplikacji | opóźnienie zastosowania, brak fałszywego „milczy” po wydłużeniu |
 | P7 | Zakłócenia | oba | wyłączenie routera na 5 min, restart Devices, zasięg graniczny (RSSI < -80) | powrót bez ręcznej pomocy, backoff zgodny z protokołem |
+| P8 | Telefon jako hotspot | oba | bez zmian w firmware: hotspot 2,4 GHz telefonu wpisany w setup; P2 i P5 przez hotspot, potem hotspot wyłączony na 5 min | działa jak domowe Wi-Fi, wyższy RSSI/czas cyklu do zanotowania; po wyłączeniu „milczy” po 2,5 okresu, po włączeniu wraca sam |
 
 Mierzymy:
 
@@ -206,5 +207,5 @@ Wg reguły z planu urządzeń: każdy etap na własnej gałęzi, PR do właścic
 
 ## 11. Poza zakresem
 
-Prawdziwe czujniki pogodowe i obudowa, BLE/telefon jako most (to plan aplikacji desktop/telefonu), audio i wake
+Prawdziwe czujniki pogodowe i obudowa, BLE/telefon jako most (`docs/ble-bridge.md`; osobny plan razem z aplikacją telefonu, etapy P-1/P-2 reworku desktopu, po pomiarach Wi-Fi; hotspot jest w P8), audio i wake
 word, OTA, szyfrowanie flash i secure boot, akcje urządzeń w komponencie.
