@@ -4,13 +4,19 @@ menu "C3 Power Lab"
         default POWERLAB_MODE_DEEP_SLEEP
         config POWERLAB_MODE_DEEP_SLEEP
             bool "Deep sleep with report (sleepy device, POST /devices/report)"
+        config POWERLAB_MODE_LIGHT_SLEEP
+            bool "Constant connection, max modem sleep + automatic light sleep (WebSocket link)"
         config POWERLAB_MODE_MODEM_SLEEP
             bool "Constant connection with modem sleep (WebSocket link)"
         config POWERLAB_MODE_NO_SAVING
             bool "Constant connection, no power saving"
     endchoice
     config POWERLAB_PERIOD_S
-        int "Report period in seconds"
+        int "Heartbeat and longest report interval in seconds"
         default 60
-        range 5 86400
+        range 10 86400
+        help
+            The descriptor's heartbeat and the maximum of the interval_s control. The device starts with this interval;
+            a member can shorten it from the app (down to 10 s). A longer interval would make the server mark the
+            device silent, so it is not allowed.
 endmenu

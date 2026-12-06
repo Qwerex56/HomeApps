@@ -1,8 +1,11 @@
 # C3 Power Lab: power modes of an ESP32-C3 weather board
 
 Test app: `firmware/tests/c3-power-lab/` (reuses the `homeapps-device` component, no fork). It sends random
-`temperature`, `humidity`, `pressure` (hPa) and `battery` every `POWERLAB_PERIOD_S` seconds (default 60) as a
-`weather` + `power` device. The server accepts `pressure` (see `docs/device-capabilities.md`).
+`temperature`, `humidity`, `pressure` (hPa) and `battery` (a random walk, each reading close to the last) plus its `mode`
+as a `weather` + `power` device. The report interval is the control `interval_s` (10 s up to `POWERLAB_PERIOD_S`, which is
+also the heartbeat; default 60). A member changes it in the app: a connected board applies it at once, a deep sleep board
+gets it in the answer to its next report and reports the new value one wake later (then the app stops showing "waiting").
+NVS encryption is off in `sdkconfig.defaults` (turning it on burns an eFuse key block on the first flash). The server accepts `pressure` (see `docs/device-capabilities.md`).
 Status: **not build-tested locally** (no ESP-IDF); CI builds it on `esp32c3`.
 
 ## Modes
@@ -11,11 +14,12 @@ Pick one in `idf.py menuconfig` -> "C3 Power Lab" -> "Power mode":
 
 | Mode | Behaviour |
 | --- | --- |
-| Deep sleep with report | Sleepy device: wakes, connects, one `POST /devices/report`, deep sleep for the period. |
+| Deep sleep with report | Sleepy device: wakes, connects, one `POST /devices/report`, deep sleep for `interval_s`. |
+| Light sleep | Always connected, `WIFI_PS_MAX_MODEM` and automatic light sleep (`esp_pm_configure`, 40-160 MHz). |
 | Modem sleep | Always connected (`/devices/link`), `WIFI_PS_MIN_MODEM`, a report every period. |
 | No power saving | Always connected, `WIFI_PS_NONE`, a report every period. |
 
-The serial log prints `report OK|FAIL wake_to_send_ms=<n>` for every cycle.
+The serial log prints `report OK|FAIL cycle=<n> mode=<m> interval_s=<s> rssi=<dBm> wake_to_send_ms=<n>` for every cycle.
 
 ## Metrics table
 
@@ -28,6 +32,13 @@ Measured with the same board, firmware, period, router and distance for all thre
 | Successful reports (%) | OK reports / expected reports over 24 h (device log vs. device card history) | pending | pending | pending |
 | Recovery after Wi-Fi loss (s) | Switch the AP off for 5 min, time until the next report is shown | pending | pending | pending |
 | Times home showed "silent" | Count of silent notifications/status changes during the 24 h run | pending | pending | pending |
+
+## USB meter procedure (relative numbers)
+
+1. Put the USB meter between the charger (not the computer) and the board; nothing else on the meter.
+2. Per mode, note the average or the mAh counter over >= 1 h, plus idle and peak readings.
+3. The numbers include the board's LED, USB circuitry and regulator: compare modes with each other, do not
+   predict battery life from them. Deep sleep on a SuperMini through USB shows the board's floor, not the chip's.
 
 ## PPK2 procedure
 

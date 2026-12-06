@@ -1,8 +1,12 @@
-/* C3 Power Lab (target: ESP32-C3): random weather readings in one of three power modes, for current measurements.
- * Not build-tested locally. Procedure and metrics: docs/c3-power-lab.md. */
+/* C3 Power Lab (target: ESP32-C3): random weather readings with drift in one of four power modes, for current and
+ * connection measurements. The report interval is a control (interval_s) a member sets from the app; a sleepy device
+ * gets it in the /devices/report answer. Procedure and metrics: docs/c3-power-lab.md. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_pm.h"
 #include "esp_random.h"
 #include "esp_sleep.h"
 #include "esp_timer.h"
@@ -11,58 +15,125 @@
 #include "freertos/task.h"
 #include "homeapps_device.h"
 
-#define PERIOD_S CONFIG_POWERLAB_PERIOD_S
-#ifdef CONFIG_POWERLAB_MODE_DEEP_SLEEP
+#define MAX_INTERVAL_S CONFIG_POWERLAB_PERIOD_S
+#define MIN_INTERVAL_S 10
+#define STR_(x) #x
+#define STR(x) STR_(x)
+
+#if defined(CONFIG_POWERLAB_MODE_DEEP_SLEEP)
 #define SLEEPY true
+#define MODE "deep"
+#elif defined(CONFIG_POWERLAB_MODE_LIGHT_SLEEP)
+#define SLEEPY false
+#define MODE "light"
+#elif defined(CONFIG_POWERLAB_MODE_MODEM_SLEEP)
+#define SLEEPY false
+#define MODE "modem"
 #else
 #define SLEEPY false
+#define MODE "awake"
 #endif
 
 static const char *TAG = "powerlab";
+
+/* Kept across deep sleep (RTC memory); a power-on starts from the defaults. */
+RTC_DATA_ATTR static int interval_s;
+RTC_DATA_ATTR static bool seeded;
+RTC_DATA_ATTR static float temp, hum, pres, batt;
+RTC_DATA_ATTR static unsigned cycles;
+
+static TaskHandle_t loop_task;
+
 static const char *const roles[] = { "weather_station", NULL };
+static const homeapps_item_t controls[] = {
+    { .name = "interval_s", .label = "Report interval", .description = "Seconds between reports (" STR(MIN_INTERVAL_S) " to the heartbeat)",
+      .schema_json = "{\"type\":\"integer\",\"minimum\":" STR(MIN_INTERVAL_S) ",\"maximum\":" STR(MAX_INTERVAL_S) "}", .widget = "slider", .unit = "s" } };
 static const homeapps_item_t sensors[] = {
     { .name = "temperature", .label = "Temperature", .schema_json = "{\"type\":\"number\"}", .unit = "C" },
     { .name = "humidity", .label = "Humidity", .schema_json = "{\"type\":\"number\",\"minimum\":0,\"maximum\":100}", .unit = "%" },
     { .name = "pressure", .label = "Pressure", .schema_json = "{\"type\":\"number\"}", .unit = "hPa" },
-    { .name = "battery", .label = "Battery", .schema_json = "{\"type\":\"number\",\"minimum\":0,\"maximum\":100}", .unit = "%" } };
+    { .name = "battery", .label = "Battery", .schema_json = "{\"type\":\"number\",\"minimum\":0,\"maximum\":100}", .unit = "%" },
+    { .name = "mode", .label = "Power mode", .schema_json = "{\"enum\":[\"deep\",\"light\",\"modem\",\"awake\"]}" } };
 static const homeapps_descriptor_t desc = {
-    .model = "homeapps/c3-power-lab", .version = "0.1.0", .purpose = "smart_home", .roles = roles, .sleepy = SLEEPY,
-    .heartbeat_s = PERIOD_S, .capabilities_json = "[{\"type\":\"weather\"},{\"type\":\"power\"}]",
-    .jarvis = "Test weather board used to measure power modes.", .sensors = sensors, .sensors_len = 4 };
+    .model = "homeapps/c3-power-lab", .version = "0.2.0", .purpose = "smart_home", .roles = roles, .sleepy = SLEEPY,
+    .heartbeat_s = MAX_INTERVAL_S, .capabilities_json = "[{\"type\":\"weather\"},{\"type\":\"power\"}]",
+    .jarvis = "Test weather board measuring power modes. Its readings are random, never present them as real weather.",
+    .controls = controls, .controls_len = 1, .sensors = sensors, .sensors_len = 5 };
 
-/* Returns ESP_OK when the report was taken. Logs the time from start of the cycle to the end of the send. */
+/* A random walk: each reading moves a little from the last one and stays in a plausible range. */
+static float drift(float v, float step, float lo, float hi)
+{
+    v += ((float)(esp_random() % 2001) / 1000.0f - 1.0f) * step;
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+static esp_err_t on_set(const char *name, const char *value_json, void *user)
+{
+    if (!name || strcmp(name, "interval_s") != 0) return ESP_ERR_NOT_SUPPORTED;
+    int v = atoi(value_json);
+    if (v < MIN_INTERVAL_S || v > MAX_INTERVAL_S) return ESP_ERR_INVALID_ARG;
+    interval_s = v;
+    ESP_LOGI(TAG, "interval_s=%d", v);
+    /* The server clears the pending value once a state frame reports it. */
+    char values[32];
+    snprintf(values, sizeof(values), "{\"interval_s\":%d}", v);
+    homeapps_send_state(values);
+    if (loop_task) xTaskNotifyGive(loop_task);   /* connected modes: the new interval starts now */
+    return ESP_OK;
+}
+
+/* Returns ESP_OK when the report was taken. Logs the time from the start of the cycle to the end of the send. */
 static esp_err_t report(int64_t cycle_start_us)
 {
-    int battery = 20 + (int)(esp_random() % 81);
-    float t = 15.0f + (esp_random() % 150) / 10.0f, h = 30.0f + (esp_random() % 600) / 10.0f, p = 980.0f + (esp_random() % 400) / 10.0f;
-    char values[160];
-    snprintf(values, sizeof(values), "{\"temperature\":%.1f,\"humidity\":%.0f,\"pressure\":%.1f,\"battery\":%d}", t, h, p, battery);
+    temp = drift(temp, 0.2f, 15.0f, 30.0f);
+    hum = drift(hum, 1.0f, 30.0f, 90.0f);
+    pres = drift(pres, 0.3f, 980.0f, 1040.0f);
+    batt = drift(batt, 0.3f, 60.0f, 100.0f);
+    int battery = (int)(batt + 0.5f);
+    char values[200];
+    snprintf(values, sizeof(values), "{\"temperature\":%.1f,\"humidity\":%.0f,\"pressure\":%.1f,\"battery\":%d,\"mode\":\"" MODE "\",\"interval_s\":%d}",
+             temp, hum, pres, battery, interval_s);
     esp_err_t e = homeapps_send_state(values);
     if (e == ESP_OK) e = homeapps_send_status(battery, 0, NULL);
     if (e == ESP_OK && SLEEPY) e = homeapps_flush();
-    ESP_LOGI(TAG, "report %s wake_to_send_ms=%lld", e == ESP_OK ? "OK" : "FAIL", (long long)((esp_timer_get_time() - cycle_start_us) / 1000));
+    wifi_ap_record_t ap;
+    int rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
+    ESP_LOGI(TAG, "report %s cycle=%u mode=" MODE " interval_s=%d rssi=%d wake_to_send_ms=%lld", e == ESP_OK ? "OK" : "FAIL",
+             ++cycles, interval_s, rssi, (long long)((esp_timer_get_time() - cycle_start_us) / 1000));
     return e;
 }
 
 void app_main(void)
 {
     int64_t t0 = esp_timer_get_time();
-    homeapps_config_t cfg = { .descriptor = &desc };
+    if (!seeded || interval_s < MIN_INTERVAL_S || interval_s > MAX_INTERVAL_S) {
+        interval_s = MAX_INTERVAL_S;
+        temp = 21.0f; hum = 50.0f; pres = 1013.0f; batt = 100.0f; cycles = 0;
+        seeded = true;
+    }
+    ESP_LOGI(TAG, "boot cause=%d mode=" MODE " interval_s=%d", (int)esp_sleep_get_wakeup_cause(), interval_s);
+    homeapps_config_t cfg = { .descriptor = &desc, .on_set = on_set };
     esp_err_t e = homeapps_start(&cfg);
 #ifdef CONFIG_POWERLAB_MODE_DEEP_SLEEP
-    /* Failure (no Wi-Fi or server): sleep anyway, the next wake is the retry. */
+    /* Failure (no Wi-Fi or server): sleep anyway, the next wake is the retry. A setting in the answer changes interval_s. */
     if (e == ESP_OK) report(t0); else ESP_LOGW(TAG, "start failed (%s), report skipped", esp_err_to_name(e));
-    esp_deep_sleep(PERIOD_S * 1000000ULL);
+    esp_deep_sleep((uint64_t)interval_s * 1000000ULL);
 #else
     if (e != ESP_OK) ESP_LOGW(TAG, "start failed (%s)", esp_err_to_name(e));
-#ifdef CONFIG_POWERLAB_MODE_MODEM_SLEEP
+#if defined(CONFIG_POWERLAB_MODE_LIGHT_SLEEP)
+    esp_pm_config_t pm = { .max_freq_mhz = 160, .min_freq_mhz = 40, .light_sleep_enable = true };
+    ESP_ERROR_CHECK(esp_pm_configure(&pm));
+    esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
+#elif defined(CONFIG_POWERLAB_MODE_MODEM_SLEEP)
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
 #else
     esp_wifi_set_ps(WIFI_PS_NONE);
 #endif
+    loop_task = xTaskGetCurrentTaskHandle();
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(PERIOD_S * 1000));
         report(esp_timer_get_time());
+        /* Wait for the interval, or less when a member changes it (on_set notifies). */
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS((uint32_t)interval_s * 1000));
     }
 #endif
 }

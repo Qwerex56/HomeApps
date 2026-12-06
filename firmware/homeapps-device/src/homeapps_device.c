@@ -342,6 +342,27 @@ esp_err_t homeapps_send_status(int battery_percent, float voltage, const char *e
     return send_frame(f);
 }
 
+/* The /devices/report answer is {"results":[...],"settings":{...}|null}: control values a member set while the device slept.
+ * Each one goes to on_set like a link `set`; the device confirms by reporting the applied value in its next `state`. */
+static void apply_report_settings(const char *body)
+{
+    if (!body || !S.cfg.on_set) return;
+    cJSON *root = cJSON_Parse(body);
+    const cJSON *settings = root ? cJSON_GetObjectItem(root, "settings") : NULL;
+    if (cJSON_IsObject(settings)) {
+        const cJSON *item;
+        cJSON_ArrayForEach(item, settings) {
+            char *vjson = cJSON_PrintUnformatted(item);
+            if (vjson && item->string) {
+                esp_err_t e = S.cfg.on_set(item->string, vjson, S.cfg.user);
+                if (e != ESP_OK) ESP_LOGW(TAG, "Setting %s=%s refused (%s)", item->string, vjson, esp_err_to_name(e));
+            }
+            free(vjson);
+        }
+    }
+    cJSON_Delete(root);
+}
+
 esp_err_t homeapps_flush(void)
 {
     xSemaphoreTake(S.lock, portMAX_DELAY);
@@ -370,6 +391,7 @@ esp_err_t homeapps_flush(void)
             memmove(S.queue, S.queue + n, sizeof(S.queue[0]) * (S.queued - n));
             S.queued -= n;
             xSemaphoreGive(S.lock);
+            apply_report_settings(out.body);
             result = ESP_OK; free(out.body);
             break;
         }
