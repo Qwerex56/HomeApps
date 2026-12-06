@@ -1,0 +1,154 @@
+using FluentResults;
+using HomeApps.BuildingBlocks.Application.Abstractions;
+using HomeApps.BuildingBlocks.Application.Messaging;
+using HomeApps.Contracts.Households;
+using Jarvis.Application.Abstractions;
+using Jarvis.Application.Gateway;
+using Jarvis.Domain.Automations;
+using Jarvis.Domain.Events;
+
+namespace Jarvis.Application.Automations.SaveAutomation;
+
+internal sealed class SaveAutomationHandler(
+    IAutomationRepository automations, AutomationAccess access, IAutomationTools tools, IHouseholdRoles roles, ISsrfGuard ssrf,
+    IEventBus bus, TimeProvider time) : ICommandHandler<SaveAutomationCommand, AutomationView>
+{
+    public async Task<Result<AutomationView>> Handle(SaveAutomationCommand command, CancellationToken cancellationToken)
+    {
+        Automation automation;
+        HouseholdRole? role = null;
+        if (command.Id is { } id)
+        {
+            var found = await access.ManageAsync(id, command.UserId, cancellationToken);
+            if (found.IsFailed)
+            {
+                return found.ToResult();
+            }
+
+            (automation, role) = found.Value;
+        }
+        else
+        {
+            if (!Enum.TryParse<EventScope>(command.Scope, true, out var scope) || !Enum.IsDefined(scope)
+                || (scope == EventScope.Household) != (command.HouseholdId is not null))
+            {
+                return Result.Fail(AutomationErrors.Invalid);
+            }
+
+            if (command.HouseholdId is { } household)
+            {
+                var member = await access.MemberAsync(household, command.UserId, cancellationToken);
+                if (member.IsFailed)
+                {
+                    return member.ToResult();
+                }
+
+                role = member.Value;
+            }
+
+            automation = Automation.Create(scope, command.HouseholdId, command.UserId, time.GetUtcNow());
+        }
+
+        var trigger = command.Trigger;
+        var actions = new FlowActions(command.Actions ?? [], command.ElseActions ?? []);
+        if (!FlowDefinition.IsValid(trigger, command.Condition, actions)
+            || !string.Equals(trigger!.Scope, automation.Scope.ToString(), StringComparison.Ordinal))
+        {
+            return Result.Fail(AutomationErrors.Invalid);
+        }
+
+        var listed = actions.All.Any(a => a.Kind == FlowAction.McpTool)
+            ? (await tools.ListAsync(command.UserId, "automation:save", cancellationToken)).ToDictionary(t => t.Name, StringComparer.Ordinal)
+            : [];
+        var needsConfirmation = false;
+        foreach (var action in actions.All)
+        {
+            if (action.Kind == FlowAction.McpTool)
+            {
+                if (!listed.TryGetValue(action.Tool!, out var tool))
+                {
+                    return Result.Fail(AutomationErrors.Invalid);
+                }
+
+                if (tool is { Kind: ToolSourceKind.Core, ReadOnly: false })
+                {
+                    return Result.Fail(AutomationErrors.ActionNeverAllowed);
+                }
+
+                if (!ToolScope.Fits(automation.HouseholdId, tool, action))
+                {
+                    return Result.Fail(AutomationErrors.Invalid);
+                }
+
+                needsConfirmation |= tool.Destructive;
+            }
+            else if (action.Kind == FlowAction.WebhookCall)
+            {
+                if (!Uri.TryCreate(action.Webhook!.Url, UriKind.Absolute, out var url) || !ssrf.Allows(url))
+                {
+                    return Result.Fail(EventErrors.InvalidWebhookUrl);
+                }
+
+                needsConfirmation = true;
+            }
+            else if (automation.HouseholdId is { } household)
+            {
+                foreach (var recipient in action.Notify!.UserIds)
+                {
+                    if (await roles.GetRoleAsync(household, recipient, cancellationToken) is null)
+                    {
+                        return Result.Fail(AutomationErrors.Invalid);
+                    }
+                }
+            }
+        }
+
+        bool IsAddonTool(string name) => listed.TryGetValue(name, out var t) && t.Kind == ToolSourceKind.HomeMix;
+
+        // An admin's save runs as that admin, never as someone else; "self only" is judged for whom it runs as.
+        var admin = role >= HouseholdRole.Admin;
+        var effective = admin ? command.UserId : automation.AuthorUserId;
+        var selfOnly = FlowDefinition.IsSelfOnly(actions, effective, IsAddonTool);
+        if (automation.Scope == EventScope.Account && !selfOnly)
+        {
+            return Result.Fail(EventErrors.Forbidden);
+        }
+
+        // 2.26, 2.27: "my account" is the account of whom the flow runs as: only in a flow the person writes for
+        // themselves, never in one that waits for an admin or that someone else wrote.
+        if (actions.All.Any(a => FlowDefinition.IsOwnAccountTool(a, IsAddonTool))
+            && ((!selfOnly && !admin) || effective != automation.AuthorUserId))
+        {
+            return Result.Fail(EventErrors.Forbidden);
+        }
+
+        if (needsConfirmation && !command.ConfirmActions && !automation.IsConfirmed(actions))
+        {
+            return Result.Fail(AutomationErrors.ConfirmationRequired);
+        }
+
+        var waited = command.Id is not null && automation.ApprovalStatus == ApprovalStatus.Pending;
+        var now = time.GetUtcNow();
+        automation.Define(
+            command.Name, trigger, command.Condition, actions, effective, needsApproval: !selfOnly && !admin,
+            command.ConfirmActions, now);
+        if (command.Id is null)
+        {
+            automations.Add(automation);
+        }
+
+        // 2.27: each save that waits is a new request; one that stops waiting closes the old one.
+        if (automation.ApprovalStatus == ApprovalStatus.Pending)
+        {
+            await AutomationApprovals.RequestAsync(automation, roles, bus, cancellationToken);
+        }
+        else if (waited)
+        {
+            await AutomationApprovals.DecidedAsync(
+                automation, admin, command.UserId, admin ? null : "Prośba wycofana: automatyzację zmieniono.", bus, now,
+                cancellationToken);
+        }
+
+        return AutomationView.Of(automation);
+    }
+}

@@ -40,6 +40,9 @@ internal sealed partial class ScriptRunner(IPackageStore store, ScriptBridge bri
               delete: (collection, key, options) => call('data.delete', collection, key, options).then(() => undefined),
             }),
             members: () => call('members'),
+            events: Object.freeze({
+              publish: (type, summary, data) => call('events.publish', type, summary, data).then(() => undefined),
+            }),
             fetch: (url, init) => call('fetch', String(url), init).then((r) => Object.freeze({
               ok: r.status >= 200 && r.status < 300,
               status: r.status,

@@ -49,8 +49,8 @@ internal sealed class SetTriggerEnabledHandler(
         }
 
         return new TriggerView(
-            installation.Id, installation.AddonId, manifest.Name, trigger.Id, trigger.On.ToString().ToLowerInvariant(),
+            installation.Id, installation.AddonId, manifest.Name, trigger.Id, TriggerView.OnName(trigger.On),
             trigger.Match.Capability, trigger.Match.Role, trigger.Match.Model, trigger.Field, trigger.Name,
-            state.Enabled, state.ConsecutiveFailures, state.LastRunAt, state.LastError, state.DisabledByFailures);
+            state.Enabled, state.ConsecutiveFailures, state.LastRunAt, state.LastError, state.DisabledByFailures, trigger.Source, trigger.Type);
     }
 }

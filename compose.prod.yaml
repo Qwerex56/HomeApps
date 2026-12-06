@@ -83,7 +83,7 @@ services:
 
   auth:
     <<: *service
-    image: homeapps/auth:3.0.0
+    image: homeapps/auth
     build:
       context: .
       dockerfile: src/Auth/Auth.Api/Dockerfile
@@ -107,6 +107,11 @@ services:
       Auth__Clients__2__Name: "Devices (service)"
       Auth__Clients__2__Type: Service
       Auth__Clients__2__Secret: ${DEVICES_CLIENT_SECRET:?set DEVICES_CLIENT_SECRET in .env}
+      # HomeApps.Desktop (docs/jarvis.md): a first-party OAuth client, tokens for the person's own audience.
+      Auth__Clients__3__ClientId: homeapps-desktop
+      Auth__Clients__3__Name: "HomeApps Desktop"
+      Auth__Clients__3__Type: Native
+      Auth__Clients__3__RedirectUris__0: "http://127.0.0.1/callback"
       Auth__ConnectedApps__Resources__0: "https://${HOMEAPPS_DOMAIN}/jarvis/mcp"
       Auth__Email__From: ${SMTP_FROM:?set SMTP_FROM in .env}
       Auth__Email__Smtp__Host: ${SMTP_HOST:?set SMTP_HOST in .env}
@@ -129,7 +134,7 @@ services:
 
   accounts:
     <<: *service
-    image: homeapps/accounts:3.0.0
+    image: homeapps/accounts
     build:
       context: .
       dockerfile: src/Accounts/Accounts.Api/Dockerfile
@@ -147,7 +152,7 @@ services:
 
   households:
     <<: *service
-    image: homeapps/households:3.0.0
+    image: homeapps/households
     build:
       context: .
       dockerfile: src/Households/Households.Api/Dockerfile
@@ -166,7 +171,7 @@ services:
 
   notifications:
     <<: *service
-    image: homeapps/notifications:3.0.0
+    image: homeapps/notifications
     build:
       context: .
       dockerfile: src/Notifications/Notifications.Api/Dockerfile
@@ -184,7 +189,7 @@ services:
 
   homemix:
     <<: *service
-    image: homeapps/homemix:3.0.0
+    image: homeapps/homemix
     build:
       context: .
       dockerfile: src/HomeMix/HomeMix.Api/Dockerfile
@@ -196,6 +201,8 @@ services:
       HomeMix__DevicesUrl: "http://devices:8080"
       # Its service client: Devices (triggers set controls) and Households (who the admins are) list it as Internal:HomeMix.
       HomeMix__ClientSecret: ${HOMEMIX_CLIENT_SECRET:?set HOMEMIX_CLIENT_SECRET in .env}
+      # JARVIS reads the add-ons' event catalog (/internal/v1/homemix/events/catalog).
+      HomeMix__Internal__ClientSecret: ${JARVIS_CLIENT_SECRET:?set JARVIS_CLIENT_SECRET in .env}
       HomeMix__UploadsEnabled: ${HOMEMIX_UPLOADS_ENABLED:-true}
       HomeMix__GitHubToken: ${HOMEMIX_GITHUB_TOKEN:-}
       HomeMix__StoreIndexUrl: ${HOMEMIX_STORE_INDEX-https://raw.githubusercontent.com/Qwerex56/HomeApps/master/homemix/store/addons.json}
@@ -210,7 +217,7 @@ services:
 
   devices:
     <<: *service
-    image: homeapps/devices:3.0.0
+    image: homeapps/devices
     build:
       context: .
       dockerfile: src/Devices/Devices.Api/Dockerfile
@@ -235,7 +242,7 @@ services:
 
   jarvis:
     <<: *service
-    image: homeapps/jarvis:3.0.0
+    image: homeapps/jarvis
     build:
       context: .
       dockerfile: src/Jarvis/Jarvis.Api/Dockerfile
@@ -244,28 +251,34 @@ services:
       ConnectionStrings__Database: "Host=postgres;Database=homeapps_jarvis;Username=${POSTGRES_USER:-homeapps};Password=${POSTGRES_PASSWORD}"
       Jarvis__Resource: "https://${HOMEAPPS_DOMAIN}/jarvis/mcp"
       Jarvis__ClientSecret: ${JARVIS_CLIENT_SECRET:?set JARVIS_CLIENT_SECRET in .env}
+      # HomeMix's event catalog for automations (household-events 2.18); its internal secret is JARVIS_CLIENT_SECRET (homemix service).
+      Jarvis__HomeMixUrl: "http://homemix:8080"
       Jarvis__Plugins: ${HOMEAPPS_PLUGINS:-}
-      # The owner's Claude subscription (`claude setup-token`); empty: JARVIS answers that he is switched off, while
-      # connected apps (Claude Code, claude.ai) still use the gateway.
-      Jarvis__ClaudeCode__OAuthToken: ${JARVIS_CLAUDE_CODE_OAUTH_TOKEN:-}
-      # The model for Claude Code: an alias (haiku, sonnet, opus) or a full id; empty = Claude Code's default.
-      Jarvis__ClaudeCode__Model: ${JARVIS_CLAUDE_MODEL:-}
+      # Data Protection keys protect the model API key saved in the admin panel: keep them on a volume.
+      Jarvis__DataProtection__KeysPath: /app/.keys/dataprotection
+      # An OpenAI-compatible endpoint with tool calling; empty URL or model: JARVIS answers that he is switched off,
+      # while connected apps (Claude Code, claude.ai) still use the gateway.
+      Jarvis__OpenAi__BaseUrl: ${JARVIS_MODEL_BASE_URL:-}
+      Jarvis__OpenAi__Model: ${JARVIS_MODEL_NAME:-}
+      Jarvis__OpenAi__ApiKey: ${JARVIS_MODEL_API_KEY:-}
       # His ears and voice (docs/jarvis.md "Voice"): a speech engine with the OpenAI audio API, e.g. Speaches on the
       # owner's Mac. Empty URL: /jarvis/voice answers 503 and nothing else changes.
       Jarvis__Voice__Enabled: ${JARVIS_VOICE_URL:+true}
       Jarvis__Voice__SttUrl: ${JARVIS_VOICE_URL:-}
       Jarvis__Voice__TtsUrl: ${JARVIS_VOICE_URL:-}
       # Optional (docs/jarvis.md): Jarvis__DailyBudgetUsd (default 2 USD a day for the home).
+    volumes:
+      - jarvis-keys:/app/.keys
     labels:
       - "traefik.enable=true"
       # The gateway, the API and the gateway's OAuth metadata; /jarvis itself is a page of the web app.
-      - "traefik.http.routers.jarvis.rule=Host(`${HOMEAPPS_DOMAIN}`) && (PathPrefix(`/jarvis/api`) || PathPrefix(`/jarvis/mcp`) || Path(`/jarvis/voice`) || Path(`/.well-known/oauth-protected-resource/jarvis/mcp`))"
+      - "traefik.http.routers.jarvis.rule=Host(`${HOMEAPPS_DOMAIN}`) && (PathPrefix(`/jarvis/api`) || PathPrefix(`/jarvis/mcp`) || PathPrefix(`/jarvis/events`) || Path(`/jarvis/voice`) || Path(`/.well-known/oauth-protected-resource/jarvis/mcp`))"
       - "traefik.http.routers.jarvis.priority=300"
       - "traefik.http.routers.jarvis.entrypoints=websecure"
       - "traefik.http.services.jarvis.loadbalancer.server.port=8080"
 
   web:
-    image: homeapps/web:3.0.0
+    image: homeapps/web
     restart: unless-stopped
     build:
       context: src/Web
@@ -290,3 +303,4 @@ volumes:
   auth-keys:
   homemix-packages:
   avatars:
+  jarvis-keys:

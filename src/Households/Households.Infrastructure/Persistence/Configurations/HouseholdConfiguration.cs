@@ -39,6 +39,8 @@ internal sealed class HouseholdConfiguration : IEntityTypeConfiguration<Househol
             assistant.Property(a => a.ToolSources).HasColumnName("AssistantToolSources");
             assistant.Property(a => a.EventDays).HasColumnName("AssistantEventDays");
             assistant.Property(a => a.LocationEventDays).HasColumnName("AssistantLocationEventDays");
+            assistant.Property(a => a.BusEventDays).HasColumnName("AssistantBusEventDays");
+            assistant.Property(a => a.AutomationsCanChange).HasColumnName("AssistantAutomationsCanChange");
         });
         builder.Navigation(h => h.Assistant).IsRequired();
 

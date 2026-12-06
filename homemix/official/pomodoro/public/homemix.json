@@ -1,22 +1,100 @@
 {
   "homemixVersion": 1,
   "id": "pomodoro",
-  "version": "1.2.1",
-  "requires": { "homeApps": "2.3.0" },
-  "name": { "pl": "Pomodoro", "en": "Pomodoro" },
+  "version": "1.3.0",
+  "requires": {
+    "homeApps": "3.1.0"
+  },
+  "name": {
+    "pl": "Pomodoro",
+    "en": "Pomodoro"
+  },
   "description": {
     "pl": "Wspólny minutnik do pracy i przerw, widoczny dla całego domu i na tablecie.",
     "en": "A shared focus and break timer for the whole household and the wall tablet."
   },
   "icon": "pi-stopwatch",
   "entry": "index.html",
-  "pages": [{ "path": "", "title": { "pl": "Pomodoro", "en": "Pomodoro" }, "menu": true }],
-  "widgets": [
-    { "id": "timer", "title": { "pl": "Pomodoro", "en": "Pomodoro" }, "size": "Small", "places": ["Household", "Wall", "Account"] }
+  "pages": [
+    {
+      "path": "",
+      "title": {
+        "pl": "Pomodoro",
+        "en": "Pomodoro"
+      },
+      "menu": true
+    }
   ],
-  "capabilities": ["storage.household", "storage.user", "notify"],
+  "widgets": [
+    {
+      "id": "timer",
+      "title": {
+        "pl": "Pomodoro",
+        "en": "Pomodoro"
+      },
+      "size": "Small",
+      "places": [
+        "Household",
+        "Wall",
+        "Account"
+      ]
+    }
+  ],
+  "capabilities": [
+    "storage.household",
+    "storage.user",
+    "notify"
+  ],
   "network": [],
-  "permissions": [{ "id": "settings.write", "minRole": "Admin" }],
+  "permissions": [
+    {
+      "id": "settings.write",
+      "minRole": "Admin"
+    }
+  ],
+  "events": {
+    "publishes": [
+      {
+        "type": "timer.started",
+        "title": {
+          "pl": "Minutnik wystartował",
+          "en": "Timer started"
+        },
+        "data": {
+          "mode": {
+            "type": "string",
+            "description": "focus albo break"
+          }
+        }
+      },
+      {
+        "type": "timer.paused",
+        "title": {
+          "pl": "Minutnik zatrzymany",
+          "en": "Timer paused"
+        },
+        "data": {
+          "mode": {
+            "type": "string",
+            "description": "focus albo break"
+          }
+        }
+      },
+      {
+        "type": "timer.finished",
+        "title": {
+          "pl": "Koniec skupienia albo przerwy",
+          "en": "Focus or break finished"
+        },
+        "data": {
+          "mode": {
+            "type": "string",
+            "description": "focus albo break"
+          }
+        }
+      }
+    ]
+  },
   "jarvis": true,
   "tools": [
     {
@@ -25,6 +103,39 @@
       "collection": "stats",
       "action": "list",
       "scope": "user"
+    },
+    {
+      "name": "timer",
+      "description": "The household's shared Pomodoro timer now: focus or break, running or not, how much is left and who changed it last.",
+      "action": "script",
+      "readOnly": true
+    },
+    {
+      "name": "start",
+      "description": "Starts (or resumes) the household's shared Pomodoro timer; optionally switches to focus or break first.",
+      "action": "script",
+      "fields": {
+        "mode": {
+          "type": "string",
+          "description": "focus albo break; domyślnie ten, który jest ustawiony."
+        }
+      }
+    },
+    {
+      "name": "pause",
+      "description": "Pauses the household's shared Pomodoro timer, keeping the time left.",
+      "action": "script"
+    },
+    {
+      "name": "reset",
+      "description": "Stops the shared Pomodoro timer and sets it back to the full length of focus or break.",
+      "action": "script",
+      "fields": {
+        "mode": {
+          "type": "string",
+          "description": "focus albo break; domyślnie obecny."
+        }
+      }
     }
   ],
   "summary": {

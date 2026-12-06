@@ -1,3 +1,5 @@
+using Auth.Domain.ConnectedApps;
+
 namespace Auth.Domain.Identities;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace Auth.Domain.Identities;
 /// <see cref="Audience"/> is set for a connected app's session (<see cref="Session.Audience"/>).
 /// </summary>
 public sealed record IssuedRefreshToken(
-    string Raw, Guid SessionId, DateTimeOffset ExpiresAt, DateTimeOffset AuthenticatedAt, string? Audience = null);
+    string Raw, Guid SessionId, DateTimeOffset ExpiresAt, DateTimeOffset AuthenticatedAt, string? Audience = null, EventGrant? Events = null);
 
 /// <summary>Result of a successful registration: the new identity and the first session's refresh token.</summary>
 public sealed record Registration(Identity Identity, IssuedRefreshToken RefreshToken);

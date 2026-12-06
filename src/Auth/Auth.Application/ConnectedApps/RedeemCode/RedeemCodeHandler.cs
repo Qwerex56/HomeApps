@@ -55,7 +55,7 @@ internal sealed class RedeemCodeHandler(
         var info = ClientInfo.Create(client.Id, command.UserAgent);
         var session = identity is null || info.IsFailed
             ? Result.Fail<IssuedRefreshToken>(IdentityErrors.CannotSignIn)
-            : identity.ConnectApp(info.Value, code.Audience, time);
+            : identity.ConnectApp(info.Value, code.Audience, time, code.Events);
         if (session.IsFailed)
         {
             // The code is spent either way.

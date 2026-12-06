@@ -171,6 +171,26 @@ namespace Households.Infrastructure.Persistence.Migrations
                     b.ToTable("Invites", (string)null);
                 });
 
+            modelBuilder.Entity("Households.Domain.Settings.HouseholdsServerSettings", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("MaxBusEventDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("ServerSettings", (string)null);
+                });
+
             modelBuilder.Entity("Households.Domain.Users.UserCopy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -377,6 +397,14 @@ namespace Households.Infrastructure.Persistence.Migrations
                                 .HasMaxLength(32)
                                 .HasColumnType("character varying(32)")
                                 .HasColumnName("AssistantAccessLevel");
+
+                            b1.Property<bool>("AutomationsCanChange")
+                                .HasColumnType("boolean")
+                                .HasColumnName("AssistantAutomationsCanChange");
+
+                            b1.Property<int>("BusEventDays")
+                                .HasColumnType("integer")
+                                .HasColumnName("AssistantBusEventDays");
 
                             b1.Property<bool>("Enabled")
                                 .HasColumnType("boolean")

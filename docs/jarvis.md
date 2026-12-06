@@ -16,6 +16,7 @@ One MCP server (Streamable HTTP) in front of every MCP server of the instance, s
 
 - **Per person.** `tools/list` asks every source with the caller's token; nothing is kept between people. A source
   that does not answer leaves out only its own tools. A second tool with a name already taken is left out and logged.
+- **One execution per run.** The brain does not run an identical tool call (same name, same arguments) twice in one run once it succeeded: no second `ToolCall` row; the model gets the earlier result plus "Nie wywołuj tego ponownie; odpowiedz użytkownikowi.". A failed call, a new run or a new message executes again.
 - **Always as an assistant.** A connected app's token (`aud` = `Jarvis:Resource`) or a person's own token is exchanged
   for Auth's delegated token (`POST /internal/delegation`, 5 minutes, kept until shortly before it expires), so every
   source sees `act` and refuses changes to accounts and households (JV13). A delegated token passes as it is.
@@ -38,10 +39,17 @@ Settings (`Jarvis`):
 - **Ask:** `POST /jarvis/api/ask` `{text, householdId?}` with the person's own token (an assistant's is refused)
   answers `{runId, text, actions[]}`. A channel sends `AssistantInvoked` instead and gets `AssistantWorking`, then
   `AssistantResponded` with the same `reference`; the run happens in a background worker, not inside the consumer.
-- **Brain:** `claude -p` per run (`Jarvis:ClaudeCode`), only the gateway as MCP server with the person's delegated token
-  (reference `run:{id}`) and the `X-Jarvis-Run` header, no built-in tools, a turn limit and a timeout. Without
-  `OAuthToken`, or with `Jarvis:Enabled` false, JARVIS answers that he is switched off; over `Jarvis:DailyBudgetUsd`
+- **Brain:** `OpenAiChatBrain` (settings from the admin panel, else `Jarvis:OpenAi`): streams `/v1/chat/completions` of any OpenAI-compatible endpoint and runs the
+  tool-calling loop (up to `MaxTurns`) against the gateway over MCP, with the person's delegated token
+  (reference `run:{id}`) and the `X-Jarvis-Run` header. A model that does not answer in 15 s gives "JARVIS jest chwilowo niedostępny";
+  at start a health check logs a critical error when the model is unreachable. Without `BaseUrl` and `Model`, or with `Jarvis:Enabled` false, JARVIS answers that he is switched off; over `Jarvis:DailyBudgetUsd`
   (whole home, since midnight UTC) that the budget is spent.
+- **Model settings (D14):** an admin or owner sets the URL, model, API key and timeout in the web admin (JARVIS tab) or with
+  `GET/PUT /jarvis/api/v1/admin/llm-settings` and `POST .../test` (the same check as the start-up health check). They are kept in
+  `JarvisLlmSettings` (one row), win over `Jarvis:OpenAi` (the fallback for existing installs) and are read on every turn, so no restart. The key is
+  protected with Data Protection (keys in `Jarvis:DataProtection:KeysPath`, default `.keys/dataprotection`: keep them on a volume: the compose files mount `jarvis-keys`; without them a recreated container loses the saved key) and is
+  never returned, only `apiKeySet`. Only a first-party admin token works (not an assistant's, not a connected app's). Changing the URL to another origin
+  without typing the key again gets `400` (`jarvis.llm_key_required`): the stored key is never sent to a new host. The health check does not follow redirects.
 - **Actions:** in a run the gateway logs every call. `readOnlyHint` = a read (not on the card); `destructiveHint: false`
   = done and shown; anything else (MCP's default counts as destructive) is not called but waits 10 minutes for
   `POST /jarvis/api/confirmations/{id}` `{approve}` or `AssistantConfirmed`, only from the person who asked. A decision
@@ -49,6 +57,16 @@ Settings (`Jarvis`):
   run's channel, so an external card updates live; a repeated decision on a card that is already settled gets `409`.
   The gateway keeps a tool's annotations 5 minutes per person, except a device's: those are read from Devices on every
   call, so a device's "Pytaj" / "Nie pytaj" switch works at once (H-4c).
+- **Tools without asking ("Tak, nie pytaj więcej"):** when a person confirms an action with "remember" (the button on the
+  action card, `POST /jarvis/api/v1/confirmations/{id}` with `{approve: true, remember: true}`, or the voice phrase below), the
+  tool is added to that person's own list in `UserPreApprovedTools` (`homeapps_jarvis`). Later calls of that tool run without
+  asking; the decision is saved only when the action is approved and the tool runs. The list is per person and per tool, is
+  erased on `UserErased`, and changes only through these endpoints:
+  `GET /jarvis/api/v1/preapproved-tools` (`{toolName, createdAt}` list) and `DELETE /jarvis/api/v1/preapproved-tools/{tool}`
+  (204; the tool asks again). The Settings dialog of the JARVIS page ("Ustawienia JARVIS", "Narzędzia bez pytania") shows
+  the list with "Znów pytaj o: {tool}" to remove an entry. Both endpoints refuse connected apps (403 `jarvis.forbidden`)
+  and assistants' tokens (the list is the person's own, so assistants and connected apps cannot change it).
+  The list does not change the device switch: a device's "Pytaj" / "Nie pytaj" still decides on each call.
 - **Computer tools (H-4c, H-7):** Devices marks the tools of a person's own computer with `_meta` `"homeapps/purpose": "computer"`
   (trusted only from the Devices source). A satellite run (`AssistantRun.Satellite`, also a turn lent to a person by PIN)
   does not list them and a call fails with "This tool is on a person's own computer and cannot be used from a satellite."
@@ -79,6 +97,8 @@ household's JARVIS is off or its Devices switch is off (H-2), or Devices does no
   household ceiling work whatever a device writes.
 - **Voice:** a satellite token opens `/jarvis/voice` only when Devices lists that device with purpose `assistant` (403 otherwise, 503 when
   Devices cannot be asked).
+- **Turn lease:** one turn per person at a time. A second listener on `/jarvis/voice` gets `lease_conflict` (`turn_in_progress`)
+  and stays quiet until the turn ends; the lease renews while the turn runs and expires after five seconds without renewal.
 
 ## Conversations in the app (J2c)
 
@@ -116,6 +136,9 @@ agent and text to speech all happen on the server. Plan: `plans/features/jarvis-
 - **Confirmations by voice:** when `awaiting` is true, the listener records the next answer without the wake word. A
   short "tak / potwierdzam / zrób to" confirms the waiting actions, "nie / anuluj" cancels them (without the model);
   anything longer is a new request. The buttons on the JARVIS page keep working.
+- **Remember by voice:** "tak, nie pytaj więcej", "tak nie pytaj więcej", "zawsze tak", "zrób i nie pytaj" or "tak, nie pytaj"
+  confirm and add the tool to the person's list of tools without asking (see the agent section above). A phrase with "nie,"
+  at the start or with "anuluj" cancels instead.
 - **Household satellites (S-1c):** a satellite's token (`household_id`, see devices.md) fixes the session to its
   household (`householdId` in `hello` is ignored). Its own turns go to the satellite's conversation, which JARVIS keeps
   for 7 days (the retention job) and forgets when the satellite is unpaired; it is not a household member; plugins see it as the household assistant, with the role of its access level (H-1).
@@ -169,6 +192,54 @@ run with `dotnet run --project src/Jarvis.VoiceBridge -- --server https://home-a
 `--speech local`, `--actions`, `--pair`) is in its `docs/bridge.md`. It talks to HomeApps only over `/jarvis/voice`
 and `/devices/link`.
 
+**Desktop OAuth contract (first-party client).** Confirmations (`/jarvis/api/confirmations`) refuse connected apps, so
+HomeApps.Desktop signs in as the static Auth client `homeapps-desktop` (`Auth:Clients`, type `Native`, redirect
+`http://127.0.0.1/callback`, any loopback port; not registered by DCR, whose ids are always `app_*`):
+`/auth/oauth/authorize` with `client_id=homeapps-desktop`, `response_type=code`, PKCE S256,
+`redirect_uri=http://127.0.0.1:<port>/callback` and **`resource=homeapps`** (no `scope` parameter is sent or read); `/auth/oauth/token` with the
+same `client_id`, `redirect_uri`, `code_verifier` and `resource=homeapps` (refresh: `grant_type=refresh_token`). The token's
+`aud` is `homeapps`, so the gateway, `/jarvis/voice` and the confirmations accept it. Any other app asking for
+`resource=homeapps` gets `invalid_target`. Production: `Auth__Clients__3__*` in `compose.prod.yaml`.
+
+## Household events, automations and the event gateway
+
+To connect your own app and listen, follow [events-external.md](events-external.md).
+
+JARVIS owns the event bus of the instance (`BusEvents`, migration `AddEventBus`). Core services and plugins already
+publish their messages; a HomeMix add-on publishes what it declares in its manifest (see
+[homemix-authoring.md](homemix-authoring.md#2-the-manifest)). Each event has a scope (a household or a person's account),
+a source, a visibility (`Guest`, `Member`, `Admin`, `OwnerOnly`) and a short summary; the data stays with the owner
+and is read with the reader's own rights.
+
+- **Live and catch-up.** The web app reads `GET /jarvis/api/v1/events/stream` (SSE, `Last-Event-ID` catch-up) through
+  one connection; `GET /jarvis/api/v1/events?scope=&householdId=&since=` returns the history. A person who leaves a
+  household or loses a role, or a disabled, erased or signed-out account, loses the stream at once.
+- **History.** A household keeps 7 days by default; the Owner of the server sets the ceiling (1-30 days) on the admin
+  page, and each household chooses its own days in its JARVIS card. Accounts keep 7 days. High-frequency device
+  `state` changes are not stored, only events. The setting is `Households:MaxBusEventDays` (default 30).
+- **External apps** use `/jarvis/events`, `/jarvis/events/stream` and `/jarvis/events/webhooks` with a connected
+  app's token. Nothing is delivered without consent (see [auth.md](auth.md#connected-apps-oauth-21)): reading needs
+  `eventsRead`, webhooks `eventsWebhook` (with one HTTPS host), location events `eventsLocation`. Apps cannot publish;
+  `POST /jarvis/events` answers `403 jarvis.external_publish_forbidden`. Webhooks are signed with HMAC-SHA256, retried
+  5 times (10 s to 30 min) and switched off after 10 failed deliveries, with a notification to the owner. Private
+  addresses (the instance's own services, Docker, localhost, cloud metadata) are refused.
+- **Automations** (`/jarvis/api/v1/automations`) run on the server without an open page: a trigger (an event from the
+  catalog), an optional condition (comparisons, `AND`/`OR`, `if`/`else`, a time window in the household's time zone),
+  and actions (device control, add-on or plugin tool, notification, webhook). Actions go through the same checks as
+  JARVIS's tools and show up in the action log with the automation's name. A run times out after 15 s; a loop guard,
+  a rate limit and 5 failures in a row disable the automation.
+- **Who may create them.** Admin and Owner: for the household or for themselves. Member: only "for self" automations
+  (their own notifications, data and account add-ons), which run at once. Guest: none. Any Member automation that
+  touches the household (a device, a plugin, a household add-on) waits as `Pending` until an Admin approves or rejects
+  it on the Automations panel (`POST /jarvis/api/v1/automations/{id}/decide`, `409 jarvis.not_pending_approval` when
+  it was already decided or the request is older than the last save). Admins are notified; with the Chat plugin on
+  they get an Approve/Reject card in "Dom" too (see [plugin-chat.md](plugin-chat.md#automation-approvals)).
+- **Household switch.** "Automatyzacje mogą zmieniać" on the household's JARVIS card (Admin) lets automations change
+  things; when it is off, only read actions and notifications run and the rest is skipped with a history entry.
+- **Whose account runs it.** A flow runs as its author; a Member's approved flow that an Admin approves runs as the
+  effective user, so JARVIS refuses "my account" actions in it when the effective user is not the author (the editor
+  says so).
+
 ## Production
 
 `compose.prod.yaml` runs JARVIS next to the other services (database `homeapps_jarvis`, migrated on start). In `.env`:
@@ -176,13 +247,14 @@ and `/devices/link`.
 | Variable | |
 |---|---|
 | `JARVIS_CLIENT_SECRET` | Required. The secret of Auth's `jarvis-service` client, which JARVIS asks delegated tokens with: `openssl rand -base64 32`. Both services read it from `.env`. |
-| `JARVIS_CLAUDE_MODEL` | Optional. The model of JARVIS's answers: `haiku` (the cheapest, for tests), `sonnet`, `opus` or a full model id; empty = Claude Code's default. |
-| `JARVIS_CLAUDE_CODE_OAUTH_TOKEN` | Optional. JARVIS's own answers run on the owner's Claude subscription: on any computer with Claude Code, `claude setup-token`, then paste the token here. Empty: the JARVIS page and `@Jarvis` answer "JARVIS jest teraz wyłączony", while the gateway still serves your own Claude Code. A secret. |
+| `JARVIS_MODEL_BASE_URL` | Optional. The base URL of an OpenAI-compatible API with tool calling, e.g. `https://api.openai.com/v1`. Empty (or no model): the JARVIS page and `@Jarvis` answer "JARVIS jest teraz wyłączony", while the gateway still serves your own Claude Code. |
+| `JARVIS_MODEL_NAME` | Optional. The model's name for that API. |
+| `JARVIS_MODEL_API_KEY` | Optional. The API key; empty for a local model without one. A secret. |
 | `JARVIS_VOICE_URL` | Optional. JARVIS's ears and voice: the speech engine's URL as the server reaches it, e.g. Speaches on the Mac `http://192.168.1.20:8000` ("Voice" above). Empty: no voice. |
 
 The compose file also gives Auth the `jarvis-service` client and `Auth__ConnectedApps__Resources__0` =
 `https://${HOMEAPPS_DOMAIN}/jarvis/mcp`, so apps can sign in to the gateway. More settings, as environment variables of
-the `jarvis` service: `Jarvis__DailyBudgetUsd` (2 USD a day for the whole home), `Jarvis__Enabled` (`false` switches the agent off), `Jarvis__ClaudeCode__MaxTurns`.
+the `jarvis` service: `Jarvis__DailyBudgetUsd` (2 USD a day for the whole home), `Jarvis__Enabled` (`false` switches the agent off), `Jarvis__OpenAi__MaxTurns`.
 
 The tools: Households and Accounts always; plugins from `HOMEAPPS_PLUGINS` (the plugin's compose service must be named
 after its id, as the plugins' own compose files do); HomeMix add-ons that declare `"jarvis": true` and were allowed
@@ -190,7 +262,7 @@ to use him when installed. Then the release demo: install Pogoda in a household,
 page "Jarvis, jaka jutro pogoda?"; the answer comes from the `pogoda_forecast` tool.
 
 `scripts/smoke.sh` checks the gateway (metadata, 401, `tools/list`, a tool call) and that a message gets an answer; with
-`JARVIS_CLAUDE_CODE_OAUTH_TOKEN` set the answer is Claude's, otherwise the "switched off" line.
+`JARVIS_MODEL_BASE_URL` and `JARVIS_MODEL_NAME` set the answer is the model's, otherwise the "switched off" line.
 
 ## Connecting Claude Code
 

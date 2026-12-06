@@ -1,6 +1,9 @@
+using Jarvis.Domain.Automations;
 using HomeApps.BuildingBlocks.Infrastructure.Persistence;
 using Jarvis.Domain.Conversations;
+using Jarvis.Domain.Events;
 using Jarvis.Domain.Runs;
+using Jarvis.Domain.Settings;
 using Jarvis.Domain.ToolCalls;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -19,4 +22,18 @@ public sealed class JarvisDbContext(DbContextOptions<JarvisDbContext> options, I
     public DbSet<Conversation> Conversations => Set<Conversation>();
 
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
+
+    public DbSet<JarvisLlmSettings> LlmSettings => Set<JarvisLlmSettings>();
+
+    public DbSet<UserPreApprovedTool> PreApprovedTools => Set<UserPreApprovedTool>();
+
+    public DbSet<BusEvent> BusEvents => Set<BusEvent>();
+
+    public DbSet<EventWebhook> EventWebhooks => Set<EventWebhook>();
+
+    public DbSet<Automation> Automations => Set<Automation>();
+
+    public DbSet<AccountTimeZone> AccountTimeZones => Set<AccountTimeZone>();
+
+    public DbSet<AutomationRun> AutomationRuns => Set<AutomationRun>();
 }

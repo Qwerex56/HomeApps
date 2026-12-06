@@ -25,3 +25,6 @@ public sealed record MemberRoleChanged(Guid HouseholdId, Guid UserId, HouseholdR
 
 /// <summary>D5: <see cref="Reason"/> other than <c>HandedOver</c> means the new Owner must be told (D5a).</summary>
 public sealed record OwnershipTransferred(Guid HouseholdId, Guid FromUserId, Guid ToUserId, OwnershipTransferReason Reason) : IDomainEvent;
+
+public sealed record InviteCreated(
+    Guid HouseholdId, Guid InviteId, Guid CreatedBy, HouseholdRole Role, DateTimeOffset ExpiresAt, DateTimeOffset CreatedAt) : IDomainEvent;

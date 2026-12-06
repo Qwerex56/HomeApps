@@ -109,7 +109,7 @@ public sealed class AccountsSyncTests
                 new Contracts.OwnershipTransferred(f.Id, "Dom", f.Owner, f.Admin, Contracts.OwnershipTransferReason.OwnerErased),
                 new Contracts.MemberLeft(f.Id, f.Owner, Contracts.MemberLeftReason.Erased),
             ],
-            w.Bus.Published);
+            w.Bus.Published.Where(m => m is not Contracts.InviteCreated));
     }
 
     [Fact]

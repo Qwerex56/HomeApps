@@ -6,7 +6,7 @@ using Households.Application.Common;
 
 namespace Households.Application.Assistant.GetAssistant;
 
-internal sealed class GetAssistantHandler(IHouseholdRepository households, ICurrentUser currentUser, TimeProvider time)
+internal sealed class GetAssistantHandler(IHouseholdRepository households, ICurrentUser currentUser, AssistantViews views, TimeProvider time)
     : IQueryHandler<GetAssistantQuery, AssistantView>
 {
     public async Task<Result<AssistantView>> Handle(GetAssistantQuery query, CancellationToken cancellationToken)
@@ -18,6 +18,6 @@ internal sealed class GetAssistantHandler(IHouseholdRepository households, ICurr
         }
 
         var assistant = found.Value.ViewAssistant(currentUser.Actor(), time.GetUtcNow());
-        return assistant.IsFailed ? assistant.ToResult<AssistantView>() : AssistantView.From(assistant.Value);
+        return assistant.IsFailed ? assistant.ToResult<AssistantView>() : await views.OfAsync(found.Value, cancellationToken);
     }
 }

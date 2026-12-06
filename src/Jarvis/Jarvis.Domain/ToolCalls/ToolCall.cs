@@ -15,7 +15,16 @@ public sealed class ToolCall
 
     public Guid Id { get; private set; }
 
-    public Guid RunId { get; private set; }
+    /// <summary><c>null</c> for a call of an automation, and once the run is gone.</summary>
+    public Guid? RunId { get; private set; }
+
+    /// <summary>The household the call was made in, when it was in one.</summary>
+    public Guid? HouseholdId { get; private set; }
+
+    /// <summary>household-events 2.23: which automation made the call.</summary>
+    public Guid? AutomationId { get; private set; }
+
+    public string? AutomationName { get; private set; }
 
     public Guid UserId { get; private set; }
 
@@ -37,22 +46,40 @@ public sealed class ToolCall
     /// <summary>Only while it waits for a confirmation.</summary>
     public DateTimeOffset? ConfirmBy { get; private set; }
 
-    public static ToolCall Record(Guid runId, Guid userId, string tool, string? arguments, string result, bool failed, bool readOnly, TimeProvider time)
+    public static ToolCall Record(Guid runId, Guid userId, string tool, string? arguments, string result, bool failed, bool readOnly, TimeProvider time, Guid? householdId = null)
     {
         ArgumentNullException.ThrowIfNull(time);
         var call = New(runId, userId, tool, arguments, time);
+        call.HouseholdId = householdId;
         call.Result = result;
         call.ReadOnly = readOnly;
         call.Status = failed ? ToolCallStatus.Failed : ToolCallStatus.Done;
         return call;
     }
 
-    public static ToolCall AwaitConfirmation(Guid runId, Guid userId, string tool, string? arguments, TimeProvider time)
+    public static ToolCall AwaitConfirmation(Guid runId, Guid userId, string tool, string? arguments, TimeProvider time, Guid? householdId = null)
     {
         ArgumentNullException.ThrowIfNull(time);
         var call = New(runId, userId, tool, arguments, time);
+        call.HouseholdId = householdId;
         call.Status = ToolCallStatus.NeedsConfirmation;
         call.ConfirmBy = call.CalledAt + ConfirmationWindow;
+        return call;
+    }
+
+    /// <summary>household-events 2.23: a tool an automation called, without a run and without a model.</summary>
+    public static ToolCall RecordForAutomation(
+        Guid userId, Guid? householdId, Guid automationId, string automationName, string tool, string? arguments, string result,
+        bool failed, bool readOnly, TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        var call = New(null, userId, tool, arguments, time);
+        call.HouseholdId = householdId;
+        call.AutomationId = automationId;
+        call.AutomationName = automationName;
+        call.Result = result;
+        call.ReadOnly = readOnly;
+        call.Status = failed ? ToolCallStatus.Failed : ToolCallStatus.Done;
         return call;
     }
 
@@ -97,7 +124,7 @@ public sealed class ToolCall
         Result = null;
     }
 
-    private static ToolCall New(Guid runId, Guid userId, string tool, string? arguments, TimeProvider time)
+    private static ToolCall New(Guid? runId, Guid userId, string tool, string? arguments, TimeProvider time)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tool);
         var now = time.GetUtcNow();

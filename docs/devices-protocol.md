@@ -203,9 +203,11 @@ A battery device keeps no WebSocket: it wakes, sends the same frames in one requ
 ]
 ```
 
-The answer is `200` with one result per frame, in order:
-`[{ "ok": true }, { "ok": false, "code": "devices.invalid_frame", "text": "..." }, ...]`. A bad frame does not stop the
-others. At most **50 frames** and **64 KB** per request (400 / 413 above that). A token that is not a paired household
+The answer is `200` with `{ "results": [...], "settings": {...} }`: one result per frame, in order
+(`{ "ok": true }` or `{ "ok": false, "code": "devices.invalid_frame", "text": "..." }`), and `settings`, the control
+values a member set while the device slept (`null` when none). A bad frame does not stop the others. `settings` is sent
+with every report until the device reports the value in a `state` frame; a newer value of the same control replaces the
+older one. A device must report the value it applied in a `state` frame: a pending entry is cleared only when the reported value equals it, so a device that reports another value (for example a clamped one) leaves the entry pending. At most **50 frames** and **64 KB** per request (400 / 413 above that). A token that is not a paired household
 device with a descriptor gets `devices.frames_unsupported`.
 
 **Limits.** At most **60 requests per minute** per device token (`429` with `Retry-After` above that). On the WebSocket, at
@@ -260,5 +262,6 @@ are in `firmware/examples/` (switch, battery weather station, presence tag) and 
 - **Time.** Events carry `at` only after SNTP has set the clock; before that the server uses its receive time.
 - **Limits enforced by the component.** 50 items per list, 64 000 characters per descriptor, action names
   `^[a-z][a-z0-9_]{0,19}$`; at most 120 frames per minute on the link, and 50 frames / 64 KB per report.
+- **Transport.** Kconfig `HOMEAPPS_TRANSPORT` picks how pair, token and report reach the home: Wi-Fi + HTTPS (default) or a BLE stub for the future phone bridge, specified in [ble-bridge.md](ble-bridge.md) (the server does not change).
 - **Actions** are declared in the descriptor, but this version does not call a callback for them; only control `set`
   frames reach `on_set`.

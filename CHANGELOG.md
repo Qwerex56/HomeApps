@@ -1,8 +1,67 @@
 # Changelog
 
-Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>` (`V<version>` from 3.0).
+Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`; the tag builds the release and publishes the npm packages.
 
-## 3.0.1 (unreleased)
+## Unreleased
+
+### Changed
+
+- **Updating a server:** `scripts/build.sh --up` builds the core images one after another instead of all at once, and
+  the Dockerfiles keep NuGet and npm downloads in Docker's build cache, so an update only downloads what changed.
+  Image tags in `compose.prod.yaml` no longer carry the version.
+- **Releasing:** `node scripts/version.mjs <x.y.z>` sets the version everywhere (`--check` verifies it). One tag
+  `v<x.y.z>` now builds the release (images included) and publishes the HomeMix npm packages; `homemix-v*` tags are
+  no longer needed.
+
+## 3.1.1
+
+### Added
+
+- **More events on the bus:** `device.went_silent`, `device.paired`, `household.updated`, `household.restored`,
+  `household.ownership_transferred`, `account.enabled`, `account.signed_in` and `addon.removed`, most of them in the
+  automations' catalog too; plugin events are listed there under the plugin's name. See `docs/events-external.md`.
+- **`jarvis_events`:** a read-only gateway tool that reads the bus's history with the caller's rights (a connected app
+  only with "Read events").
+
+- **Official add-ons:** Pomodoro 1.3.0 announces `timer.started`, `timer.paused` and `timer.finished` and gets the JARVIS
+  tools `pomodoro_timer`, `pomodoro_start`, `pomodoro_pause` and `pomodoro_reset`; Pogoda 1.2.0 announces
+  `place.changed` and gets `pogoda_set_place` (Admins). Both need HomeApps 3.1.0.
+- **HomeMix tool scripts** write documents with `expiresAt`, as the bridge does.
+
+### Changed
+
+- **HomeMix:** an add-on may declare up to 40 tools (was 20), and a tool's answer is cut at 12 000 characters (was 4000).
+
+## 3.1.0
+
+### Added
+
+- **Household events and automations (household-events S1-S6):** one event bus in JARVIS (household history 7 days by
+  default, up to `Households:MaxBusEventDays`, 30), one live stream in the web app, add-ons declare the events they
+  publish and listen to (`events` in `homemix.json`, re-consent on change), external apps get consent-based event
+  access and signed webhooks (`/jarvis/events*`, `/jarvis/events/webhooks`), and automations run on the server with
+  Member approval (`POST /jarvis/api/v1/automations/{id}/decide`; a Chat card when the Chat plugin is on). Needs
+  `scripts/pack.sh` before building HomeApps.Chat. See `docs/jarvis.md`, `docs/auth.md`, `docs/homemix-authoring.md`
+  and `docs/plugin-chat.md`.
+- **Settings for sleepy household devices (H-4 S2):** a control changed on a battery device that sleeps is kept by the
+  server (`pendingSettings` on `GET /devices/{id}/state`) and sent back in the answer of `POST /devices/report`, now
+  `{results, settings}` (the frame results are unchanged). The device clears a value when it reports it in a `state`
+  frame. The web app shows such a control as "Czeka na urządzenie" until then, JARVIS can set sleepy devices, a silent
+  sleepy device stays controllable, and the state carries a row version. The emulator applies received settings; the
+  firmware side arrives with the next stage. See `docs/devices.md` and `docs/devices-protocol.md`.
+### Changed
+
+- **JARVIS brain (S1 desktop rework):** the answers come from any OpenAI-compatible endpoint with tool calling
+  (`JARVIS_MODEL_BASE_URL`, `JARVIS_MODEL_NAME`, `JARVIS_MODEL_API_KEY`, `Jarvis__OpenAi__MaxTurns`) instead of Claude Code
+  (`JARVIS_CLAUDE_CODE_OAUTH_TOKEN` and `JARVIS_CLAUDE_MODEL` are no longer used). Claude Code can still connect to the gateway.
+- **Scope refusal:** JARVIS refuses requests outside the person's scope instead of acting on them.
+- **On-screen confirmations:** actions that need a confirmation show a card on the desktop app; the answer goes back to the
+  same run.
+- **Voice turn lease:** a second listener on `/jarvis/voice` gets `lease_conflict` (`turn_in_progress`) and stays quiet
+  while a turn runs.
+- **Message channel:** JARVIS messages carry a `Channel` field, so the chat and voice paths can be told apart.
+- **Desktop sign-in:** HomeApps.Desktop uses the first-party Auth client `homeapps-desktop` (PKCE, loopback redirect,
+  `resource=homeapps`); confirmations refuse connected apps. See `docs/jarvis.md`.
 
 ### Fixed
 

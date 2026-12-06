@@ -10,7 +10,8 @@ using MediatR;
 namespace Households.Api.Endpoints;
 
 internal sealed record AssistantRequest(
-    bool Enabled, string? Name, AssistantAccessLevel AccessLevel, AssistantToolSources ToolSources, int EventDays, int LocationEventDays);
+    bool Enabled, string? Name, AssistantAccessLevel AccessLevel, AssistantToolSources ToolSources, int EventDays, int LocationEventDays,
+    int? BusEventDays = null, bool? AutomationsCanChange = null);
 
 /// <summary>The household's JARVIS (not a member): everyone with access looks (D6), Admin and up change.</summary>
 internal sealed class AssistantEndpoints : IEndpoint
@@ -25,7 +26,8 @@ internal sealed class AssistantEndpoints : IEndpoint
 
         assistant.MapPut("/", async (Guid id, AssistantRequest body, ISender sender, CancellationToken ct) =>
             (await sender.Send(new UpdateAssistantCommand(
-                id, body.Enabled, body.Name, body.AccessLevel, body.ToolSources, body.EventDays, body.LocationEventDays), ct)).ToHttpResult())
+                id, body.Enabled, body.Name, body.AccessLevel, body.ToolSources, body.EventDays, body.LocationEventDays,
+                body.BusEventDays, body.AutomationsCanChange), ct)).ToHttpResult())
             .Produces<AssistantView>()
             .RequireRateLimiting(RateLimits.Changes);
     }

@@ -1,15 +1,18 @@
+using Jarvis.Infrastructure.Automations;
 using HomeApps.BuildingBlocks.Infrastructure;
 using Jarvis.Infrastructure.Live;
 using Jarvis.Infrastructure.Messaging;
 using Jarvis.Application.Abstractions;
 using Jarvis.Application.Gateway;
 using Jarvis.Infrastructure.Brain;
+using Jarvis.Infrastructure.Events;
 using Jarvis.Infrastructure.Gateway;
 using Jarvis.Infrastructure.Jobs;
 using Jarvis.Infrastructure.Persistence;
 using Jarvis.Infrastructure.Tools;
 using Jarvis.Infrastructure.Voice;
 using Jarvis.Application.Voice;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -20,7 +23,7 @@ public static class DependencyInjection
 {
     /// <summary>
     /// Postgres with the outbox and the consumers (<c>AssistantInvoked</c>, <c>AssistantConfirmed</c>, <c>UserErased</c>),
-    /// the gateway's adapters (Auth's delegation, the sources, MCP clients), the Claude Code brain, the speech engines
+    /// the gateway's adapters (Auth's delegation, the sources, MCP clients), the OpenAI-compatible brain, the speech engines
     /// (OpenAI audio API, jarvis-voice-bridge.md) and the retention job.
     /// </summary>
     public static IServiceCollection AddJarvisInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -30,6 +33,8 @@ public static class DependencyInjection
         services.AddScoped<IRunRepository, RunRepository>();
         services.AddScoped<IToolCallRepository, ToolCallRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();
+        services.AddScoped<IPreApprovedToolStore, PreApprovedToolStore>();
+        services.AddScoped<IBusEventRepository, BusEventRepository>();
         services.AddSingleton<RunFeed>();
         services.AddSingleton<IRunFeed>(sp => sp.GetRequiredService<RunFeed>());
 
@@ -44,9 +49,25 @@ public static class DependencyInjection
         services.AddHttpClient(SourceConnector.HttpClientName);
         services.AddSingleton<SourceConnector>();
         services.AddScoped<IToolExecutor, GatewayToolExecutor>();
+        services.AddScoped<IAutomationTools, GatewayToolExecutor>();
+        services.AddScoped<IAutomationRepository, AutomationRepository>();
+        services.AddSingleton<IAutomationThrottle, AutomationThrottle>();
+        services.AddSingleton<IAutomationWebhooks, AutomationWebhooks>();
+        services.AddSingleton<AutomationExecutor>();
+        services.AddHttpClient(HomeMixCatalogClient.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(3));
+        services.AddSingleton<ITriggerSources, HomeMixCatalogClient>();
 
-        services.AddOptions<ClaudeCodeOptions>().BindConfiguration(ClaudeCodeOptions.SectionName);
-        services.AddScoped<IAssistantBrain, ClaudeCodeBrain>();
+        services.AddOptions<OpenAiChatOptions>().BindConfiguration(OpenAiChatOptions.SectionName);
+        services.AddDataProtection()
+            .SetApplicationName("homeapps-jarvis")
+            .PersistKeysToFileSystem(new DirectoryInfo(Path.GetFullPath(configuration["Jarvis:DataProtection:KeysPath"] ?? ".keys/dataprotection")));
+        services.AddScoped<LlmSettingsStore>();
+        services.AddScoped<ILlmConnection>(sp => sp.GetRequiredService<LlmSettingsStore>());
+        services.AddHttpClient(OpenAiChatBrain.HttpClientName);
+        services.AddScoped<IAssistantBrain, OpenAiChatBrain>();
+        services.AddHttpClient<OpenAiModelHealthCheck>()
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddHostedService(sp => sp.GetRequiredService<OpenAiModelHealthCheck>());
 
         services.AddHttpClient<ISpeechToText, OpenAiSpeechToText>((sp, http) => Engine(sp, http, v => v.SttUrl));
         services.AddHttpClient<ITextToSpeech, OpenAiTextToSpeech>((sp, http) => Engine(sp, http, v => v.TtsUrl));
@@ -54,8 +75,29 @@ public static class DependencyInjection
         services.AddHttpClient<IHouseholdCeilings, HouseholdsCeilings>(http => http.Timeout = TimeSpan.FromSeconds(3));
         services.AddHttpClient<IHouseholdDevices, HouseholdDevices>(http => http.Timeout = TimeSpan.FromSeconds(3));
         services.AddSingleton<IVoicePrints, NoVoicePrints>();
+        services.AddHttpClient(HouseholdsRoles.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(3));
+        services.AddSingleton<IHouseholdRoles, HouseholdsRoles>();
+        services.AddSingleton<IEventStreamRegistry, EventStreamRegistry>();
+
+        services.AddScoped<IEventWebhookRepository, EventWebhookRepository>();
+        services.AddSingleton<ISsrfGuard, SsrfGuard>();
+        services.AddSingleton<IWebhookSecrets, WebhookSecrets>();
+        services.AddSingleton<IWebhookSender, WebhookSender>();
+        services.AddHttpClient(WebhookSender.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false,
+                UseCookies = false,
+                ConnectCallback = SsrfGuard.ConnectAsync,
+            });
+        services.AddSingleton<WebhookDeliveryWorker>();
+        services.AddSingleton<IWebhookQueue>(sp => sp.GetRequiredService<WebhookDeliveryWorker>());
+        services.AddHostedService(sp => sp.GetRequiredService<WebhookDeliveryWorker>());
 
         services.AddHostedService<RetentionJob>();
+        services.AddHttpClient(PluginEventsHostedBridge.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(5));
+        services.AddHostedService<PluginEventsHostedBridge>();
         services.AddSingleton<InvocationQueue>();
         services.AddHostedService<InvocationWorker>();
         return services;

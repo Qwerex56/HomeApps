@@ -182,6 +182,14 @@ const handlers = {
   'devices.set': () => {
     throw new HomeMixError('homemix.device_not_found', 'The dev host has no devices.')
   },
+  // HomeApps puts it on the bus; here it is only logged, after the same check of the declared types.
+  'events.publish': ({ type, summary }) => {
+    if (!(manifest.events?.publishes ?? []).some((e) => e.type === type))
+      throw new HomeMixError('homemix.undeclared_event', `The add-on did not declare the event '${type}'.`)
+    if (typeof summary !== 'string' || !summary.trim() || summary.length > 256)
+      throw new HomeMixError('homemix.invalid_event', 'summary is required, at most 256 characters.')
+    return null
+  },
   // HomeApps sends it through Notifications; here it is only shown, with whom it would reach.
   'notify.push': ({ title, body, userIds }) => {
     const everyone = state().target === 'Household' ? members.map((m) => m.id) : [me.id]

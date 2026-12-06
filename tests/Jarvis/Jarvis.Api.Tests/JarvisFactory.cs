@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.BuildingBlocks.Testing;
 using Jarvis.Application.Gateway;
+using Jarvis.Infrastructure.Events;
 using Jarvis.Infrastructure.Gateway;
 using Jarvis.Application.Abstractions;
 using Jarvis.Application.Voice;
@@ -31,6 +32,8 @@ public sealed class JarvisFactory : HomeAppsApiFactory<Program, JarvisDbContext>
     internal FakeCeilings Ceilings { get; } = new();
 
     internal FakeHouseholdDevices Devices { get; } = new();
+
+    internal FakeHouseholdRoles Roles { get; } = new();
 
     internal FakeBrain Brain { get; } = new();
 
@@ -105,9 +108,11 @@ public sealed class JarvisFactory : HomeAppsApiFactory<Program, JarvisDbContext>
         services.AddSingleton<ISpeakers>(Speakers);
         services.AddSingleton<IHouseholdCeilings>(Ceilings);
         services.AddSingleton<IHouseholdDevices>(Devices);
+        services.AddSingleton<IHouseholdRoles>(Roles);
         services.AddSingleton<ITextToSpeech, FakeVoice>();
         services.AddScoped<IEventBus>(sp => new RecordingEventBus(sp.GetRequiredService<MassTransit.IPublishEndpoint>(), Published));
         services.AddHttpClient(SourceConnector.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new HostRouter(_hosts));
+        services.AddHttpClient(PluginEventsHostedBridge.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new HostRouter(_hosts));
         services.AddHttpClient(nameof(IToolSources)).ConfigurePrimaryHttpMessageHandler(() => new HostRouter(_hosts));
     }
 

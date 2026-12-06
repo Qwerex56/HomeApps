@@ -27,7 +27,7 @@ internal sealed class ConversationEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        var api = app.MapVersionedGroup("/jarvis/api").MapGroup("/conversations").WithTags("JARVIS");
+        var api = app.MapVersionedGroup("/jarvis/api").MapGroup("/conversations").WithTags("JARVIS").RequireFirstParty();
 
         api.MapGet("/", async (ICurrentUser user, ISender sender, CancellationToken ct, string? q = null) =>
             (await sender.Send(new ListConversationsQuery(user.RequiredUserId, q), ct)).ToHttpResult())

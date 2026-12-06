@@ -35,6 +35,8 @@ public sealed class LinkDropTests
         Assert.True(result.IsSuccess);
         Assert.Equal([_device.Id], _links.Dropped);
         Assert.True(_device.IsDisabled);
+        var removed = Assert.Single(_bus.Published.OfType<HomeApps.Contracts.Devices.DeviceRemoved>());
+        Assert.Equal((_household, _device.Id, Now), (removed.HouseholdId, removed.DeviceId, removed.RemovedAt));
     }
 
     [Fact]
@@ -45,6 +47,7 @@ public sealed class LinkDropTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal([_device.Id], _links.Dropped);
+        Assert.Empty(_bus.Published.OfType<HomeApps.Contracts.Devices.DeviceRemoved>());
     }
 
     [Fact]

@@ -44,11 +44,16 @@ const doneToday = computed(
 const busy = ref(false);
 const error = ref("");
 
-async function save(next: Timer) {
+/** The household's event bus (homemix.json events); a refusal (rate limit, an older HomeApps) never stops the timer. */
+const announce = (type: string, summary: string, mode: Mode) =>
+	void homemix.events.publish(type, summary, { mode }).catch(() => undefined);
+
+async function save(next: Timer, event?: "timer.started" | "timer.paused") {
 	busy.value = true;
 	error.value = "";
 	try {
 		await timers.put("current", next);
+		if (event) announce(event, `Pomodoro: ${event === "timer.started" ? "start" : "pauza"} (${next.mode})`, next.mode);
 	} catch (e) {
 		error.value = (e as Error).message;
 		await timers.refresh();
@@ -59,14 +64,17 @@ async function save(next: Timer) {
 
 const me = () => context.value?.user.name ?? "";
 const start = () =>
-	save({ ...timer.value, startedAt: new Date().toISOString(), by: me() });
+	save({ ...timer.value, startedAt: new Date().toISOString(), by: me() }, "timer.started");
 const pause = () =>
-	save({
-		...timer.value,
-		startedAt: null,
-		remaining: seconds.value,
-		by: me(),
-	});
+	save(
+		{
+			...timer.value,
+			startedAt: null,
+			remaining: seconds.value,
+			by: me(),
+		},
+		"timer.paused",
+	);
 const reset = (mode: Mode = timer.value.mode) =>
 	save(idle(settings.value, mode, me()));
 
@@ -85,6 +93,8 @@ watch(seconds, async (value) => {
 				me(),
 			),
 		);
+		// Only the frame whose write won announces the end; the others get a conflict.
+		announce("timer.finished", `Pomodoro: koniec (${finished})`, finished);
 		if (finished === "focus") {
 			await stats.put(today(), { count: doneToday.value + 1 });
 			await homemix.toast(

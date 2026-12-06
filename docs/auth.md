@@ -109,6 +109,12 @@ What the person gets:
 - **Tokens only for the resource.** The access token's `aud` is the resource (`Auth:ConnectedApps:Resources`), not
   `homeapps`, so no service accepts it directly; the JARVIS gateway exchanges it for a delegated token (J2). It has
   `scope: homeapps`, the person's `sub`, `email` and `role`, and the app's `client_id`.
+- **Event access is a separate consent.** The consent screen asks for reading events, sending them to a webhook
+  address (HTTPS host shown and approved), location events (one switch for all chosen households) and the person's
+  account scope, plus the households. The grants are stored on the code and the session (`EventsRead`, `EventsWebhook`,
+  `EventsLocation`, `EventsAccount`, `EventsHouseholdIds`, `EventsWebhookHost`), listed on `GET /auth/v1/me/apps`, and
+  carried as claims. Each session has an `sid` claim; signing out or revoking the app emits `AppSessionRevoked`, which
+  ends its event stream and webhooks. See [jarvis.md](jarvis.md#household-events-automations-and-the-event-gateway).
 - **Always revocable.** Connected apps are listed apart from devices; disconnecting, signing out everywhere, a password
   change or a disabled account ends their sessions.
 

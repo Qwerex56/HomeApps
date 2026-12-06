@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace HomeMix.Domain.Manifests;
 
 /// <summary>Reads <c>homemix.json</c> <c>triggers</c> for <see cref="ManifestReader"/>, adding every problem it finds to the shared list.</summary>
-internal sealed partial class TriggersReader(JsonElement root, List<string> problems)
+internal sealed partial class TriggersReader(JsonElement root, IReadOnlyList<string> listens, List<string> problems)
 {
     [GeneratedRegex("^[A-Za-z][A-Za-z0-9_.]{0,60}$")]
     private static partial Regex FieldPattern();
@@ -57,17 +57,18 @@ internal sealed partial class TriggersReader(JsonElement root, List<string> prob
         {
             "state" => (TriggerKind?)TriggerKind.State,
             "event" => TriggerKind.Event,
+            "bus" => TriggerKind.BusEvent,
             _ => null,
         };
         if (on is null)
         {
-            problems.Add($"{at}.on must be \"state\" or \"event\".");
+            problems.Add($"{at}.on must be \"state\", \"event\" or \"bus\".");
         }
 
         var capability = Pattern(item, "capability", ManifestReader.CapabilityPattern(), "a capability name such as weather or qwerex56/akwarium", at);
         var role = Pattern(item, "role", ManifestReader.RolePattern(), "a role such as weather_station", at);
         var model = Pattern(item, "model", ManifestReader.ModelPattern(), "a model such as qwerex56/fotel-v1", at);
-        if (capability is null && role is null && model is null && problems.Count == count)
+        if (on != TriggerKind.BusEvent && capability is null && role is null && model is null && problems.Count == count)
         {
             problems.Add($"{at}: needs a capability, a role or a model, like a widget's devices.");
         }
@@ -82,6 +83,25 @@ internal sealed partial class TriggersReader(JsonElement root, List<string> prob
         if (on == TriggerKind.State && name is not null)
         {
             problems.Add($"{at}.name is for \"event\" triggers; a state trigger takes field.");
+        }
+
+        var source = Text(item, "source", at, required: false);
+        var type = Text(item, "type", at, required: false);
+        if (on == TriggerKind.BusEvent)
+        {
+            if (capability is not null || role is not null || model is not null || field is not null || name is not null)
+            {
+                problems.Add($"{at}: a \"bus\" trigger takes source and type only, no device matching.");
+            }
+
+            if (source is null || type is null || !listens.Contains($"{source}:{type}", StringComparer.Ordinal))
+            {
+                problems.Add($"{at}: a \"bus\" trigger needs a source and a type listed in events.listens as \"source:type\".");
+            }
+        }
+        else if (on is not null && (source is not null || type is not null))
+        {
+            problems.Add($"{at}.source and .type are for \"bus\" triggers.");
         }
 
         var script = Text(item, "script", at);
@@ -101,7 +121,7 @@ internal sealed partial class TriggersReader(JsonElement root, List<string> prob
 
         return problems.Count != count || on is null || script is null || id is null
             ? null
-            : new AddonTrigger(id, on.Value, new DeviceMatch(capability, role, model, null), field, name, script);
+            : new AddonTrigger(id, on.Value, new DeviceMatch(capability, role, model, null), field, name, script, source, type);
     }
 
     private string? Text(JsonElement item, string property, string at, bool required = true)

@@ -2,7 +2,7 @@
 FROM node:24-alpine AS build
 WORKDIR /web
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,id=homeapps-npm,target=/root/.npm npm ci
 COPY . .
 RUN npm run build
 

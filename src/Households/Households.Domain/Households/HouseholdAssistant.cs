@@ -15,6 +15,8 @@ public sealed class HouseholdAssistant
     public const int MaxEventDays = 365;
     public const int DefaultLocationEventDays = 7;
     public const int MaxLocationEventDays = 90;
+    public const int DefaultBusEventDays = 7;
+    public const int MaxBusEventDays = 30;
 
     private HouseholdAssistant() { }
 
@@ -32,13 +34,20 @@ public sealed class HouseholdAssistant
     /// <summary>D9: how long events with a location are kept; never longer than <see cref="EventDays"/>.</summary>
     public int LocationEventDays { get; private set; } = DefaultLocationEventDays;
 
+    /// <summary>household-events 2.4: how long the household's bus history is kept; the server may allow less than <see cref="MaxBusEventDays"/>.</summary>
+    public int BusEventDays { get; private set; } = DefaultBusEventDays;
+
+    /// <summary>household-events 2.25: off leaves the household's automations only reading and notifying.</summary>
+    public bool AutomationsCanChange { get; private set; } = true;
+
     /// <summary>The role satellites get from the plugins' point of view.</summary>
     public HouseholdRole Role => AccessLevel == AssistantAccessLevel.Member ? HouseholdRole.Member : HouseholdRole.Guest;
 
     internal static HouseholdAssistant CreateDefault() => new();
 
     internal Result Update(
-        bool enabled, string? name, AssistantAccessLevel accessLevel, AssistantToolSources toolSources, int eventDays, int locationEventDays)
+        bool enabled, string? name, AssistantAccessLevel accessLevel, AssistantToolSources toolSources, int eventDays, int locationEventDays,
+        int? busEventDays, bool? automationsCanChange, int maxBusEventDays)
     {
         var cleanName = name?.Trim() ?? string.Empty;
         if (cleanName.Length is 0 or > MaxNameLength || Text.HasControlCharacters(cleanName))
@@ -56,6 +65,14 @@ public sealed class HouseholdAssistant
             return Result.Fail(HouseholdErrors.AssistantRetentionInvalid);
         }
 
+        // A value stored before the server lowered its limit stays until someone sets a new one.
+        if (busEventDays is { } days && (days < 1 || days > Math.Min(MaxBusEventDays, maxBusEventDays)))
+        {
+            return Result.Fail(HouseholdErrors.AssistantRetentionInvalid);
+        }
+
+        BusEventDays = busEventDays ?? BusEventDays;
+        AutomationsCanChange = automationsCanChange ?? AutomationsCanChange;
         Enabled = enabled;
         Name = cleanName;
         AccessLevel = accessLevel;

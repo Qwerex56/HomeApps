@@ -30,6 +30,11 @@ internal sealed class Caller(IHttpContextAccessor accessor, IDelegation delegati
     public Guid? HouseholdClaim =>
         Guid.TryParse(User.FindFirst(ClaimNames.Household)?.Value, out var household) ? household : null;
 
+    /// <summary>A delegated token (<c>act</c>): JARVIS's own run or a satellite, never a connected app.</summary>
+    public bool Delegated => User.HasClaim(c => c.Type == ClaimNames.Actor);
+
+    public System.Security.Claims.ClaimsPrincipal Principal => User;
+
     private HttpContext Context =>
         accessor.HttpContext ?? throw new InvalidOperationException("The gateway runs only inside an HTTP request.");
 

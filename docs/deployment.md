@@ -66,7 +66,7 @@ copies never migrate at the same time.
 | `JARVIS_CLIENT_SECRET` | Required: the secret JARVIS asks Auth for delegated tokens with (`openssl rand -base64 32`). See [jarvis.md](jarvis.md#production). |
 | `DEVICES_CLIENT_SECRET` | Required: the secret Devices pairs household satellites with in Auth (`openssl rand -base64 32`). See [devices.md](devices.md#household-devices-s-1). |
 | `HOMEMIX_CLIENT_SECRET` | Required: the secret HomeMix calls Devices and Households with for add-on triggers (`openssl rand -base64 32`). See [homemix.md](homemix.md). |
-| `JARVIS_CLAUDE_CODE_OAUTH_TOKEN` | Optional: the owner's Claude subscription for JARVIS's answers (`claude setup-token`). Empty: JARVIS says he is switched off; Claude Code can still connect to the gateway. A secret. |
+| `JARVIS_MODEL_BASE_URL`, `JARVIS_MODEL_NAME`, `JARVIS_MODEL_API_KEY` | Optional: JARVIS's model, any OpenAI-compatible `/v1` endpoint with tool calling. Empty URL or name: JARVIS says he is switched off; Claude Code can still connect to the gateway. The key is a secret. An admin can also set the connection in the web app; that is kept in the database and wins over these variables. Its key is protected with keys on the `jarvis-keys` volume: keep that volume in backups. |
 | `NOTIFICATIONS_VAPID_SUBJECT` | Optional: how push services can reach you, `mailto:` or `https:` (the site's address by default). |
 
 Anything else a service reads can be set the same way, as an environment variable in `compose.prod.yaml`
@@ -131,14 +131,24 @@ See the "Smoke test" section of [web.md](web.md) for what it covers. Clean up wi
 
 ```bash
 git pull
-docker compose -f compose.prod.yaml up -d --build
+scripts/build.sh --up
 ```
+
+`scripts/build.sh` builds the core images one after another (a small server chokes on eight builds at once) and,
+with `--up`, starts the stack. It uses `COMPOSE_FILE` from `.env` when set, else `compose.prod.yaml`; behind a tunnel
+without `COMPOSE_FILE` pass both files: `scripts/build.sh -f compose.prod.yaml -f compose.tunnel.yaml --up`. The
+NuGet and npm downloads stay in Docker's build cache, so the next update only downloads what changed
+(`docker builder prune` empties it). Plugins are optional and not built here: build them in their own folders.
 
 (Behind a tunnel: `-f compose.prod.yaml -f compose.tunnel.yaml`, or nothing when `COMPOSE_FILE` is set in `.env`.
 The same goes for every command below.)
 
 Migrations run as the new containers start. Read [CHANGELOG.md](../CHANGELOG.md) first: a release that changes
 `.env` says so there.
+
+The 3.1.0 release routes `/jarvis/events` to JARVIS (Traefik in the compose files). A reverse proxy of your own must
+pass that path to JARVIS too, and must not buffer it: it is a live event stream. `JARVIS_CLIENT_SECRET` now also
+reaches HomeMix's internal event catalog, so keep it set (it already is required).
 
 ### Upgrading from 2.4 to 3.0
 
@@ -152,8 +162,14 @@ new secrets and 18 migrations. Migrations are not reversible: the way back is a 
    (the admin "About the server" page lists no plugins without it). Optional: `JARVIS_VOICE_URL` (the voice service; voice stays off while empty).
    Devices uses a new database, `homeapps_devices`; include it in later backups.
 3. **Pull and start:** `git pull` (or `git checkout V3.0.0`), then `docker compose -f compose.prod.yaml up -d --build`.
+   **Behind a tunnel** use both files, `docker compose -f compose.prod.yaml -f compose.tunnel.yaml up -d --build`, or
+   plain `docker compose up -d --build` when `COMPOSE_FILE` is set in `.env`. Any `-f` makes compose ignore
+   `COMPOSE_FILE`: with `-f compose.prod.yaml` alone Traefik is recreated on ports 80/443 without its `:8080`
+   entrypoint, the old `cloudflared` keeps running (the tunnel stays Healthy) and every page is a Cloudflare 502.
+   The same applies to every command below.
 4. **Check after the start:**
-   - `docker compose -f compose.prod.yaml ps`: every service is `running`/`healthy`, none restarting.
+   - `docker compose -f compose.prod.yaml ps`: every service is `running`/`healthy`, none restarting (behind a tunnel
+     `traefik` publishes no ports and `cloudflared` is listed as a service, not as an orphan).
    - `docker compose -f compose.prod.yaml logs --tail 50 <service>` shows no migration error.
    - Sign in; your homes, members, HomeMix add-ons, chat and todo data are still there.
    - Admin, "O serwerze": 3.0.0 for every service and the plugins healthy.
@@ -277,7 +293,9 @@ Google sign-in does not change: the redirect URI is still `https://<HOMEAPPS_DOM
   `up -d` again.
 - **Error 1033:** Cloudflare has the hostname but no running tunnel: `cloudflared` is not running or cannot reach the
   internet (it needs outgoing port 7844, UDP or TCP, or 443).
-- **502 Bad Gateway:** the public hostname is not `HTTP` + `traefik:8080` (for example `HTTPS`), or Traefik is not up.
+- **502 Bad Gateway:** the public hostname is not `HTTP` + `traefik:8080` (for example `HTTPS`), or Traefik is not up,
+  or the stack was started with `-f compose.prod.yaml` only (Traefik then listens on 80/443, not on 8080, while the old
+  `cloudflared` keeps the tunnel Healthy). Start it again with both files, see [Updating](#updating).
 - **404 from Traefik:** the hostname in the request is not `HOMEAPPS_DOMAIN` (a typo in `.env`, or another hostname
   pointed at the same tunnel).
 

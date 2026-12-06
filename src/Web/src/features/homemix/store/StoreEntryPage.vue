@@ -99,6 +99,10 @@ const canChange = computed(
                 <li v-for="c in e.capabilities" :key="c">{{ t(`homemix.capability["${c}"]`) }}</li>
                 <li v-if="e.network.length">{{ t('homemix.store.network', { hosts: e.network.join(', ') }) }}</li>
                 <li v-else>{{ t('homemix.store.noNetwork') }}</li>
+                <li v-if="e.publishes.length">
+                  {{ t('homemix.consent.publishes') }} {{ e.publishes.join(', ') }}
+                </li>
+                <li v-if="e.listens.length">{{ t('homemix.consent.listens') }} {{ e.listens.join(', ') }}</li>
                 <li v-if="e.jarvis">{{ t('homemix.store.jarvis') }}</li>
               </ul>
             </template>

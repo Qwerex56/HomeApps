@@ -17,11 +17,11 @@ internal sealed class RecordCallHandler(RunAccess access, IToolCallRepository ca
             return run.ToResult();
         }
 
-        var call = ToolCall.Record(command.RunId, command.UserId, command.Tool, command.Arguments, command.Result, command.Failed, command.ReadOnly, time);
+        var call = ToolCall.Record(command.RunId, command.UserId, command.Tool, command.Arguments, command.Result, command.Failed, command.ReadOnly, time, run.Value.HouseholdId);
         calls.Add(call);
         if (!call.ReadOnly)
         {
-            feed.Publish(call.RunId, new RunAction(ActionView.From(call, time.GetUtcNow())));
+            feed.Publish(command.RunId, new RunAction(ActionView.From(call, time.GetUtcNow())));
         }
 
         return Result.Ok();

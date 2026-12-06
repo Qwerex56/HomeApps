@@ -18,6 +18,8 @@ export interface ToolContext {
   /** put and delete fail with homemix.read_only_tool in a readOnly tool. */
   data: HomeMix['data']
   members(): Promise<Member[]>
+  /** Announces a declared event type; refused in a readOnly tool. */
+  events: Pick<HomeMix['events'], 'publish'>
   /** Only to the add-on's network origins, GET or POST, no redirects, at most 1 MB and 5 per run. */
   fetch(url: string, init?: { method?: 'GET' | 'POST'; body?: string; headers?: { 'content-type'?: string } }): Promise<ToolResponse>
 }

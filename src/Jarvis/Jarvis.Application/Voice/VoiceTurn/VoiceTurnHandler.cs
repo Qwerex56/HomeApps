@@ -66,9 +66,9 @@ internal sealed class VoiceTurnHandler(
             conversationId = started.Value.Id;
         }
 
-        if (command.Pending.Count > 0 && Consent.Of(transcript) is { } approve)
+        if (command.Pending.Count > 0 && Consent.Evaluate(transcript) is { Approved: { } approve } consent)
         {
-            var decided = await DecideAsync(command, conversationId.Value, transcript, approve, cancellationToken);
+            var decided = await DecideAsync(command, conversationId.Value, transcript, approve, consent.Remember, cancellationToken);
             return decided.IsFailed ? decided.ToResult() : new VoiceTurnView(conversationId, transcript, decided.Value);
         }
 
@@ -101,12 +101,12 @@ internal sealed class VoiceTurnHandler(
     private async Task<Result<VoiceTurnView>> AsSpeakerAsync(
         VoiceTurnCommand command, Guid household, Guid speaker, string request, string transcript, CancellationToken cancellationToken)
     {
-        if (command.Pending.Count > 0 && Consent.Of(request) is { } approve)
+        if (command.Pending.Count > 0 && Consent.Evaluate(request) is { Approved: { } approve } consent)
         {
             var decided = new List<ActionView>();
             foreach (var id in command.Pending)
             {
-                var result = await sender.Send(new DecideCommand(speaker, id, approve), cancellationToken);
+                var result = await sender.Send(new DecideCommand(speaker, id, approve, consent.Remember), cancellationToken);
                 if (result.IsSuccess)
                 {
                     decided.Add(result.Value);
@@ -123,10 +123,10 @@ internal sealed class VoiceTurnHandler(
 
     /// <summary>An answer for the satellite only, not kept in its conversation.</summary>
     private VoiceTurnView Said(VoiceTurnCommand command, string transcript, string text, IReadOnlyList<ActionView> actions, Guid? speaker) =>
-        new(command.ConversationId, transcript, new MessageView(Guid.NewGuid(), MessageRole.Assistant, text, time.GetUtcNow(), actions), speaker);
+        new(command.ConversationId, transcript, new MessageView(Guid.NewGuid(), MessageRole.Assistant, text, time.GetUtcNow(), actions, Prompts.VoiceChannel), speaker);
 
     private async Task<Result<MessageView>> DecideAsync(
-        VoiceTurnCommand command, Guid conversationId, string transcript, bool approve, CancellationToken cancellationToken)
+        VoiceTurnCommand command, Guid conversationId, string transcript, bool approve, bool remember, CancellationToken cancellationToken)
     {
         var found = await own.FindAsync(conversationId, command.UserId, cancellationToken);
         if (found.IsFailed)
@@ -137,7 +137,7 @@ internal sealed class VoiceTurnHandler(
         var decided = new List<ActionView>();
         foreach (var id in command.Pending)
         {
-            var result = await sender.Send(new DecideCommand(command.UserId, id, approve), cancellationToken);
+            var result = await sender.Send(new DecideCommand(command.UserId, id, approve, remember), cancellationToken);
             if (result.IsSuccess)
             {
                 decided.Add(result.Value);
@@ -145,9 +145,9 @@ internal sealed class VoiceTurnHandler(
         }
 
         var conversation = found.Value;
-        conversations.Add(conversation.Write(transcript, time));
+        conversations.Add(conversation.Write(transcript, time, Prompts.VoiceChannel));
         // No run of its own: the card of the answer that asked shows how the actions ended.
-        var message = conversation.Answer(Summary(decided, approve), null, time);
+        var message = conversation.Answer(Summary(decided, approve), null, time, Prompts.VoiceChannel);
         conversations.Add(message);
         return MessageView.From(message, decided);
     }

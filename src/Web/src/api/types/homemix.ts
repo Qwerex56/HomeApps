@@ -1283,6 +1283,8 @@ export interface components {
             capabilities: null | string[];
             network: null | string[];
             jarvis: boolean;
+            publishes?: null | string[];
+            listens?: null | string[];
         };
         DocumentView: {
             key: string;
@@ -1334,6 +1336,8 @@ export interface components {
             updatedAt: null | string;
             /** Format: int32 */
             pin: null | number | string;
+            publishes: string[];
+            listens: string[];
         };
         InstallRequest: {
             sha256: string;
@@ -1378,6 +1382,8 @@ export interface components {
             official: boolean;
             /** Format: int64 */
             size: number | string;
+            publishes: string[];
+            listens: string[];
         };
         PinMyAppsRequest: {
             installations: string[];
@@ -1459,6 +1465,8 @@ export interface components {
             hearts: number | string;
             /** @default false */
             hearted: boolean;
+            publishes: string[];
+            listens: string[];
         };
         StoreVersionCount: {
             version: string;

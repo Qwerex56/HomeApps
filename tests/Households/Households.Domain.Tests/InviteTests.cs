@@ -68,7 +68,8 @@ public sealed class InviteTests
         var membership = h.Household.MemberOf(newcomer)!;
         Assert.Equal((HouseholdRole.Guest, h.Member.Id, until), (membership.Role, membership.InvitedBy, membership.AccessUntil));
         Assert.Equal(1, invite.Uses);
-        var joined = Assert.IsType<MemberJoined>(Assert.Single(h.Household.DomainEvents));
+        var joined = Assert.Single(h.Household.DomainEvents.OfType<MemberJoined>());
+        Assert.Equal(invite.Id, Assert.Single(h.Household.DomainEvents.OfType<InviteCreated>()).InviteId);
         Assert.Equal((newcomer, HouseholdRole.Guest, (Guid?)h.Member.Id), (joined.UserId, joined.Role, joined.InvitedBy));
     }
 

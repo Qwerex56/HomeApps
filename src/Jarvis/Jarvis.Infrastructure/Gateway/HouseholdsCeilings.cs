@@ -18,6 +18,9 @@ internal sealed partial class HouseholdsCeilings(
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(45);
     private readonly TimeSpan _failureLifetime = failureLifetime ?? TimeSpan.FromSeconds(5);
 
+    /// <summary>What is kept about the household goes, so the next call asks Households again.</summary>
+    public static void Forget(IMemoryCache cache, Guid householdId) => cache.Remove((nameof(HouseholdsCeilings), householdId));
+
     public async Task<HouseholdCeiling> GetAsync(Guid householdId, CancellationToken cancellationToken)
     {
         var key = (nameof(HouseholdsCeilings), householdId);
@@ -42,7 +45,10 @@ internal sealed partial class HouseholdsCeilings(
             var view = await response.Content.ReadFromJsonAsync<View>(cancellationToken);
             return view is null
                 ? Keep(key, HouseholdCeiling.Unavailable, _failureLifetime)
-                : Keep(key, HouseholdCeiling.From(view.Enabled, view.AccessLevel, view.ToolSources));
+                : Keep(key, HouseholdCeiling.From(view.Enabled, view.AccessLevel, view.ToolSources) with
+                {
+                    BusEventDays = view.BusEventDays, AutomationsCanChange = view.AutomationsCanChange, TimeZone = view.TimeZone,
+                });
         }
         catch (Exception exception) when (exception is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -57,7 +63,7 @@ internal sealed partial class HouseholdsCeilings(
         return ceiling;
     }
 
-    private sealed record View(bool Enabled, string? AccessLevel, string? ToolSources);
+    private sealed record View(bool Enabled, string? AccessLevel, string? ToolSources, int? BusEventDays = null, bool AutomationsCanChange = true, string? TimeZone = null);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The assistant settings of household {HouseholdId} did not load; its tools are limited to the core ones for now.")]
     private partial void LogUnreadable(Guid householdId, Exception exception);

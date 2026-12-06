@@ -5,7 +5,7 @@ import { describe, forecast, round, search, type Forecast, type Place } from "./
 
 // The official HomeMix Pogoda: an Admin picks the household's place once (collection "place", permission
 // place.write); every frame then asks Open-Meteo itself, every 15 minutes. Nothing about the weather is stored.
-const { context, ready } = useHomeMix();
+const { homemix, context, ready } = useHomeMix();
 const places = useCollection<Place>("place");
 const canSet = useCan("place.write");
 
@@ -48,6 +48,8 @@ async function find() {
 
 async function choose(next: Place) {
 	await places.put("current", next);
+	// The household's event bus (homemix.json events); a refusal never undoes the choice.
+	void homemix.events.publish("place.changed", `Pogoda dla: ${next.name}`, { name: next.name, country: next.country }).catch(() => undefined);
 	found.value = [];
 	query.value = "";
 	editing.value = false;

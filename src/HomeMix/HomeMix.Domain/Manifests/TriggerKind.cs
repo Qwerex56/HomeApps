@@ -5,4 +5,7 @@ public enum TriggerKind
 {
     State,
     Event,
+
+    /// <summary>An event of the household bus the add-on listens to (household-events 2.10); <c>"on": "bus"</c>.</summary>
+    BusEvent,
 }

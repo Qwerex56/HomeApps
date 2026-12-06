@@ -13,7 +13,7 @@ internal sealed partial class ToolsReader(
     JsonElement root, string addonId, IReadOnlyCollection<string> capabilities, IReadOnlyCollection<AddonPermission> permissions,
     List<string> problems)
 {
-    public const int MaxTools = 20;
+    public const int MaxTools = 40;
     public const int MaxFields = 20;
 
     /// <summary>The name JARVIS sees is <c>{addonId}_{name}</c>, at most 64 characters (MCP's limit).</summary>

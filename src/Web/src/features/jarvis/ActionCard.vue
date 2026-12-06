@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQueryClient } from '@tanstack/vue-query'
 import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
-import { jarvisApi, type Action, type ActionStatus } from './api'
+import { jarvisApi, jarvisKeys, type Action, type ActionStatus } from './api'
 
 // What JARVIS did (jarvis-v1.md 5.4): one line per change; one that waits gets Confirm / Cancel for 10 minutes.
 const props = defineProps<{ actions: Action[]; readonly?: boolean }>()
@@ -13,6 +14,7 @@ const emit = defineEmits<{ decided: [action: Action] }>()
 
 const { t, d } = useI18n()
 const toast = useToast()
+const queryClient = useQueryClient()
 const busy = ref<string | null>(null)
 
 const icons: Record<ActionStatus, string> = {
@@ -30,10 +32,13 @@ function statusOf(action: Action): ActionStatus {
     : action.status
 }
 
-async function decide(action: Action, approve: boolean) {
+async function decide(action: Action, approve: boolean, remember = false) {
   busy.value = action.id
   try {
-    emit('decided', await jarvisApi.decide(action.id, approve))
+    emit('decided', await jarvisApi.decide(action.id, approve, remember))
+    if (approve && remember) {
+      await queryClient.invalidateQueries({ queryKey: jarvisKeys.preApproved })
+    }
   } catch (error) {
     toast.add({ severity: 'error', summary: errorMessage(toProblem(error)), life: 6000 })
   } finally {
@@ -53,14 +58,21 @@ async function decide(action: Action, approve: boolean) {
         <span class="flex-1 break-words">{{ action.description }}</span>
         <span class="shrink-0 text-xs text-muted-color">{{ t(`jarvis.status.${statusOf(action)}`) }}</span>
       </div>
-      <div v-if="statusOf(action) === 'NeedsConfirmation' && !props.readonly" class="flex items-center gap-2 pl-6">
-        <Button :label="t('jarvis.confirm')" size="small" :loading="busy === action.id" @click="decide(action, true)" />
+      <div v-if="statusOf(action) === 'NeedsConfirmation' && !props.readonly" class="flex flex-wrap items-center gap-2 pl-6">
+        <Button :label="t('jarvis.confirm')" size="small" :loading="busy === action.id" @click="decide(action, true, false)" />
+        <Button
+          :label="t('jarvis.confirmAlways')"
+          size="small"
+          severity="secondary"
+          :disabled="busy === action.id"
+          @click="decide(action, true, true)"
+        />
         <Button
           :label="t('jarvis.cancel')"
           size="small"
           severity="secondary"
           :disabled="busy === action.id"
-          @click="decide(action, false)"
+          @click="decide(action, false, false)"
         />
         <span v-if="action.confirmBy" class="text-xs text-muted-color">{{
           t('jarvis.until', { time: d(new Date(action.confirmBy), 'time') })

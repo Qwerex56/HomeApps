@@ -152,7 +152,8 @@
       "not_archived": "Ten dom nie jest zarchiwizowany.",
       "assistant_name_invalid": "Nazwa asystenta musi mieć od 1 do 32 znaków.",
       "assistant_retention_invalid": "Czas przechowywania zdarzeń jest nieprawidłowy (1–365 dni, z położeniem do 90 dni i nie dłużej niż pozostałe).",
-      "assistant_settings_invalid": "Ustawienia uprawnień albo źródeł asystenta są nieprawidłowe."
+      "assistant_settings_invalid": "Ustawienia uprawnień albo źródeł asystenta są nieprawidłowe.",
+      "max_bus_event_days_invalid": "Maksymalna historia zdarzeń musi mieć od 1 do 30 dni."
     },
     "invite": {
       "not_found": "Nie ma takiego zaproszenia.",
@@ -211,7 +212,10 @@
       "device_not_found": "W tym domu nie ma takiego urządzenia.",
       "device_not_a_match": "To urządzenie nie pasuje do wymagań tego widżetu.",
       "devices_household_only": "Urządzenia należą do domu: zainstaluj ten dodatek w domu, żeby z nich korzystać.",
-      "widget_without_devices": "Ten widżet nie korzysta z urządzeń."
+      "widget_without_devices": "Ten widżet nie korzysta z urządzeń.",
+      "undeclared_event": "Dodatek nie zadeklarował tego zdarzenia.",
+      "invalid_event": "To zdarzenie jest niepoprawne.",
+      "not_found": "Ten dodatek nie jest tu zainstalowany."
     },
     "profile": {
       "avatar_too_large": "Zdjęcie jest za duże (najwyżej 2 MB).",
@@ -222,12 +226,34 @@
       "not_waiting": "Ta akcja już nie czeka na potwierdzenie.",
       "not_asker": "Tylko osoba, która prosiła JARVIS-a, może potwierdzić tę akcję."
     },
+    "households": {
+      "not_found": "Nie ma takiego domu."
+    },
     "jarvis": {
       "conversation_not_found": "Nie ma takiej rozmowy.",
       "conversation_title_invalid": "Nazwa rozmowy musi mieć od 1 do 80 znaków.",
       "action_not_found": "Nie ma takiej akcji.",
       "action_not_pending": "Ta akcja już nie czeka na potwierdzenie.",
-      "action_expired": "Czas na potwierdzenie minął. Poproś jeszcze raz."
+      "action_expired": "Czas na potwierdzenie minął. Poproś jeszcze raz.",
+      "forbidden": "Nie masz do tego dostępu.",
+      "invalid_query": "Nieprawidłowe zapytanie o zdarzenia.",
+      "events_consent_required": "Aplikacja nie ma zgody na odbieranie tych zdarzeń.",
+      "external_publish_forbidden": "Połączone aplikacje mogą tylko czytać zdarzenia.",
+      "invalid_webhook_url": "Webhook wymaga publicznego adresu https.",
+      "webhook_host_mismatch": "Adres webhooka jest na innym serwerze niż zatwierdzony.",
+      "webhook_limit": "Ta aplikacja ma już za dużo webhooków.",
+      "webhook_not_found": "Nie ma takiego webhooka.",
+      "llm_url": "Adres API musi być adresem http lub https, bez nazwy użytkownika i hasła.",
+      "llm_model": "Podaj nazwę modelu.",
+      "llm_timeout": "Limit czasu musi mieć od 1 do 120 sekund.",
+      "llm_length": "Adres, nazwa modelu albo klucz są za długie.",
+      "llm_key_required": "Adres wskazuje inny serwer: wpisz klucz API ponownie, zapisany klucz nie zostanie tam wysłany.",
+      "invalid_automation": "Wyzwalacz, warunek albo akcje są nieprawidłowe.",
+      "action_never_allowed": "Automatyzacje nigdy nie zmieniają kont ani domów.",
+      "confirmation_required": "Ta akcja wymaga zatwierdzenia przy zapisie",
+      "awaiting_approval": "Czeka na zgodę admina",
+      "automation_not_found": "Nie ma takiej automatyzacji.",
+      "not_pending_approval": "Ta automatyzacja nie czeka już na zgodę."
     },
     "devices": {
       "name_taken": "W tym domu jest już urządzenie o tej nazwie.",
@@ -346,7 +372,8 @@
       "invitations": "Zaproszenia",
       "history": "Historia",
       "notifications": "Powiadomienia",
-      "devices": "Komputery"
+      "devices": "Komputery",
+      "automations": "Automatyzacje"
     },
     "profile": {
       "title": "Profil",
@@ -422,7 +449,15 @@
       "empty": "Nie połączyłeś jeszcze żadnej aplikacji.",
       "connected": "połączona {date}",
       "disconnect": "Odłącz",
-      "disconnectText": "{app} straci dostęp do HomeApps. Żeby znów z niej korzystać, trzeba będzie połączyć ją od nowa."
+      "disconnectText": "{app} straci dostęp do HomeApps. Żeby znów z niej korzystać, trzeba będzie połączyć ją od nowa.",
+      "events": {
+        "read": "Czyta zdarzenia",
+        "webhook": "Wysyłanie zdarzeń na adres: {host}",
+        "account": "Moje konto",
+        "households": "Domy: {names}",
+        "unknownHousehold": "nieznany dom",
+        "location": "Zdarzenia lokalizacji"
+      }
     },
     "invitations": {
       "title": "Zaproś do HomeApps",
@@ -528,7 +563,25 @@
       "households": "Domy",
       "plugins": "Pluginy serwera",
       "addons": "Dodatki",
+      "jarvis": "JARVIS",
       "about": "O serwerze"
+    },
+    "jarvis": {
+      "title": "JARVIS: połączenie z modelem",
+      "subtitle": "Dowolny serwer zgodny z OpenAI. Te ustawienia mają pierwszeństwo przed zmiennymi środowiskowymi i działają od następnej wiadomości.",
+      "baseUrl": "Adres API",
+      "model": "Model",
+      "apiKey": "Klucz API",
+      "keyKept": "Klucz jest zapisany (zostaw puste, by go zachować)",
+      "removeKey": "Usuń klucz",
+      "removeKeyText": "Zapisany klucz API zostanie usunięty. JARVIS nie połączy się z modelem wymagającym klucza, dopóki nie wpiszesz go ponownie.",
+      "keyRemoved": "Klucz API usunięty",
+      "timeout": "Limit czasu (sekundy)",
+      "save": "Zapisz",
+      "saved": "Zapisano ustawienia JARVIS-a",
+      "test": "Testuj połączenie",
+      "testOk": "Model odpowiada.",
+      "testFailed": "Model nie odpowiada: {error}"
     },
     "about": {
       "title": "O serwerze",
@@ -554,7 +607,12 @@
       "members": "Osób",
       "created": "Utworzony",
       "restore": "Przywróć",
-      "restored": "Dom przywrócony"
+      "restored": "Dom przywrócony",
+      "eventSettings": {
+        "title": "Ustawienia zdarzeń domów",
+        "maxDays": "Maksymalna historia zdarzeń domu (dni)",
+        "saved": "Ustawienia zdarzeń domów zapisane."
+      }
     },
     "plugins": {
       "title": "Pluginy serwera",
@@ -649,7 +707,8 @@
       "members": "Domownicy",
       "invites": "Zaproszenia",
       "settings": "Ustawienia",
-      "devices": "JARVIS"
+      "devices": "JARVIS",
+      "automations": "Automatyzacje"
     },
     "join": {
       "title": "Dołącz do domu",
@@ -800,6 +859,16 @@
     }
   },
   "connect": {
+    "events": {
+      "title": "Zdarzenia",
+      "read": "Czytanie zdarzeń",
+      "webhook": "Wysyłanie zdarzeń na adres (webhook)",
+      "host": "Adres https odbiorcy",
+      "hostApproved": "Zdarzenia będą mogły trafiać tylko na: {host}",
+      "account": "Moje konto",
+      "households": "Wybierz domy",
+      "location": "Zdarzenia lokalizacji"
+    },
     "title": "Połączyć aplikację?",
     "intro": "{app} chce działać w HomeApps w Twoim imieniu.",
     "canTitle": "Będzie mogła",
@@ -856,6 +925,8 @@
       "always": "działać na swojej stronie i w kafelkach, znać nazwę domu, Twoje imię i Twoją rolę",
       "network": "Może wysyłać dane do:",
       "jarvis": "Pozwól JARVIS-owi korzystać z tego dodatku",
+      "publishes": "Ogłasza zdarzenia:",
+      "listens": "Słucha zdarzeń:",
       "never": "Nigdy nie dostanie Twojego tokenu, emaila, danych innych domów ani ustawień serwera."
     },
     "capability": {
@@ -996,7 +1067,16 @@
     "send": "Wyślij",
     "actions": "Co zrobił JARVIS",
     "confirm": "Potwierdź",
+    "confirmAlways": "Tak, nie pytaj więcej",
     "cancel": "Anuluj",
+    "settings": {
+      "open": "Ustawienia JARVIS",
+      "title": "Ustawienia JARVIS",
+      "preApproved": "Narzędzia bez pytania",
+      "emptyPreApproved": "Brak zapamiętanych narzędzi. JARVIS pyta o potwierdzenie każdej modyfikującej akcji.",
+      "remove": "Znów pytaj o: {tool}",
+      "removeFailed": "Nie udało się usunąć narzędzia z listy."
+    },
     "until": "do {time}",
     "expired": "Wygasło, poproś jeszcze raz.",
     "status": {
@@ -1025,6 +1105,10 @@
       },
       "eventDays": "Przechowywanie zdarzeń (dni)",
       "locationEventDays": "Zdarzenia z położeniem (dni)",
+      "busEventDays": "Historia magistrali zdarzeń domu (1–{max} dni)",
+      "busEventDaysHint": "Osobna od historii zdarzeń urządzeń.",
+      "busEventDaysInvalid": "Historia magistrali zdarzeń musi mieć od 1 do {max} dni.",
+      "automationsCanChange": "Automatyzacje mogą wprowadzać zmiany",
       "saved": "Ustawienia JARVIS-a zapisane.",
       "confirmOffTitle": "Wyłączyć JARVIS-a domu?",
       "confirmOff": "Satelity w tym domu przestaną odpowiadać (także po podaniu PIN-u), a JARVIS nie użyje narzędzi tego domu."
@@ -1058,7 +1142,6 @@
       "removed": "Urządzenie jest wyłączone — sterowanie niedostępne.",
       "unpaired": "Urządzenie czeka na sparowanie kodem."
     },
-    "sleepyLocked": "Urządzenie na baterii, sterowanie niedostępne.",
     "state": {
       "online": "Połączone",
       "offline": "Rozłączone",
@@ -1077,7 +1160,8 @@
     "controls": {
       "title": "Sterowanie",
       "run": "Uruchom",
-      "pending": "Wysyłanie…"
+      "pending": "Wysyłanie…",
+      "awaitingDevice": "Czeka na urządzenie"
     },
     "sensors": {
       "title": "Czujniki",
@@ -1118,5 +1202,89 @@
     "codeExpires": "Ważny jednorazowo, do {when}.",
     "codeHow": "Wpisz go w urządzeniu podczas konfiguracji. Dla mostu albo emulatora na Macu:",
     "done": "Gotowe"
+  },
+  "automations": {
+    "title": "Automatyzacje",
+    "new": "Nowa automatyzacja",
+    "edit": "Edytuj automatyzację",
+    "delete": "Usuń",
+    "deleteConfirm": "Usunąć automatyzację „{name}”?",
+    "empty": "Nie ma jeszcze automatyzacji.",
+    "memberHint": "Od razu działają automatyzacje „dla siebie”. Pozostałe czekają na zgodę admina.",
+    "enabled": "Włączona",
+    "history": "Historia przebiegów",
+    "actionLog": "Zapis akcji",
+    "neverRan": "Jeszcze się nie uruchomiła.",
+    "lastRun": "Ostatni przebieg: {when}",
+    "state": {
+      "active": "Aktywna",
+      "off": "Wyłączona",
+      "failed": "Automatyzacja wyłączona po 5 błędach z rzędu",
+      "pending": "Czeka na zgodę admina",
+      "rejected": "Odrzucona"
+    },
+    "run": {
+      "Succeeded": "udany",
+      "Failed": "nieudany",
+      "Skipped": "pominięty",
+      "Rejected": "odrzucony"
+    },
+    "name": "Nazwa",
+    "when": "Gdy",
+    "trigger": "Źródło i zdarzenie",
+    "field": "Pole danych",
+    "edgeLabel": "Kiedy uruchamiać",
+    "edge": {
+      "any": "przy każdym zdarzeniu",
+      "changed": "gdy wartość się zmieni",
+      "roseTo": "gdy wzrośnie lub dopiero wykryto",
+      "fellTo": "gdy spadnie lub przestanie"
+    },
+    "hours": "Tylko w godzinach",
+    "from": "Od",
+    "to": "Do",
+    "if": "Jeśli",
+    "join": "Łączenie warunków",
+    "op": {
+      "and": "wszystkie (I)",
+      "or": "dowolny (LUB)"
+    },
+    "comparison": "Porównanie",
+    "contains": "zawiera",
+    "value": "Wartość",
+    "addRule": "Dodaj porównanie",
+    "then": "Wtedy",
+    "else": "W przeciwnym razie",
+    "action": "Akcja",
+    "addAction": "Dodaj akcję",
+    "remove": "Usuń",
+    "kind": {
+      "notify": "Wyślij powiadomienie",
+      "mcp_tool": "Urządzenie lub narzędzie",
+      "webhook": "Wyślij webhook"
+    },
+    "group": {
+      "device": "Urządzenie",
+      "addon": "Dodatek",
+      "plugin": "Plugin",
+      "core": "HomeApps"
+    },
+    "recipients": "Odbiorcy",
+    "notifyTitle": "Tytuł",
+    "notifyBody": "Treść",
+    "webhookUrl": "Adres webhooka",
+    "tool": "Wybierz narzędzie",
+    "where": "Gdzie",
+    "thisHome": "Ten dom",
+    "myAccount": "Moje konto",
+    "me": "Ja",
+    "save": "Zapisz",
+    "confirmTitle": "Zatwierdź akcje",
+    "confirmText": "Ta automatyzacja będzie wykonywać bez pytania:",
+    "confirmSave": "Zatwierdzam i zapisuję",
+    "myAccountForbidden": "Akcje na „Moim koncie” działają tylko w automatyzacjach „dla siebie” zapisanych przez ich autora. Usuń je albo pozostałe akcje dotyczące domu.",
+    "approve": "Zatwierdź",
+    "reject": "Odrzuć",
+    "reason": "Powód odrzucenia (opcjonalnie)"
   }
 }
