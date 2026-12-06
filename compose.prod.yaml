@@ -83,7 +83,7 @@ services:
 
   auth:
     <<: *service
-    image: homeapps/auth:3.1.1
+    image: homeapps/auth
     build:
       context: .
       dockerfile: src/Auth/Auth.Api/Dockerfile
@@ -134,7 +134,7 @@ services:
 
   accounts:
     <<: *service
-    image: homeapps/accounts:3.1.1
+    image: homeapps/accounts
     build:
       context: .
       dockerfile: src/Accounts/Accounts.Api/Dockerfile
@@ -152,7 +152,7 @@ services:
 
   households:
     <<: *service
-    image: homeapps/households:3.1.1
+    image: homeapps/households
     build:
       context: .
       dockerfile: src/Households/Households.Api/Dockerfile
@@ -171,7 +171,7 @@ services:
 
   notifications:
     <<: *service
-    image: homeapps/notifications:3.1.1
+    image: homeapps/notifications
     build:
       context: .
       dockerfile: src/Notifications/Notifications.Api/Dockerfile
@@ -189,7 +189,7 @@ services:
 
   homemix:
     <<: *service
-    image: homeapps/homemix:3.1.1
+    image: homeapps/homemix
     build:
       context: .
       dockerfile: src/HomeMix/HomeMix.Api/Dockerfile
@@ -217,7 +217,7 @@ services:
 
   devices:
     <<: *service
-    image: homeapps/devices:3.1.1
+    image: homeapps/devices
     build:
       context: .
       dockerfile: src/Devices/Devices.Api/Dockerfile
@@ -242,7 +242,7 @@ services:
 
   jarvis:
     <<: *service
-    image: homeapps/jarvis:3.1.1
+    image: homeapps/jarvis
     build:
       context: .
       dockerfile: src/Jarvis/Jarvis.Api/Dockerfile
@@ -278,7 +278,7 @@ services:
       - "traefik.http.services.jarvis.loadbalancer.server.port=8080"
 
   web:
-    image: homeapps/web:3.1.1
+    image: homeapps/web
     restart: unless-stopped
     build:
       context: src/Web

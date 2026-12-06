@@ -5,13 +5,13 @@ FROM node:24-alpine AS official
 WORKDIR /repo
 COPY src/Web/ src/Web/
 COPY homemix/official/ homemix/official/
-RUN sh homemix/official/build.sh /official
+RUN --mount=type=cache,id=homeapps-npm,target=/root/.npm sh homemix/official/build.sh /official
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/ src/
-RUN dotnet publish src/HomeMix/HomeMix.Api/HomeMix.Api.csproj -c Release -o /app/publish
+RUN --mount=type=cache,id=homeapps-nuget,target=/root/.nuget/packages dotnet publish src/HomeMix/HomeMix.Api/HomeMix.Api.csproj -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app

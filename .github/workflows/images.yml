@@ -1,0 +1,39 @@
+name: Images
+
+# Builds the core images the way a server does (scripts/build.sh, one after another), for a pull request that changes
+# how they are built and for every release (release.yaml calls it). Nothing is pushed anywhere.
+on:
+  pull_request:
+    paths:
+      - "**/Dockerfile"
+      - ".dockerignore"
+      - "compose.prod.yaml"
+      - "scripts/build.sh"
+      - "homemix/official/**"
+      - "src/Web/package-lock.json"
+      - "src/Web/homemix/package-lock.json"
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the core images
+        env:
+          # Dummies only to satisfy the required `${VAR:?}` in compose.prod.yaml; building does not use them.
+          HOMEAPPS_DOMAIN: example.test
+          POSTGRES_PASSWORD: build
+          RABBITMQ_PASSWORD: build
+          AUTH_BOOTSTRAP_EMAIL: build@example.test
+          SMTP_HOST: smtp.example.test
+          SMTP_FROM: build@example.test
+          NOTIFICATIONS_VAPID_PUBLIC_KEY: build
+          NOTIFICATIONS_VAPID_PRIVATE_KEY: build
+          JARVIS_CLIENT_SECRET: build
+          DEVICES_CLIENT_SECRET: build
+          HOMEMIX_CLIENT_SECRET: build
+        run: scripts/build.sh

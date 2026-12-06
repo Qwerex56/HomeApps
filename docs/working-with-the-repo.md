@@ -88,23 +88,29 @@ What runs on GitHub:
 | Workflow | When | What |
 | --- | --- | --- |
 | `ci.yml` | Every pull request, and pushes to master | Restores, builds and tests `HomeApps.slnx` in Release. |
-| `homemix-npm.yml` | A tag `homemix-v<version>`, or by hand | Builds the HomeMix tooling, checks the official add-ons with it and publishes `@home-apps/sdk`, `@home-apps/css`, `@home-apps/vue`, `@home-apps/homemix` and `@home-apps/create-homemix` to npm (secret `NPM_TOKEN`). |
-| `release.yaml` | A push of a branch or tag `V<x>.<y>.<z>` (like `V3.0.0`) | Fails when `<Version>` in `Directory.Build.props` or `version` in `src/Web/package.json` differs from the ref name, or `CHANGELOG.md` has no section for it. Then builds and tests the solution, builds the web app and the `compose.prod.yaml` images, and creates a GitHub Release with that CHANGELOG section as notes. |
+| `homemix-npm.yml` | A version tag `v<x>.<y>.<z>` (or the older `homemix-v<version>`), or by hand | Builds the HomeMix tooling, checks the official add-ons with it and publishes `@home-apps/sdk`, `@home-apps/css`, `@home-apps/vue`, `@home-apps/homemix` and `@home-apps/create-homemix` to npm (secret `NPM_TOKEN`). A version already on npm is skipped. |
+| `images.yml` | A pull request that changes a Dockerfile, `compose.prod.yaml`, `scripts/build.sh`, the official add-ons or a lock file; and every release | Builds the core images with `scripts/build.sh`, one after another as on a server. Pushes nothing. |
+| `release.yaml` | A version tag `v<x>.<y>.<z>` (like `v3.1.1`; `V3.1.1` works too) | Fails when `node scripts/version.mjs --check <tag>` finds a file with another version, or `CHANGELOG.md` has no section for it. Builds the solution and the web app, builds the images (`images.yml`) and creates a GitHub Release with that CHANGELOG section as notes. It also runs the tests, but the release does not wait for them: CI already ran them on master. |
 
-Re-pushing a ref that already has a release fails at `gh release create`: delete the release first (`gh release delete V3.0.0`), then run the workflow again.
+Re-pushing a ref that already has a release fails at `gh release create`: delete the release first (`gh release delete v3.1.1`), then run the workflow again.
 
 If CI fails, open the failed run from the pull request's Checks tab; the step log shows the compiler or test
 error. Fix it on the same branch and push again; CI reruns by itself.
 
 ## Releases
 
-1. Set `<Version>` in `Directory.Build.props` and the image tags in `compose.prod.yaml` to the new version.
-2. Add the version to [CHANGELOG.md](../CHANGELOG.md), including any new setting in `.env.prod.example`.
-3. Run both smoke tests on a fresh stack ([deployment.md](deployment.md#checking-a-release-the-smoke-tests)).
-4. Push the branch or tag `V2.0.0` (capital V): `release.yaml` checks the versions, builds and publishes the GitHub Release. Also tag master (3.0 refs use the capital V): `git tag -a v2.0.0 -m "HomeApps 2.0.0"`.
-5. If the HomeMix tooling changed, set the same version in the five `src/Web/homemix/*/package.json` (and the
-   `@home-apps/sdk` dependency of `vue` and `cli`, `@home-apps/css` of `vue`), then push a tag `homemix-v2.4.0`: `homemix-npm.yml` publishes them.
-   Authors get them with `npm create @home-apps/homemix@latest` ([homemix-authoring.md](homemix-authoring.md)).
+The version lives in `Directory.Build.props`; `scripts/version.mjs` copies it everywhere else it must be written
+(the web app, `@home-apps/plugin-sdk`, the HomeMix npm packages and their templates, both `package-lock.json`).
+Image tags carry no version.
+
+1. `node scripts/version.mjs 3.2.0`: sets the version everywhere and renames `## Unreleased` in
+   [CHANGELOG.md](../CHANGELOG.md) to `## 3.2.0`. Check the section, including any new setting in `.env.prod.example`.
+   `node scripts/version.mjs --check` tells you whether every file agrees.
+2. Run both smoke tests on a fresh stack ([deployment.md](deployment.md#checking-a-release-the-smoke-tests)).
+3. Merge to master, then tag the merge and push the tag: `git tag v3.2.0 <sha> && git push origin v3.2.0`.
+   `release.yaml` checks the versions, builds and publishes the GitHub Release; `homemix-npm.yml` publishes the npm
+   packages whose version is not on npm yet. Authors get them with `npm create @home-apps/homemix@latest`
+   ([homemix-authoring.md](homemix-authoring.md)).
 
 ### Publishing to npm the first time
 
@@ -115,5 +121,5 @@ error. Fix it on the same branch and push again; CI reruns by itself.
    first publish, the whole `@home-apps` scope), and add it to the repository as the secret `NPM_TOKEN`
    (Settings → Secrets and variables → Actions).
 3. The repository must be public: `--provenance` links each package to the commit and workflow that built it.
-4. Push the tag: `git tag homemix-v2.4.0 && git push origin homemix-v2.4.0`, and watch the run in Actions.
+4. Push a version tag (`git push origin v3.2.0`) and watch the run in Actions.
 5. Check `npm view @home-apps/sdk` and try `npm create @home-apps/homemix@latest test-addon` in an empty folder.
