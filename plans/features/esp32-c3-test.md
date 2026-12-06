@@ -5,6 +5,17 @@ Powiązane: `specs/household-jarvis-devices.md` (H-0..H-9 zrobione), `docs/devic
 `firmware/homeapps-device/` (komponent ESP-IDF z H-6), `firmware/examples/weather-station/`.
 Repo: **HomeApps** (reguła: urządzenia i firmware zostają w rdzeniu).
 
+## 0a. Stan na 2026-12-06 (master 9988c2f, wersja 3.1.1)
+
+Od 1 grudnia nic w firmware ani w Devices poza szyną zdarzeń (3.1.0): `device.went_silent`, `device.paired`,
+`device.removed` trafiają na szynę i do Automatyzacji, więc „milczy” z testu da się też liczyć z historii szyny.
+Luki z sekcji 0 są **bez zmian**: komponent nie czyta `settings`, power lab nie ma kontrolki interwału ani light
+sleep, `CONFIG_NVS_ENCRYPTION=y` nadal w `firmware/tests/c3-power-lab/sdkconfig.defaults`, płytka nie flashowana,
+tabela w `docs/c3-power-lab.md` pusta. Następny krok bez zmian: **E-1b** (tylko firmware).
+
+Decyzje, które zostały (reszta wynika z kodu na masterze): E1 płytka, E-1b tak/nie, light sleep w E-1b,
+E3 górna granica interwału, E5 lokalnie czy prod, E6 czym mierzyć prąd.
+
 ## 0. Stan na 2026-12-01 (master b5b5996)
 
 Większa część planu weszła w `jarvis-desktop-rework` (ADR D12, etapy S2 i S3):
