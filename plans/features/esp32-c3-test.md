@@ -13,8 +13,7 @@ Luki z sekcji 0 są **bez zmian**: komponent nie czyta `settings`, power lab nie
 sleep, `CONFIG_NVS_ENCRYPTION=y` nadal w `firmware/tests/c3-power-lab/sdkconfig.defaults`, płytka nie flashowana,
 tabela w `docs/c3-power-lab.md` pusta. Następny krok bez zmian: **E-1b** (tylko firmware).
 
-Decyzje, które zostały (reszta wynika z kodu na masterze): E1 płytka, E-1b tak/nie, light sleep w E-1b,
-E3 górna granica interwału, E5 lokalnie czy prod, E6 czym mierzyć prąd.
+E1-E9 rozstrzygnięte 2026-12-07 (sekcja 10). Zostały: zgoda na E-1b i light sleep w E-1b.
 
 ## 0. Stan na 2026-12-01 (master b5b5996)
 
@@ -182,28 +181,27 @@ Wg reguły z planu urządzeń: każdy etap na własnej gałęzi, PR do właścic
 
 ## 10. Otwarte decyzje (z rekomendacją)
 
-- **E1 Płytka.** Jaką płytkę C3 masz? *Rekomendacja:* ESP32-C3 DevKitM-1 albo SuperMini; do pomiarów prądu
-  druga sztuka z odciętą diodą zasilania.
-- **E2 Jak śpiące urządzenie dostaje ustawienie?**
+- **E1 Płytka. ✅ DECYZJA 2026-12-07: ESP32-C3 SuperMini.** Uwaga: dioda zasilania i LDO zawyżają prąd w deep sleep; do liczb bateryjnych zasilać 3V3 bezpośrednio (PPK2) albo odciąć diodę; flash 4 MB, antena ceramiczna (słabszy zasięg, notować RSSI).
+- **E2 Jak śpiące urządzenie dostaje ustawienie? ✅ DECYZJA 2026-12-07: B** (serwer i Web już to mają od `b844fcb`; brakuje tylko odczytu w komponencie, E-1b).
   A: wcale (zmiana interwału tylko w trybach połączonych, zero pracy na serwerze);
   **B (rekomendacja): ostatnia wartość per kontrolka czeka na serwerze i wraca w odpowiedzi na raport** (to nie
   kolejka poleceń, tylko „stan żądany”; urządzenie potwierdza nowym `state`);
   C: osobne `GET` co wybudzenie (dodatkowe połączenie TLS, więcej prądu).
   B domyka też odłożony punkt „kolejka poleceń dla uśpionych urządzeń”. Kształt odpowiedzi (dziś tablica wyników)
   ustali `/spec-debate`.
-- **E3 Interwał a heartbeat.** Jeśli urządzenie raportuje rzadziej niż `heartbeat`, serwer uzna je za milczące.
+- **E3 Interwał a heartbeat. ✅ DECYZJA 2026-12-07: rekomendacja** (`maximum` = `heartbeat`). Jeśli urządzenie raportuje rzadziej niż `heartbeat`, serwer uzna je za milczące.
   *Rekomendacja:* `maximum` kontrolki = `heartbeat` z deskryptora (serwer bez zmian). Alternatywa: serwer
   traktuje standardową kontrolkę `report_interval` jako okres heartbeatu (więcej pracy, ale czulsze wykrywanie).
-- **E4 Przełączanie trybów.** *Rekomendacja:* tryb w Kconfig, każdy scenariusz to osobne parowanie i osobne
+- **E4 Przełączanie trybów. ✅ DECYZJA 2026-12-07: tryb w Kconfig** (osobne parowanie na scenariusz). *Rekomendacja:* tryb w Kconfig, każdy scenariusz to osobne parowanie i osobne
   urządzenie w aplikacji. Alternatywa: tryb zmieniany z aplikacji w locie, co wymaga podmiany deskryptora bez `hello`.
-- **E5 Gdzie testujemy.** *Rekomendacja:* E-1 najpierw lokalny dev (szybkie poprawki), potem P1-P7 na prod
+- **E5 Gdzie testujemy. ✅ DECYZJA 2026-12-07: najpierw lokalny dev**, potem prod. *Rekomendacja:* E-1 najpierw lokalny dev (szybkie poprawki), potem P1-P7 na prod
   `home-apps.dev`, bo Cloudflare Tunnel jest częścią prawdziwej ścieżki (limity bezczynnego WS).
-- **E6 Pomiar prądu.** *Rekomendacja:* tani miernik USB (pomiar względny) + czasy z `cycle`; Nordic PPK2 albo
+- **E6 Pomiar prądu. ✅ DECYZJA 2026-12-07: miernik USB właściciela** (pomiar względny; `docs/c3-power-lab.md` zakłada PPK2, do dopisania procedura z miernikiem w E-1b). *Rekomendacja:* tani miernik USB (pomiar względny) + czasy z `cycle`; Nordic PPK2 albo
   INA219 tylko jeśli chcesz realnych µA w deep sleep i prognozy baterii.
-- **E7 Szyfrowanie NVS.** *Rekomendacja:* wyłączone na płytce testowej (eFuse jest nieodwracalne).
-- **E8 Dane.** *Rekomendacja:* losowe z dryfem, jak prosiłeś; opcjonalnie DHT11 za przełącznikiem Kconfig, skoro
+- **E7 Szyfrowanie NVS. ✅ DECYZJA 2026-12-07: opcja w Kconfig power lab, domyślnie wyłączona** (usunąć `CONFIG_NVS_ENCRYPTION=y` z `sdkconfig.defaults`, włączenie świadomie w menuconfig). *Rekomendacja:* wyłączone na płytce testowej (eFuse jest nieodwracalne).
+- **E8 Dane. ✅ DECYZJA 2026-12-07: losowe z dryfem, bez DHT11** (dziś power lab losuje bez dryfu, zmiana w E-1b). *Rekomendacja:* losowe z dryfem, jak prosiłeś; opcjonalnie DHT11 za przełącznikiem Kconfig, skoro
   i tak go masz.
-- **E9 Token przy każdym raporcie.** *Rekomendacja:* najpierw zmierzyć w P4; optymalizacja (token w RTC) jako
+- **E9 Token przy każdym raporcie. ✅ DECYZJA 2026-12-07: rekomendacja** (najpierw pomiar). *Rekomendacja:* najpierw zmierzyć w P4; optymalizacja (token w RTC) jako
   osobny mały etap tylko jeśli koszt wyjdzie duży.
 
 ## 11. Poza zakresem
