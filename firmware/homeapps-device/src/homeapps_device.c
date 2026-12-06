@@ -14,7 +14,12 @@
 #include "esp_websocket_client.h"
 #include "esp_crt_bundle.h"
 #include "esp_tls.h"
+#include "esp_idf_version.h"
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+#include "psa/crypto.h"   /* mbedTLS 4 dropped the public mbedtls_sha256() */
+#else
 #include "mbedtls/sha256.h"
+#endif
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #include "nvs_flash.h"
@@ -100,7 +105,12 @@ static int tofu_verify(void *ctx, mbedtls_x509_crt *crt, int depth, uint32_t *fl
     (void)ctx;
     if (depth != 0) { *flags = 0; return 0; }
     unsigned char h[32];
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+    size_t hl;
+    if (psa_hash_compute(PSA_ALG_SHA_256, crt->raw.p, crt->raw.len, h, sizeof(h), &hl) != PSA_SUCCESS) return MBEDTLS_ERR_X509_CERT_VERIFY_FAILED;
+#else
     mbedtls_sha256(crt->raw.p, crt->raw.len, h, 0);
+#endif
     char hex[72];
     for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02X", h[i]);
     if (!S.store.fingerprint[0]) {
