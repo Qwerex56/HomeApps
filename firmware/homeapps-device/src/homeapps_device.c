@@ -158,6 +158,7 @@ static int http_json(const char *path, const char *bearer, const char *body, htt
     c.skip_cert_common_name_check = true;
     c.crt_bundle_attach = tofu_attach;
 #endif
+    if (bearer) c.buffer_size_tx = 2560;   /* one header must fit the buffer (default 512) or the request is never finished; token up to 2047 */
     esp_http_client_handle_t h = esp_http_client_init(&c);
     if (!h) return -1;
     esp_http_client_set_header(h, "Content-Type", "application/json");
