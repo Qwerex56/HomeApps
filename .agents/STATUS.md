@@ -39,6 +39,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 | jarvis-model-per-scope | Stage 1 (domain, data, brain) | done (PR pending; review 2 rounds, DA approved; Docker live migration NOT RUN; docs and retro after last stage) | feat/jarvis-model-per-scope-s1 | specs/jarvis-model-per-scope-adr.md | 2026-12-07 |
 | jarvis-model-per-scope | Stage 2 (scoped settings API, consent) | done (PR pending; review 2 rounds, DA approved; 38 baseline Api test failures (identical on master; first noted as 5); key-reuse test on POST test missing: no HTTP fake; docs and retro after last stage) | feat/jarvis-model-per-scope-s2 | specs/jarvis-model-per-scope-adr.md | 2026-12-07 |
 | jarvis-model-per-scope | Stage 3 (/jarvis/model-link tunnel) | done (PR pending; review 2 rounds, DA approved; 38 baseline Api failures identical on master; consent_request householdName empty, no name source in Jarvis; docs and retro after last stage) | feat/jarvis-model-per-scope-s3 | specs/jarvis-model-per-scope-adr.md | 2026-12-07 |
+| jarvis-model-per-scope | Stage 4 (Web UI) | done (PR pending; review 2 rounds, DA approved; 249 Vitest pass; api types hand-written in scopedModelApi.ts, run `npm run api:types` after merge; docs and retro after stage 5) | feat/jarvis-model-per-scope-s4 | specs/jarvis-model-per-scope-adr.md | 2026-12-08 |
 
 ## Decisions
 - 2026-11-21 (owner): agy roles run directly from the Coordinator, never through a Claude subagent. Devil's Advocate on agy uses `gemini-4-argon-<effort>`.

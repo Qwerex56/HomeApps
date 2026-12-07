@@ -13,6 +13,7 @@ const tabs = [
   { name: 'account-apps', label: 'account.tabs.apps', icon: 'pi pi-link' },
   { name: 'account-notifications', label: 'account.tabs.notifications', icon: 'pi pi-bell' },
   { name: 'account-invitations', label: 'account.tabs.invitations', icon: 'pi pi-send' },
+  { name: 'account-jarvis', label: 'account.tabs.jarvis', icon: 'pi pi-sparkles' },
   { name: 'account-history', label: 'account.tabs.history', icon: 'pi pi-history' },
 ]
 </script>

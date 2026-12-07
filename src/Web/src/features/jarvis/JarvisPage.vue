@@ -247,6 +247,14 @@ const title = computed(
               :actions="message.actions"
               @decided="(a) => decided(openId!, a)"
             />
+            <p
+              v-if="message.fallbackNote"
+              class="mt-1 text-xs text-muted-color"
+              aria-live="polite"
+              data-testid="fallback-note"
+            >
+              {{ message.fallbackNote }}
+            </p>
             <p class="mt-1 text-xs text-muted-color">{{ d(new Date(message.sentAt), 'long') }}</p>
           </div>
         </template>

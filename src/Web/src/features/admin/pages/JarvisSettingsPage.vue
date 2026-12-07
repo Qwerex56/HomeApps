@@ -11,15 +11,18 @@ import InputNumber from 'primevue/inputnumber'
 import Message from 'primevue/message'
 import Password from 'primevue/password'
 import Skeleton from 'primevue/skeleton'
+import ToggleSwitch from 'primevue/toggleswitch'
 import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
-import { llmSettingsApi, llmSettingsKeys } from '../llmSettings'
+import { useSessionStore } from '@/features/auth/session'
+import { llmSettingsApi, llmSettingsKeys, type LlmCheck } from '../llmSettings'
 
 // D14: the model connection of JARVIS, set by an administrator. The key field stays empty: empty keeps the stored key.
 const { t } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
 const queryClient = useQueryClient()
+const session = useSessionStore()
 
 const { data: settings, isPending, isError, error: loadError } = useQuery({
   queryKey: llmSettingsKeys.settings,
@@ -30,8 +33,9 @@ const baseUrl = ref('')
 const model = ref('')
 const apiKey = ref('')
 const timeoutSeconds = ref(15)
+const allowScopedModels = ref(true)
 const busy = ref(false)
-const result = ref<{ ok: boolean; error: string | null } | null>(null)
+const result = ref<LlmCheck | null>(null)
 
 watch(
   settings,
@@ -40,6 +44,7 @@ watch(
       baseUrl.value = value.baseUrl
       model.value = value.model
       timeoutSeconds.value = value.timeoutSeconds
+      allowScopedModels.value = value.allowScopedModels
     }
   },
   { immediate: true },
@@ -53,6 +58,7 @@ async function save() {
       baseUrl: baseUrl.value.trim(),
       model: model.value.trim(),
       timeoutSeconds: timeoutSeconds.value,
+      ...(session.isOwner ? { allowScopedModels: allowScopedModels.value } : {}),
       ...(key ? { apiKey: key } : {}),
     })
     apiKey.value = ''
@@ -147,6 +153,15 @@ async function test() {
           <span class="text-sm">{{ t('admin.jarvis.timeout') }}</span>
           <InputNumber v-model="timeoutSeconds" :min="1" :max="120" show-buttons />
         </label>
+        <label class="flex items-center justify-between gap-3">
+          <span class="text-sm">{{ t('admin.jarvis.allowScopedModels') }}</span>
+          <ToggleSwitch
+            v-model="allowScopedModels"
+            input-id="allow-scoped-models"
+            :disabled="!session.isOwner || busy"
+          />
+        </label>
+        <p v-if="!session.isOwner" class="text-xs text-muted-color">{{ t('admin.jarvis.allowScopedModelsOwnerOnly') }}</p>
         <div class="flex flex-wrap gap-2">
           <Button type="submit" :label="t('admin.jarvis.save')" :loading="busy" />
           <Button
@@ -159,6 +174,9 @@ async function test() {
           />
         </div>
         <Message v-if="result?.ok" severity="success" :closable="false">{{ t('admin.jarvis.testOk') }}</Message>
+        <Message v-else-if="result && result.toolsSupported === false && (!result.error || result.error === 'tools not supported')" severity="error" :closable="false">
+          {{ t('admin.jarvis.toolsNotSupported') }}
+        </Message>
         <Message v-else-if="result" severity="error" :closable="false">
           {{ t('admin.jarvis.testFailed', { error: result.error ?? '' }) }}
         </Message>

@@ -79,6 +79,11 @@ export const router = createRouter({
               name: 'account-history',
               component: () => import('@/features/account/pages/HistoryPage.vue'),
             },
+            {
+              path: 'jarvis',
+              name: 'account-jarvis',
+              component: () => import('@/features/account/pages/AccountJarvisPage.vue'),
+            },
             // "Moje aplikacje": HomeMix add-ons on my account (docs/homemix.md).
             // "Moje aplikacje" moved to "Aplikacje" on the main bar (2.4.1, U7).
             { path: 'mix', name: 'account-mix', redirect: { name: 'my-apps' } },

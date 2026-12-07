@@ -24,6 +24,7 @@ import {
   serializeToolSources,
   type AssistantToolSource,
 } from '../assistantFlags'
+import HouseholdModelSection from './HouseholdModelSection.vue'
 import { assistantKeys, devicesApi, type AssistantAccessLevel, type HouseholdAssistant } from '../api'
 
 // Left column of the JARVIS tab: household assistant settings (Guest/Member read-only, Admin+ edit).
@@ -166,6 +167,7 @@ function submitForm() {
 </script>
 
 <template>
+  <div class="flex flex-col gap-6">
   <Card>
     <template #title>{{ t('jarvis.assistant.title') }}</template>
     <template #subtitle>{{ t('jarvis.assistant.subtitle') }}</template>
@@ -314,4 +316,10 @@ function submitForm() {
       </form>
     </template>
   </Card>
+  <Card>
+    <template #content>
+      <HouseholdModelSection :household-id="householdId" :can-edit="canEdit" />
+    </template>
+  </Card>
+  </div>
 </template>
