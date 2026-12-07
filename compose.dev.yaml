@@ -318,6 +318,7 @@ services:
       Jarvis__AuthUrl: "http://auth:8080"
       # HomeMix's event catalog for automations (household-events 2.18); its internal secret is JARVIS_CLIENT_SECRET (homemix service above).
       Jarvis__HomeMixUrl: "http://homemix:8080"
+      Jarvis__DevicesUrl: "http://devices:8080"
       Jarvis__Plugins: ${HOMEAPPS_PLUGINS:-}
       Jarvis__PluginUrl: "http://{id}:8080"
       # appsettings.Development.json sends these to Rider's ports; in a container the plugins' own containers answer.

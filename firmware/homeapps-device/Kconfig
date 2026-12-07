@@ -11,6 +11,12 @@ menu "HomeApps device"
     config HOMEAPPS_RESET_BUTTON_GPIO
         int "Button GPIO (-1 = none): hold 2 s and release reopens setup, hold 5 s factory resets"
         default -1
+    config HOMEAPPS_WIFI_MAX_TX_POWER
+        int "Wi-Fi maximum transmit power in station mode (0.25 dBm steps, 0 = leave unchanged)"
+        default 0
+        range 0 84
+        help
+            8 to 84 (2 to 21 dBm). Some small boards (ESP32-C3 SuperMini) connect more reliably at 34 (8.5 dBm).
     config HOMEAPPS_INSECURE_HTTP
         bool "Allow plain http (INSECURE)"
         default n

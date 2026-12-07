@@ -32,3 +32,4 @@ homemix/official/dist/
 # Per-run files of the agent teams and parallel developer worktrees
 .agents/runs/
 .worktrees/
+__pycache__/

@@ -3,5 +3,9 @@ description: "Connects an ESP32 to HomeApps: Wi-Fi setup portal, pairing, descri
 url: https://github.com/Qwerex56/HomeApps
 targets: [esp32s3, esp32c3, esp32c6]
 dependencies:
-  idf: ">=5.2,<6.0"
+  idf: ">=5.2,<7.0"
   espressif/esp_websocket_client: "^1.2.0"
+  espressif/cjson:
+    version: "^1.7.18"
+    rules:
+      - if: "idf_version >=6.0"

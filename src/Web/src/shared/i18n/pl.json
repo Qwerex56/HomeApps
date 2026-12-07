@@ -1144,6 +1144,7 @@
     },
     "state": {
       "online": "Połączone",
+      "sleepy": "Aktywne (usypia)",
       "offline": "Rozłączone",
       "silent": "Urządzenie zaginęło",
       "lowBattery": "Niska bateria ({battery}%)",

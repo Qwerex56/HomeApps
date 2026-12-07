@@ -14,7 +14,12 @@
 #include "esp_websocket_client.h"
 #include "esp_crt_bundle.h"
 #include "esp_tls.h"
+#include "esp_idf_version.h"
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+#include "psa/crypto.h"   /* mbedTLS 4 dropped the public mbedtls_sha256() */
+#else
 #include "mbedtls/sha256.h"
+#endif
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #include "nvs_flash.h"
@@ -59,7 +64,15 @@ static struct {
 
 /* ---------- small helpers ---------- */
 
-static bool clock_synced(void) { return time(NULL) > 1700000000; }
+/* The clock is trusted after an SNTP sync in this boot, or after a deep sleep wake (the RTC kept time). A reset or a flash keeps
+ * the old time without counting the minutes the chip was stopped, so before the sync events carry no "at". */
+static volatile bool sntp_synced;
+static void on_time_sync(struct timeval *tv) { (void)tv; sntp_synced = true; }
+static bool clock_synced(void)
+{
+    if (time(NULL) <= 1700000000) return false;
+    return sntp_synced || esp_reset_reason() == ESP_RST_DEEPSLEEP;
+}
 
 static int backoff_ms(int attempt, int retry_after_s)
 {
@@ -100,7 +113,12 @@ static int tofu_verify(void *ctx, mbedtls_x509_crt *crt, int depth, uint32_t *fl
     (void)ctx;
     if (depth != 0) { *flags = 0; return 0; }
     unsigned char h[32];
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+    size_t hl;
+    if (psa_hash_compute(PSA_ALG_SHA_256, crt->raw.p, crt->raw.len, h, sizeof(h), &hl) != PSA_SUCCESS) return MBEDTLS_ERR_X509_CERT_VERIFY_FAILED;
+#else
     mbedtls_sha256(crt->raw.p, crt->raw.len, h, 0);
+#endif
     char hex[72];
     for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02X", h[i]);
     if (!S.store.fingerprint[0]) {
@@ -148,6 +166,7 @@ static int http_json(const char *path, const char *bearer, const char *body, htt
     c.skip_cert_common_name_check = true;
     c.crt_bundle_attach = tofu_attach;
 #endif
+    if (bearer) c.buffer_size_tx = 2560;   /* one header must fit the buffer (default 512) or the request is never finished; token up to 2047 */
     esp_http_client_handle_t h = esp_http_client_init(&c);
     if (!h) return -1;
     esp_http_client_set_header(h, "Content-Type", "application/json");
@@ -342,6 +361,27 @@ esp_err_t homeapps_send_status(int battery_percent, float voltage, const char *e
     return send_frame(f);
 }
 
+/* The /devices/report answer is {"results":[...],"settings":{...}|null}: control values a member set while the device slept.
+ * Each one goes to on_set like a link `set`; the device confirms by reporting the applied value in its next `state`. */
+static void apply_report_settings(const char *body)
+{
+    if (!body || !S.cfg.on_set) return;
+    cJSON *root = cJSON_Parse(body);
+    const cJSON *settings = root ? cJSON_GetObjectItem(root, "settings") : NULL;
+    if (cJSON_IsObject(settings)) {
+        const cJSON *item;
+        cJSON_ArrayForEach(item, settings) {
+            char *vjson = cJSON_PrintUnformatted(item);
+            if (vjson && item->string) {
+                esp_err_t e = S.cfg.on_set(item->string, vjson, S.cfg.user);
+                if (e != ESP_OK) ESP_LOGW(TAG, "Setting %s=%s refused (%s)", item->string, vjson, esp_err_to_name(e));
+            }
+            free(vjson);
+        }
+    }
+    cJSON_Delete(root);
+}
+
 esp_err_t homeapps_flush(void)
 {
     xSemaphoreTake(S.lock, portMAX_DELAY);
@@ -370,6 +410,7 @@ esp_err_t homeapps_flush(void)
             memmove(S.queue, S.queue + n, sizeof(S.queue[0]) * (S.queued - n));
             S.queued -= n;
             xSemaphoreGive(S.lock);
+            apply_report_settings(out.body);
             result = ESP_OK; free(out.body);
             break;
         }
@@ -498,7 +539,8 @@ static void link_task(void *arg)
             snprintf(url, sizeof(url), "%s://%s/devices/link", !strncmp(S.store.base_url, "https", 5) ? "wss" : "ws", rest);
         }
         snprintf(headers, sizeof(headers), "Authorization: Bearer %s\r\n", S.token);
-        esp_websocket_client_config_t c = { .uri = url, .headers = headers, .disable_auto_reconnect = true, .network_timeout_ms = 15000 };
+        esp_websocket_client_config_t c = { .uri = url, .headers = headers, .disable_auto_reconnect = true, .network_timeout_ms = 15000,
+            .buffer_size = 4096 };   /* the handshake with the Bearer header must fit (default 1024); token up to 2047 */
 #if defined(CONFIG_HOMEAPPS_TLS_BUNDLE)
         c.crt_bundle_attach = esp_crt_bundle_attach;
 #elif defined(CONFIG_HOMEAPPS_TLS_PINNED_CA)
@@ -603,7 +645,14 @@ static esp_err_t wifi_connect(void)
     strlcpy((char *)w.sta.password, S.store.wifi_password, sizeof(w.sta.password));
     esp_wifi_set_mode(WIFI_MODE_STA);
     esp_wifi_set_config(WIFI_IF_STA, &w);
-    return esp_wifi_start();
+    esp_err_t e = esp_wifi_start();
+#if CONFIG_HOMEAPPS_WIFI_MAX_TX_POWER > 0
+    if (e == ESP_OK) {   /* only accepted once Wi-Fi is started */
+        esp_err_t pe = esp_wifi_set_max_tx_power(CONFIG_HOMEAPPS_WIFI_MAX_TX_POWER);
+        ESP_LOGI(TAG, "Wi-Fi max TX power %d (0.25 dBm): %s", CONFIG_HOMEAPPS_WIFI_MAX_TX_POWER, esp_err_to_name(pe));
+    }
+#endif
+    return e;
 }
 
 esp_err_t homeapps_start(const homeapps_config_t *config)
@@ -646,11 +695,12 @@ esp_err_t homeapps_start(const homeapps_config_t *config)
 
     esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
     esp_sntp_setservername(0, CONFIG_HOMEAPPS_SNTP_SERVER);
+    sntp_set_time_sync_notification_cb(on_time_sync);
     esp_sntp_init();
     for (int i = 0; i < 100 && !clock_synced(); i++) vTaskDelay(pdMS_TO_TICKS(100)); /* events without "at" wait for SNTP */
 
     if (!S.store.secret[0] && pair(config->descriptor->sleepy ? 4 : 0) != ESP_OK) return ESP_ERR_TIMEOUT;
     S.started = true;
-    if (!config->descriptor->sleepy) xTaskCreate(link_task, "ha_link", 8192, NULL, 5, NULL);
+    if (!config->descriptor->sleepy) xTaskCreate(link_task, "ha_link", 12288, NULL, 5, NULL);
     return ESP_OK;
 }

@@ -5,6 +5,34 @@ Powiązane: `specs/household-jarvis-devices.md` (H-0..H-9 zrobione), `docs/devic
 `firmware/homeapps-device/` (komponent ESP-IDF z H-6), `firmware/examples/weather-station/`.
 Repo: **HomeApps** (reguła: urządzenia i firmware zostają w rdzeniu).
 
+## 0a. Stan na 2026-12-06 (master 9988c2f, wersja 3.1.1)
+
+Od 1 grudnia nic w firmware ani w Devices poza szyną zdarzeń (3.1.0): `device.went_silent`, `device.paired`,
+`device.removed` trafiają na szynę i do Automatyzacji, więc „milczy” z testu da się też liczyć z historii szyny.
+Luki z sekcji 0 są **bez zmian**: komponent nie czyta `settings`, power lab nie ma kontrolki interwału ani light
+sleep, `CONFIG_NVS_ENCRYPTION=y` nadal w `firmware/tests/c3-power-lab/sdkconfig.defaults`, płytka nie flashowana,
+tabela w `docs/c3-power-lab.md` pusta. Następny krok bez zmian: **E-1b** (tylko firmware).
+
+E1-E9 rozstrzygnięte 2026-12-07 (sekcja 10). Zostały: zgoda na E-1b i light sleep w E-1b.
+
+## 0. Stan na 2026-12-01 (master b5b5996)
+
+Większa część planu weszła w `jarvis-desktop-rework` (ADR D12, etapy S2 i S3):
+
+| Punkt planu | Stan |
+| --- | --- |
+| E-2 ustawienia dla śpiących (serwer + Web) | ✅ `b844fcb`..`962dc7c`: `/devices/report` zwraca `{results, settings}`, `pendingSettings` w API i SSE, w UI „Czeka na urządzenie” |
+| E-0 aplikacja testowa | ✅ częściowo `c19e6f5`: `firmware/tests/c3-power-lab/`, losowe temp/wilgotność/ciśnienie/bateria, tryby deep / modem / bez oszczędzania, CI buduje na C3 (zielone); `docs/c3-power-lab.md` z tabelą metryk i procedurą PPK2 |
+| Komponent: odbiór `settings` z odpowiedzi raportu | ❌ `homeapps_flush()` ignoruje ciało odpowiedzi, `on_set` nie jest wołany: śpiące urządzenie nigdy nie dostanie ustawienia |
+| Kontrolka interwału w power lab | ❌ brak kontrolek i `on_set`, okres tylko z Kconfig |
+| Tryb light sleep (P3), zdarzenia `cycle`/`boot`, eksport CSV | ❌ brak (log szeregowy `wake_to_send_ms` zamiast zdarzeń) |
+| Szyfrowanie NVS na płytce testowej (E7) | ⚠️ włączone w `sdkconfig.defaults` power lab: pierwszy flash wypala eFuse (nieodwracalne) |
+| Build na prawdziwej płytce | ⚠️ tylko CI, nigdy nie flashowane |
+
+Brakujący etap **E-1b** (mały, tylko firmware): odczyt `settings` w `homeapps_flush()` → `on_set`, kontrolka
+`interval_s` w power lab z zapisem w RTC/NVS, wyłączenie NVS encryption w power lab, opcjonalnie light sleep i
+zdarzenie `cycle`.
+
 ## 1. Cel
 
 Pierwsze prawdziwe urządzenie na prawdziwej płytce. Tani ESP32-C3:
@@ -112,6 +140,7 @@ Interwał raportu 60 s, chyba że napisano inaczej.
 | P5 | Deep sleep długi | `/report` | 300 s, potem 900 s | jak P4; liczy się czas wybudzenia i prąd średni |
 | P6 | Zmiana interwału w locie | oba | P2 i P5, zmiana 60 → 10 → 300 z aplikacji | opóźnienie zastosowania, brak fałszywego „milczy” po wydłużeniu |
 | P7 | Zakłócenia | oba | wyłączenie routera na 5 min, restart Devices, zasięg graniczny (RSSI < -80) | powrót bez ręcznej pomocy, backoff zgodny z protokołem |
+| P8 | Telefon jako hotspot | oba | bez zmian w firmware: hotspot 2,4 GHz telefonu wpisany w setup; P2 i P5 przez hotspot, potem hotspot wyłączony na 5 min | działa jak domowe Wi-Fi, wyższy RSSI/czas cyklu do zanotowania; po wyłączeniu „milczy” po 2,5 okresu, po włączeniu wraca sam |
 
 Mierzymy:
 
@@ -153,31 +182,30 @@ Wg reguły z planu urządzeń: każdy etap na własnej gałęzi, PR do właścic
 
 ## 10. Otwarte decyzje (z rekomendacją)
 
-- **E1 Płytka.** Jaką płytkę C3 masz? *Rekomendacja:* ESP32-C3 DevKitM-1 albo SuperMini; do pomiarów prądu
-  druga sztuka z odciętą diodą zasilania.
-- **E2 Jak śpiące urządzenie dostaje ustawienie?**
+- **E1 Płytka. ✅ DECYZJA 2026-12-07: ESP32-C3 SuperMini.** Uwaga: dioda zasilania i LDO zawyżają prąd w deep sleep; do liczb bateryjnych zasilać 3V3 bezpośrednio (PPK2) albo odciąć diodę; flash 4 MB, antena ceramiczna (słabszy zasięg, notować RSSI).
+- **E2 Jak śpiące urządzenie dostaje ustawienie? ✅ DECYZJA 2026-12-07: B** (serwer i Web już to mają od `b844fcb`; brakuje tylko odczytu w komponencie, E-1b).
   A: wcale (zmiana interwału tylko w trybach połączonych, zero pracy na serwerze);
   **B (rekomendacja): ostatnia wartość per kontrolka czeka na serwerze i wraca w odpowiedzi na raport** (to nie
   kolejka poleceń, tylko „stan żądany”; urządzenie potwierdza nowym `state`);
   C: osobne `GET` co wybudzenie (dodatkowe połączenie TLS, więcej prądu).
   B domyka też odłożony punkt „kolejka poleceń dla uśpionych urządzeń”. Kształt odpowiedzi (dziś tablica wyników)
   ustali `/spec-debate`.
-- **E3 Interwał a heartbeat.** Jeśli urządzenie raportuje rzadziej niż `heartbeat`, serwer uzna je za milczące.
+- **E3 Interwał a heartbeat. ✅ DECYZJA 2026-12-07: rekomendacja** (`maximum` = `heartbeat`). Jeśli urządzenie raportuje rzadziej niż `heartbeat`, serwer uzna je za milczące.
   *Rekomendacja:* `maximum` kontrolki = `heartbeat` z deskryptora (serwer bez zmian). Alternatywa: serwer
   traktuje standardową kontrolkę `report_interval` jako okres heartbeatu (więcej pracy, ale czulsze wykrywanie).
-- **E4 Przełączanie trybów.** *Rekomendacja:* tryb w Kconfig, każdy scenariusz to osobne parowanie i osobne
+- **E4 Przełączanie trybów. ✅ DECYZJA 2026-12-07: tryb w Kconfig** (osobne parowanie na scenariusz). *Rekomendacja:* tryb w Kconfig, każdy scenariusz to osobne parowanie i osobne
   urządzenie w aplikacji. Alternatywa: tryb zmieniany z aplikacji w locie, co wymaga podmiany deskryptora bez `hello`.
-- **E5 Gdzie testujemy.** *Rekomendacja:* E-1 najpierw lokalny dev (szybkie poprawki), potem P1-P7 na prod
+- **E5 Gdzie testujemy. ✅ DECYZJA 2026-12-07: najpierw lokalny dev**, potem prod. *Rekomendacja:* E-1 najpierw lokalny dev (szybkie poprawki), potem P1-P7 na prod
   `home-apps.dev`, bo Cloudflare Tunnel jest częścią prawdziwej ścieżki (limity bezczynnego WS).
-- **E6 Pomiar prądu.** *Rekomendacja:* tani miernik USB (pomiar względny) + czasy z `cycle`; Nordic PPK2 albo
+- **E6 Pomiar prądu. ✅ DECYZJA 2026-12-07: miernik USB właściciela** (pomiar względny; `docs/c3-power-lab.md` zakłada PPK2, do dopisania procedura z miernikiem w E-1b). *Rekomendacja:* tani miernik USB (pomiar względny) + czasy z `cycle`; Nordic PPK2 albo
   INA219 tylko jeśli chcesz realnych µA w deep sleep i prognozy baterii.
-- **E7 Szyfrowanie NVS.** *Rekomendacja:* wyłączone na płytce testowej (eFuse jest nieodwracalne).
-- **E8 Dane.** *Rekomendacja:* losowe z dryfem, jak prosiłeś; opcjonalnie DHT11 za przełącznikiem Kconfig, skoro
+- **E7 Szyfrowanie NVS. ✅ DECYZJA 2026-12-07: opcja w Kconfig power lab, domyślnie wyłączona** (usunąć `CONFIG_NVS_ENCRYPTION=y` z `sdkconfig.defaults`, włączenie świadomie w menuconfig). *Rekomendacja:* wyłączone na płytce testowej (eFuse jest nieodwracalne).
+- **E8 Dane. ✅ DECYZJA 2026-12-07: losowe z dryfem, bez DHT11** (dziś power lab losuje bez dryfu, zmiana w E-1b). *Rekomendacja:* losowe z dryfem, jak prosiłeś; opcjonalnie DHT11 za przełącznikiem Kconfig, skoro
   i tak go masz.
-- **E9 Token przy każdym raporcie.** *Rekomendacja:* najpierw zmierzyć w P4; optymalizacja (token w RTC) jako
+- **E9 Token przy każdym raporcie. ✅ DECYZJA 2026-12-07: rekomendacja** (najpierw pomiar). *Rekomendacja:* najpierw zmierzyć w P4; optymalizacja (token w RTC) jako
   osobny mały etap tylko jeśli koszt wyjdzie duży.
 
 ## 11. Poza zakresem
 
-Prawdziwe czujniki pogodowe i obudowa, BLE/telefon jako most (to plan aplikacji desktop/telefonu), audio i wake
+Prawdziwe czujniki pogodowe i obudowa, BLE/telefon jako most (`docs/ble-bridge.md`; osobny plan razem z aplikacją telefonu, etapy P-1/P-2 reworku desktopu, po pomiarach Wi-Fi; hotspot jest w P8), audio i wake
 word, OTA, szyfrowanie flash i secure boot, akcje urządzeń w komponencie.
