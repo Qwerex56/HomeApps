@@ -64,7 +64,15 @@ static struct {
 
 /* ---------- small helpers ---------- */
 
-static bool clock_synced(void) { return time(NULL) > 1700000000; }
+/* The clock is trusted after an SNTP sync in this boot, or after a deep sleep wake (the RTC kept time). A reset or a flash keeps
+ * the old time without counting the minutes the chip was stopped, so before the sync events carry no "at". */
+static volatile bool sntp_synced;
+static void on_time_sync(struct timeval *tv) { (void)tv; sntp_synced = true; }
+static bool clock_synced(void)
+{
+    if (time(NULL) <= 1700000000) return false;
+    return sntp_synced || esp_reset_reason() == ESP_RST_DEEPSLEEP;
+}
 
 static int backoff_ms(int attempt, int retry_after_s)
 {
@@ -687,6 +695,7 @@ esp_err_t homeapps_start(const homeapps_config_t *config)
 
     esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
     esp_sntp_setservername(0, CONFIG_HOMEAPPS_SNTP_SERVER);
+    sntp_set_time_sync_notification_cb(on_time_sync);
     esp_sntp_init();
     for (int i = 0; i < 100 && !clock_synced(); i++) vTaskDelay(pdMS_TO_TICKS(100)); /* events without "at" wait for SNTP */
 
