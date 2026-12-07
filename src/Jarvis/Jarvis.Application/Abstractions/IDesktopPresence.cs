@@ -2,7 +2,7 @@ namespace Jarvis.Application.Abstractions;
 
 /// <summary>
 /// Which person's computer is connected as a model right now (jarvis-model-per-scope 2.12). A tiny seam: the settings API
-/// reads it, the tunnel stage replaces <c>NoDesktopPresence</c> with the real registry.
+/// reads it, the real registry is <c>DesktopModelRegistry</c>.
 /// </summary>
 public interface IDesktopPresence
 {

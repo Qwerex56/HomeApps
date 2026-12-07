@@ -8,6 +8,7 @@ using Jarvis.Infrastructure.Brain;
 using Jarvis.Infrastructure.Events;
 using Jarvis.Infrastructure.Gateway;
 using Jarvis.Infrastructure.Jobs;
+using Jarvis.Infrastructure.ModelLink;
 using Jarvis.Infrastructure.Persistence;
 using Jarvis.Infrastructure.Tools;
 using Jarvis.Infrastructure.Voice;
@@ -73,8 +74,9 @@ public static class DependencyInjection
                 UseCookies = false,
                 ConnectCallback = SsrfGuard.ConnectGuarding(SelfHosts(configuration)),
             });
-        services.AddSingleton<IDesktopModelTunnel, NoDesktopModelTunnel>();
-        services.AddSingleton<IDesktopPresence, NoDesktopPresence>();
+        services.AddSingleton<DesktopModelRegistry>();
+        services.AddSingleton<IDesktopModelTunnel>(sp => sp.GetRequiredService<DesktopModelRegistry>());
+        services.AddSingleton<IDesktopPresence>(sp => sp.GetRequiredService<DesktopModelRegistry>());
         services.AddScoped<IScopedModelCleanup, ScopedModelCleanup>();
         services.AddScoped<ScopedLlmSettingsService>();
         services.AddScoped<IModelChainResolver, ModelChainResolver>();
