@@ -247,6 +247,11 @@
       "llm_model": "Podaj nazwę modelu.",
       "llm_timeout": "Limit czasu musi mieć od 1 do 120 sekund.",
       "llm_length": "Adres, nazwa modelu albo klucz są za długie.",
+      "llm_ssrf_blocked": "Ten adres jest niedostępny dla modeli domu i konta.",
+      "scoped_models_disabled": "Owner serwera wyłączył własne modele.",
+      "llm_desktop_member_invalid": "Wskazana osoba nie jest członkiem tego domu.",
+      "consent_not_found": "Brak prośby o zgodę na użycie komputera w tym domu.",
+      "household_not_found": "Nie ma takiego domu.",
       "llm_key_required": "Adres wskazuje inny serwer: wpisz klucz API ponownie, zapisany klucz nie zostanie tam wysłany.",
       "invalid_automation": "Wyzwalacz, warunek albo akcje są nieprawidłowe.",
       "action_never_allowed": "Automatyzacje nigdy nie zmieniają kont ani domów.",
@@ -373,7 +378,40 @@
       "history": "Historia",
       "notifications": "Powiadomienia",
       "devices": "Komputery",
-      "automations": "Automatyzacje"
+      "automations": "Automatyzacje",
+      "jarvis": "JARVIS"
+    },
+    "jarvis": {
+      "title": "JARVIS: mój model",
+      "subtitle": "Własny model JARVIS-a dla Twoich rozmów. Działa od następnej wiadomości.",
+      "mode": "Model",
+      "modes": {
+        "ServerDefault": "Model serwera",
+        "ExternalProvider": "Własny dostawca",
+        "MyDesktop": "Mój komputer"
+      },
+      "connected": "Połączono",
+      "offline": "Offline",
+      "baseUrl": "Adres API (https)",
+      "baseUrlHttps": "Adres musi zaczynać się od https://.",
+      "modelName": "Nazwa modelu",
+      "apiKey": "Klucz API",
+      "keyKept": "Klucz jest zapisany (zostaw puste, by go zachować)",
+      "timeout": "Limit czasu (sekundy)",
+      "test": "Testuj",
+      "testOk": "Model odpowiada.",
+      "testFailed": "Model nie odpowiada: {error}",
+      "toolsNotSupported": "Model nie obsługuje wywoływania narzędzi",
+      "disabledBanner": "Owner serwera wyłączył własne modele",
+      "saved": "Zapisano ustawienia modelu",
+      "requestsTitle": "Prośby domów o Twój komputer",
+      "noRequests": "Brak próśb o Twój komputer",
+      "requestFrom": "Dom {household}",
+      "approve": "Akceptuj",
+      "reject": "Odrzuć",
+      "revoke": "Cofnij zgodę",
+      "revokeTitle": "Cofnąć zgodę?",
+      "revokeText": "Dom przestanie używać Twojego komputera jako modelu, a JARVIS wróci do kolejnego modelu."
     },
     "profile": {
       "title": "Profil",
@@ -581,7 +619,10 @@
       "saved": "Zapisano ustawienia JARVIS-a",
       "test": "Testuj połączenie",
       "testOk": "Model odpowiada.",
-      "testFailed": "Model nie odpowiada: {error}"
+      "testFailed": "Model nie odpowiada: {error}",
+      "toolsNotSupported": "Model nie obsługuje wywoływania narzędzi",
+      "allowScopedModels": "Pozwól domom i kontom używać własnych modeli",
+      "allowScopedModelsOwnerOnly": "Tylko Owner serwera może zmienić to ustawienie."
     },
     "about": {
       "title": "O serwerze",
@@ -1085,6 +1126,43 @@
       "NeedsConfirmation": "Czeka na potwierdzenie",
       "Denied": "Anulowane",
       "Expired": "Wygasło"
+    },
+    "model": {
+      "title": "Model JARVIS-a",
+      "loadFailed": "Nie udało się pobrać ustawień modelu.",
+      "activeServer": "Model serwera",
+      "activeHousehold": "Model domu: {model}",
+      "activeHouseholdDesktop": "Komputer członka domu: {model}",
+      "mode": "Model",
+      "modes": {
+        "ServerDefault": "Model serwera (domyślnie)",
+        "ExternalProvider": "Własny dostawca",
+        "MemberDesktop": "Komputer członka domu"
+      },
+      "baseUrl": "Adres API (https)",
+      "baseUrlHttps": "Adres musi zaczynać się od https://.",
+      "modelName": "Nazwa modelu",
+      "apiKey": "Klucz API",
+      "keyKept": "Klucz jest zapisany (zostaw puste, by go zachować)",
+      "timeout": "Limit czasu (sekundy)",
+      "desktopUser": "Członek domu",
+      "desktopUserPlaceholder": "Wybierz członka domu",
+      "consent": {
+        "None": "Brak prośby",
+        "Pending": "Oczekuje na zgodę",
+        "Approved": "Zaakceptowano",
+        "Revoked": "Cofnięto"
+      },
+      "consentOf": "{status}: {name}",
+      "desktopOnline": "Komputer połączony",
+      "desktopOffline": "Komputer offline",
+      "onlyHouseholdOrServer": "W tym domu tylko model domu i serwera",
+      "test": "Testuj",
+      "testOk": "Model odpowiada.",
+      "testFailed": "Model nie odpowiada: {error}",
+      "toolsNotSupported": "Model nie obsługuje wywoływania narzędzi",
+      "disabledBanner": "Owner serwera wyłączył własne modele",
+      "saved": "Zapisano ustawienia modelu"
     },
     "assistant": {
       "title": "JARVIS domu",
