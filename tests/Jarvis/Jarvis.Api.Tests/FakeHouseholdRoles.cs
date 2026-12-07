@@ -21,6 +21,10 @@ internal sealed class FakeHouseholdRoles : IHouseholdRoles
     public Task<string?> GetNameAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
         Task.FromResult<string?>(Set.ContainsKey((householdId, userId)) ? "Ala" : null);
 
+    public Task<string?> GetHouseholdNameAsync(Guid householdId, CancellationToken cancellationToken) => Down
+        ? throw new HouseholdRolesUnavailableException()
+        : Task.FromResult<string?>("Dom Kowalskich");
+
     public void Forget(Guid householdId)
     {
     }

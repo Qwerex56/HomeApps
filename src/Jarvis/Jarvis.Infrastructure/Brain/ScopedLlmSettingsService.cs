@@ -119,8 +119,17 @@ public sealed class ScopedLlmSettingsService(
         await db.SaveChangesAsync(cancellationToken);
         if (notify)
         {
-            // Jarvis does not know the household's name: the frame carries it empty.
-            await presence.NotifyConsentRequestAsync(row.DesktopUserId!.Value, householdId, string.Empty, cancellationToken);
+            // The name is a nicety: the save never fails for it.
+            var householdName = string.Empty;
+            try
+            {
+                householdName = await roles.GetHouseholdNameAsync(householdId, cancellationToken) ?? string.Empty;
+            }
+            catch (HouseholdRolesUnavailableException)
+            {
+            }
+
+            await presence.NotifyConsentRequestAsync(row.DesktopUserId!.Value, householdId, householdName, cancellationToken);
         }
 
         return await HouseholdViewAsync(row, householdId, true, cancellationToken);

@@ -33,6 +33,43 @@ internal sealed partial class HouseholdsRoles(
     public async Task<string?> GetNameAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
         (await MembersAsync(householdId, cancellationToken)).TryGetValue(userId, out var member) ? member.Name ?? member.DisplayName : null;
 
+    public async Task<string?> GetHouseholdNameAsync(Guid householdId, CancellationToken cancellationToken)
+    {
+        var key = (nameof(HouseholdsRoles) + "Name", householdId);
+        if (cache.TryGetValue(key, out string? known))
+        {
+            return known;
+        }
+
+        string? name;
+        try
+        {
+            var settings = options.Value;
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{settings.HouseholdsUrl.TrimEnd('/')}/internal/v1/households/{householdId}");
+            request.Headers.Add("X-Client-Id", settings.ClientId);
+            request.Headers.Add("X-Client-Secret", settings.ClientSecret);
+            using var http = clients.CreateClient(HttpClientName);
+            using var response = await http.SendAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                name = null;
+            }
+            else
+            {
+                response.EnsureSuccessStatusCode();
+                name = (await response.Content.ReadFromJsonAsync<NameView>(Json, cancellationToken))?.Name;
+            }
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            LogUnreadable(householdId, exception);
+            throw new HouseholdRolesUnavailableException();
+        }
+
+        cache.Set(key, name, Lifetime);
+        return name;
+    }
+
     public async Task<IReadOnlyList<Guid>> ListAdminsAsync(Guid householdId, CancellationToken cancellationToken) =>
         [.. (await MembersAsync(householdId, cancellationToken)).Where(m => m.Value.Role >= HouseholdRole.Admin).Select(m => m.Key)];
 
@@ -88,6 +125,8 @@ internal sealed partial class HouseholdsRoles(
 
         return members;
     }
+
+    private sealed record NameView(string? Name);
 
     private sealed record Cached(IReadOnlyDictionary<Guid, View>? Members);
 
