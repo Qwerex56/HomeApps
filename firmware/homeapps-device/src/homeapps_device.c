@@ -531,7 +531,8 @@ static void link_task(void *arg)
             snprintf(url, sizeof(url), "%s://%s/devices/link", !strncmp(S.store.base_url, "https", 5) ? "wss" : "ws", rest);
         }
         snprintf(headers, sizeof(headers), "Authorization: Bearer %s\r\n", S.token);
-        esp_websocket_client_config_t c = { .uri = url, .headers = headers, .disable_auto_reconnect = true, .network_timeout_ms = 15000 };
+        esp_websocket_client_config_t c = { .uri = url, .headers = headers, .disable_auto_reconnect = true, .network_timeout_ms = 15000,
+            .buffer_size = 4096 };   /* the handshake with the Bearer header must fit (default 1024); token up to 2047 */
 #if defined(CONFIG_HOMEAPPS_TLS_BUNDLE)
         c.crt_bundle_attach = esp_crt_bundle_attach;
 #elif defined(CONFIG_HOMEAPPS_TLS_PINNED_CA)
