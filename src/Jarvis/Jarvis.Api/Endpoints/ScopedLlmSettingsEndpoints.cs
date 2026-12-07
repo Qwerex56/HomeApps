@@ -1,5 +1,6 @@
 using FluentResults;
 using HomeApps.BuildingBlocks.Api.Assistant;
+using HomeApps.BuildingBlocks.Api.Auth;
 using HomeApps.BuildingBlocks.Api.Endpoints;
 using HomeApps.BuildingBlocks.Api.Results;
 using HomeApps.BuildingBlocks.Application.Abstractions;
@@ -16,7 +17,11 @@ internal sealed class ScopedLlmSettingsEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        var api = app.MapVersionedGroup("/jarvis/api").MapGroup(string.Empty).WithTags("JARVIS").RequireFirstParty().DenyAssistant();
+        var api = app.MapVersionedGroup("/jarvis/api").MapGroup(string.Empty).WithTags("JARVIS").RequireFirstParty().DenyAssistant()
+            .AddEndpointFilter(async (context, next) =>
+                context.HttpContext.User.HasClaim(c => c.Type == ClaimNames.Household)
+                    ? Results.StatusCode(StatusCodes.Status403Forbidden)
+                    : await next(context));
 
         var home = api.MapGroup("/households/{householdId:guid}/llm-settings");
         home.MapGet("/", async (Guid householdId, ICurrentUser user, ScopedLlmSettingsService service, CancellationToken ct) =>

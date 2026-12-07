@@ -208,15 +208,10 @@ public sealed class ScopedSettingsApiTests(JarvisFactory factory)
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(route, new { mode = "ServerDefault" })).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(route + "/test", null)).StatusCode);
 
-            // A satellite is no member of any household: it is turned away there (the account route is open to it, see the report).
-            if (route.EndsWith("/account/llm-settings", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            Assert.True((int)(await satellite.GetAsync(route)).StatusCode >= 400);
-            Assert.True((int)(await satellite.PutAsJsonAsync(route, new { mode = "ServerDefault" })).StatusCode >= 400);
-            Assert.True((int)(await satellite.PostAsync(route + "/test", null)).StatusCode >= 400);
+            Assert.Equal(HttpStatusCode.Forbidden, (await satellite.GetAsync(route)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await satellite.PutAsJsonAsync(route, new { mode = "ServerDefault" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await satellite.PostAsync(route + "/test", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await satellite.GetAsync("/jarvis/api/v1/account/llm-settings/desktop-consents")).StatusCode);
         }
     }
 
