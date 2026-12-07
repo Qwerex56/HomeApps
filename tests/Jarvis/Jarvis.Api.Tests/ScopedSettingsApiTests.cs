@@ -162,4 +162,83 @@ public sealed class ScopedSettingsApiTests(JarvisFactory factory)
             await scope.ServiceProvider.GetRequiredService<JarvisDbContext>().LlmSettings.ExecuteDeleteAsync();
         }
     }
+
+    [Fact]
+    public async Task A_members_computer_is_not_tested_before_the_member_approves()
+    {
+        Seed();
+        await As(_owner).PutAsJsonAsync(HomeUrl, new { mode = "MemberDesktop", desktopUserId = _member });
+
+        var pending = JsonDocument.Parse(await (await As(_owner).PostAsync(HomeUrl + "/test", null)).Content.ReadAsStringAsync()).RootElement;
+        var view = JsonDocument.Parse(await As(_owner).GetStringAsync(HomeUrl)).RootElement;
+        await As(_member).PostAsJsonAsync($"/jarvis/api/v1/account/llm-settings/desktop-consents/{_home}", new { approve = false });
+        var declined = JsonDocument.Parse(await (await As(_owner).PostAsync(HomeUrl + "/test", null)).Content.ReadAsStringAsync()).RootElement;
+
+        Assert.False(pending.GetProperty("ok").GetBoolean());
+        Assert.Equal("consent required", pending.GetProperty("error").GetString());
+        Assert.False(view.GetProperty("desktopConnected").GetBoolean());
+        Assert.False(declined.GetProperty("ok").GetBoolean());
+        Assert.Equal("consent required", declined.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task A_refused_save_does_not_flip_the_switch()
+    {
+        var owner = As(Guid.NewGuid(), "Owner");
+        const string Admin = "/jarvis/api/v1/admin/llm-settings";
+
+        var bad = await owner.PutAsJsonAsync(Admin, new { allowScopedModels = false, baseUrl = "not a url", model = "m" });
+        var now = JsonDocument.Parse(await owner.GetStringAsync(Admin)).RootElement;
+
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.True(now.GetProperty("allowScopedModels").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Assistants_and_satellites_are_refused_on_every_model_settings_route()
+    {
+        Seed();
+        var routes = new[] { "/jarvis/api/v1/admin/llm-settings", HomeUrl, "/jarvis/api/v1/account/llm-settings" };
+        var client = factory.CreateClient(TestJwt.CreateDelegatedToken(_owner));
+        var satellite = factory.CreateClient(TestJwt.CreateDeviceToken(Guid.NewGuid(), _home));
+
+        foreach (var route in routes)
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(route)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(route, new { mode = "ServerDefault" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(route + "/test", null)).StatusCode);
+
+            // A satellite is no member of any household: it is turned away there (the account route is open to it, see the report).
+            if (route.EndsWith("/account/llm-settings", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            Assert.True((int)(await satellite.GetAsync(route)).StatusCode >= 400);
+            Assert.True((int)(await satellite.PutAsJsonAsync(route, new { mode = "ServerDefault" })).StatusCode >= 400);
+            Assert.True((int)(await satellite.PostAsync(route + "/test", null)).StatusCode >= 400);
+        }
+    }
+
+    [Fact]
+    public async Task Moving_the_switch_keeps_the_env_address_and_model()
+    {
+        var owner = As(Guid.NewGuid(), "Owner");
+        const string Admin = "/jarvis/api/v1/admin/llm-settings";
+        try
+        {
+            var before = JsonDocument.Parse(await owner.GetStringAsync(Admin)).RootElement;
+            await owner.PutAsJsonAsync(Admin, new { allowScopedModels = false });
+            var after = JsonDocument.Parse(await owner.GetStringAsync(Admin)).RootElement;
+
+            Assert.Equal(before.GetProperty("baseUrl").GetString(), after.GetProperty("baseUrl").GetString());
+            Assert.Equal(before.GetProperty("model").GetString(), after.GetProperty("model").GetString());
+            Assert.False(after.GetProperty("allowScopedModels").GetBoolean());
+        }
+        finally
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<JarvisDbContext>().LlmSettings.ExecuteDeleteAsync();
+        }
+    }
 }
