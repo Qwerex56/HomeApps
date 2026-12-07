@@ -7,7 +7,7 @@ import InputText from 'primevue/inputtext'
 import Tag from 'primevue/tag'
 import ToggleSwitch from 'primevue/toggleswitch'
 import type { Automation, CatalogAction } from '../api'
-import { describeAction, stateOf } from '../flow'
+import { describeAction, flowOf, stateOf } from '../flow'
 
 const props = defineProps<{ automation: Automation; canDecide?: boolean; deciding?: boolean; catalog?: CatalogAction[] }>()
 const emit = defineEmits<{ toggle: [enabled: boolean]; edit: []; history: []; remove: []; decide: [approve: boolean, reason: string | null] }>()
@@ -19,7 +19,7 @@ const reason = ref('')
 
 /** What an admin is asked to approve (2.27): the trigger, the comparisons and every action. */
 const flow = computed(() => {
-  const { trigger, condition, actions, elseActions } = props.automation
+  const { trigger, condition, actions, elseActions } = flowOf(props.automation)
   const window = trigger.timeWindow ? ` ${trigger.timeWindow.from}–${trigger.timeWindow.to}` : ''
   const lines = [`${t('automations.when')}: ${trigger.source} · ${trigger.eventType}${trigger.field ? ` (${trigger.field})` : ''}${window}`]
   if (condition) {

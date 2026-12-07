@@ -16,7 +16,7 @@ import {
   type FlowAction,
   type SaveAutomation,
 } from '../api'
-import { describeAction, isComplete, MY_ACCOUNT, needsConfirmation, parseValue } from '../flow'
+import { describeAction, flowOf, graphOf, isComplete, MY_ACCOUNT, needsConfirmation, parseValue, type FlowForm } from '../flow'
 import ActionEditor from './ActionEditor.vue'
 import ApprovalConfirmDialog from './ApprovalConfirmDialog.vue'
 
@@ -31,7 +31,7 @@ const emit = defineEmits<{ saved: []; cancel: [] }>()
 const { t } = useI18n()
 
 // The editor works on its own copy; it is created anew for every automation.
-const start: Automation | null = props.automation ? (JSON.parse(JSON.stringify(props.automation)) as Automation) : null
+const start: FlowForm | null = props.automation ? (JSON.parse(JSON.stringify(flowOf(props.automation))) as FlowForm) : null
 
 const name = ref(start?.name ?? '')
 const key = (trigger: { source: string; eventType: string; deviceId?: string | null }) =>
@@ -62,12 +62,10 @@ const comparisons: { value: Comparison; label: string }[] = [
 ]
 const operators = computed(() => (['and', 'or'] as const).map((value) => ({ value, label: t(`automations.op.${value}`) })))
 
-function body(confirmActions: boolean): SaveAutomation {
+function current(): FlowForm {
   const scope = props.householdId ? 'Household' : 'Account'
   const trigger = picked.value ?? start?.trigger
   return {
-    scope,
-    householdId: props.householdId,
     name: name.value.trim(),
     trigger: {
       scope,
@@ -83,27 +81,47 @@ function body(confirmActions: boolean): SaveAutomation {
       : null,
     actions: actions.value,
     elseActions: rules.value.length ? elseActions.value : [],
-    confirmActions,
   }
 }
 
-const complete = computed(() => isComplete(body(false)))
+function body(confirmActions: boolean): SaveAutomation {
+  const flow = current()
+  return {
+    scope: props.householdId ? 'Household' : 'Account',
+    householdId: props.householdId,
+    name: flow.name,
+    graph: graphOf(flow),
+    // The manual-run options belong to the editor of AU-1; a save keeps what the automation has.
+    kind: props.automation?.kind,
+    allowMembersToRun: props.automation?.allowMembersToRun,
+    allowGuests: props.automation?.allowGuests,
+    confirmActions,
+    expectedUpdatedAt: props.automation?.updatedAt,
+  }
+}
+
+const complete = computed(() => isComplete(current()))
 const confirming = ref(false)
 const confirmLines = computed(() => [...actions.value, ...elseActions.value].map((a) => describeAction(a, props.catalog.actions)))
 const form = useSubmit()
 
 async function save(confirmed: boolean) {
   const request = body(confirmed)
-  if (!confirmed && needsConfirmation([...request.actions, ...request.elseActions], props.catalog.actions)) {
+  const flow = current()
+  if (!confirmed && needsConfirmation([...flow.actions, ...flow.elseActions], props.catalog.actions)) {
     confirming.value = true
     return
   }
   const ok = await form.submit(
     () => (props.automation ? automationsApi.update(props.automation.id, request) : automationsApi.create(request)),
     (problem) => {
-      const actsOnMyAccount = [...request.actions, ...request.elseActions].some((a) => a.args?.household === MY_ACCOUNT)
+      const actsOnMyAccount = [...flow.actions, ...flow.elseActions].some((a) => a.args?.household === MY_ACCOUNT)
       if (problem.code === 'jarvis.forbidden' && actsOnMyAccount) {
         form.formError.value = t('automations.myAccountForbidden')
+        return true
+      }
+      if (problem.code === 'concurrency.conflict') {
+        form.formError.value = t('automations.conflict')
         return true
       }
       if (problem.code !== 'jarvis.confirmation_required') return false
