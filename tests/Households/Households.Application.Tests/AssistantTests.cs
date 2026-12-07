@@ -3,6 +3,7 @@ using Households.Application.Assistant.GetAssistant;
 using Households.Application.Assistant.GetHouseholdAssistant;
 using Households.Application.Assistant.UpdateAssistant;
 using Households.Application.Households;
+using Households.Application.Households.GetHouseholdName;
 using Households.Application.Members;
 using Households.Domain.Households;
 
@@ -127,5 +128,22 @@ public sealed class AssistantTests
 
         Assert.Equal(new AssistantView(true, "Jarvis", AssistantAccessLevel.Member, AssistantToolSources.Plugins, 14, 3), view);
         Assert.Equal("household.not_found", (await w.Send(new GetHouseholdAssistantQuery(Guid.NewGuid()))).Code());
+    }
+
+    [Fact]
+    public async Task JarvisReadsTheHouseholdNameWithoutBeingAMember()
+    {
+        using var w = new World();
+        var f = await w.Family();
+        w.SignInAs(Guid.NewGuid());
+
+        var found = await w.Send(new GetHouseholdNameQuery(f.Id));
+
+        Assert.True(found.IsSuccess);
+        Assert.False(string.IsNullOrWhiteSpace(found.Value.Name));
+        Assert.Equal("household.not_found", (await w.Send(new GetHouseholdNameQuery(Guid.NewGuid()))).Code());
+        w.SignInAs(f.Owner);
+        await w.Send(new ArchiveHouseholdCommand(f.Id));
+        Assert.Equal("household.not_found", (await w.Send(new GetHouseholdNameQuery(f.Id))).Code());
     }
 }

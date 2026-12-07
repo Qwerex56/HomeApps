@@ -117,6 +117,21 @@ public sealed class ScopedLlmSettingsService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (notify)
+        {
+            // The name is a nicety: the save never fails for it.
+            var householdName = string.Empty;
+            try
+            {
+                householdName = await roles.GetHouseholdNameAsync(householdId, cancellationToken) ?? string.Empty;
+            }
+            catch (HouseholdRolesUnavailableException)
+            {
+            }
+
+            await presence.NotifyConsentRequestAsync(row.DesktopUserId!.Value, householdId, householdName, cancellationToken);
+        }
+
         return await HouseholdViewAsync(row, householdId, true, cancellationToken);
     }
 

@@ -1,3 +1,5 @@
+using Households.Application.Households;
+using Households.Application.Households.GetHouseholdName;
 using System.Security.Cryptography;
 using System.Text;
 using HomeApps.BuildingBlocks.Api.Endpoints;
@@ -29,6 +31,15 @@ internal sealed class InternalEndpoints : IEndpoint
             .AllowAnonymous()
             .WithTags("Internal")
             .Produces<IReadOnlyList<MemberView>>();
+
+        // JARVIS names the household in a consent request to a member's computer.
+        internalApi.MapGet("/households/{id:guid}", async (Guid id, HttpRequest request, IConfiguration configuration, ISender sender, CancellationToken ct) =>
+            Authorized(request, configuration)
+                ? (await sender.Send(new GetHouseholdNameQuery(id), ct)).ToHttpResult()
+                : Results.Unauthorized())
+            .AllowAnonymous()
+            .WithTags("Internal")
+            .Produces<HouseholdNameView>();
 
         // H-2: JARVIS filters a satellite's tools, and caps a person's, by the household's assistant settings.
         internalApi.MapGet("/households/{id:guid}/assistant", async (Guid id, HttpRequest request, IConfiguration configuration, ISender sender, CancellationToken ct) =>
