@@ -228,13 +228,17 @@ export function formatPairingCode(code: string) {
   return plain.length === 8 ? `${plain.slice(0, 4)}-${plain.slice(4)}` : code.toUpperCase()
 }
 
-export type DeviceStatusBadge = 'removed' | 'unpaired' | 'silent' | 'online' | 'offline'
+export type DeviceStatusBadge = 'removed' | 'unpaired' | 'silent' | 'online' | 'sleepy' | 'offline'
 
-/** Where a device stands, for its badge: removed, waiting for its code, silent (missing heartbeat), online or offline. */
+/**
+ * Where a device stands, for its badge: removed, waiting for its code, silent (missing heartbeat), online or offline.
+ * A sleepy device has no live link: once it has reported and is not silent, it is active between its reports.
+ */
 export function deviceState(device: Device): DeviceStatusBadge {
   if (device.removed) return 'removed'
   if (!device.paired) return 'unpaired'
   if (device.state?.silent) return 'silent'
-  return device.online ? 'online' : 'offline'
+  if (device.online) return 'online'
+  return device.descriptor?.sleepy && device.state?.lastStatusAt ? 'sleepy' : 'offline'
 }
 

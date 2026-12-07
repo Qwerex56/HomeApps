@@ -54,6 +54,17 @@ describe('deviceState', () => {
     expect(deviceState(device({ online: true }))).toBe('online')
     expect(deviceState(device({}))).toBe('offline')
   })
+
+  it('shows a sleepy device as active between its reports, not as offline', () => {
+    const sleepy = (state: Partial<NonNullable<Device['state']>>) =>
+      device({
+        descriptor: { sleepy: true } as Device['descriptor'],
+        state: { silent: false, lastStatusAt: '2026-11-18T10:00:00Z', ...state } as Device['state'],
+      })
+    expect(deviceState(sleepy({}))).toBe('sleepy')
+    expect(deviceState(sleepy({ silent: true }))).toBe('silent')
+    expect(deviceState(sleepy({ lastStatusAt: null }))).toBe('offline') // paired, but never reported
+  })
 })
 
 describe('assistantFlags', () => {

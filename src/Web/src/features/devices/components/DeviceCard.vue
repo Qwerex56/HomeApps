@@ -41,6 +41,7 @@ const canSeeEvents = computed(() =>
 const state = computed(() => deviceState(props.device))
 const severity = {
   online: 'success',
+  sleepy: 'success',
   offline: 'secondary',
   silent: 'warn',
   unpaired: 'warn',
