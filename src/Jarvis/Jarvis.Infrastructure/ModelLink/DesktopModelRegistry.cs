@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Net.WebSockets;
+using System.Text.Json.Nodes;
 using Jarvis.Application.Abstractions;
 
 namespace Jarvis.Infrastructure.ModelLink;
@@ -11,15 +13,18 @@ public sealed class DesktopModelRegistry : IDesktopPresence, IDesktopModelTunnel
     /// <summary>A newer connection of the same person replaces the old one.</summary>
     public void Add(Guid userId, DesktopModelConnection connection)
     {
-        var old = default(DesktopModelConnection);
-        _connections.AddOrUpdate(userId, connection, (_, existing) =>
+        while (true)
         {
-            old = existing;
-            return connection;
-        });
-        if (old is not null)
-        {
-            _ = old.CloseAsync();
+            if (_connections.TryAdd(userId, connection))
+            {
+                return;
+            }
+
+            if (_connections.TryGetValue(userId, out var old) && _connections.TryUpdate(userId, connection, old))
+            {
+                _ = old.CloseAsync(WebSocketCloseStatus.PolicyViolation, "replaced");
+                return;
+            }
         }
     }
 
@@ -36,7 +41,25 @@ public sealed class DesktopModelRegistry : IDesktopPresence, IDesktopModelTunnel
     {
         if (_connections.TryRemove(userId, out var connection))
         {
-            _ = connection.CloseAsync();
+            _ = connection.CloseAsync(WebSocketCloseStatus.PolicyViolation, "evicted");
+        }
+    }
+
+    public async Task NotifyConsentRequestAsync(Guid userId, Guid householdId, string householdName, CancellationToken cancellationToken)
+    {
+        if (!_connections.TryGetValue(userId, out var connection) || !connection.IsOpen)
+        {
+            return;
+        }
+
+        var frame = new JsonObject { ["type"] = "consent_request", ["householdId"] = householdId.ToString(), ["householdName"] = householdName };
+        try
+        {
+            await connection.SendAsync(frame.ToJsonString(), cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            // The computer just dropped; the notification still reaches the person.
         }
     }
 

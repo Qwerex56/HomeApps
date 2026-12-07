@@ -183,7 +183,7 @@ public sealed class ScopedModelTests(JarvisFactory factory)
         var server = new FakeModel([FakeModel.Text("Z serwera.")]);
         var desktop = Target(ScopeKind.AccountDesktop) with { DesktopUserId = _person };
 
-        var said = await RunAsync(new FakeModel(), server, [desktop, Target(ScopeKind.Server)], new NoDesktopModelTunnel());
+        var said = await RunAsync(new FakeModel(), server, [desktop, Target(ScopeKind.Server)], new Jarvis.Infrastructure.ModelLink.DesktopModelRegistry());
 
         Assert.Equal("Odpowiada model serwera, Twój komputer jest niedostępny", said.OfType<BrainFinished>().Single().FallbackNote);
     }
@@ -319,7 +319,7 @@ public sealed class ScopedModelTests(JarvisFactory factory)
 
         var desktop = Target(ScopeKind.AccountDesktop) with { DesktopUserId = _person };
         Assert.Equal(new LlmCheckResult(true, true, null), await Check(new FakeModel(), [], new OneChunkTunnel()).CheckAsync(desktop, CancellationToken.None));
-        Assert.False((await Check(new FakeModel(), [], new NoDesktopModelTunnel()).CheckAsync(desktop, CancellationToken.None)).Ok);
+        Assert.False((await Check(new FakeModel(), [], new Jarvis.Infrastructure.ModelLink.DesktopModelRegistry()).CheckAsync(desktop, CancellationToken.None)).Ok);
     }
 
     [Fact]

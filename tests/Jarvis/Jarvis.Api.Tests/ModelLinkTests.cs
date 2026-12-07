@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -55,15 +56,79 @@ public sealed class ModelLinkTests(JarvisFactory factory)
     }
 
     [Fact]
-    public async Task A_satellite_token_is_refused()
+    public async Task A_satellite_token_is_refused_with_403()
     {
-        await Assert.ThrowsAnyAsync<Exception>(() => ConnectAsync(TestJwt.CreateDeviceToken(_person, Guid.NewGuid())));
+        var response = await GetAsync(TestJwt.CreateDeviceToken(_person, Guid.NewGuid()));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains("jarvis.model_link_person_only", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_delegated_token_is_refused()
+    public async Task A_delegated_token_is_refused_with_403()
     {
-        await Assert.ThrowsAnyAsync<Exception>(() => ConnectAsync(TestJwt.CreateDelegatedToken(_person)));
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(TestJwt.CreateDelegatedToken(_person))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_connected_apps_token_is_refused_with_403()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(TestJwt.CreateAppToken(_person, JarvisFactory.Resource, "some-app"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task No_token_is_401()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_first_party_token_with_a_client_id_connects()
+    {
+        using var socket = await ConnectAsync(TestJwt.CreateTokenWithClient(_person, "homeapps-desktop"));
+
+        Assert.Equal("ready", (await ReceiveAsync(socket)).GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task A_consent_request_reaches_the_connected_computer()
+    {
+        using var socket = await ConnectAsync(TestJwt.CreateToken(_person));
+        await ReceiveAsync(socket);
+        var presence = factory.Services.GetRequiredService<IDesktopPresence>();
+        var household = Guid.NewGuid();
+
+        await presence.NotifyConsentRequestAsync(_person, household, "Dom", CancellationToken.None);
+
+        var frame = await ReceiveAsync(socket);
+        Assert.Equal("consent_request", frame.GetProperty("type").GetString());
+        Assert.Equal(household.ToString(), frame.GetProperty("householdId").GetString());
+        Assert.Equal("Dom", frame.GetProperty("householdName").GetString());
+    }
+
+    [Fact]
+    public async Task A_frame_with_a_type_that_is_not_text_does_not_break_the_link()
+    {
+        using var socket = await ConnectAsync(TestJwt.CreateToken(_person));
+        await ReceiveAsync(socket);
+
+        await SendAsync(socket, new { type = 123 });
+        await SendAsync(socket, new { type = "hello", model = "m" });
+
+        var presence = factory.Services.GetRequiredService<IDesktopPresence>();
+        await WaitAsync(() => presence.ModelName(_person) is not null);
+        Assert.Equal("m", presence.ModelName(_person));
+    }
+
+    private async Task<HttpResponseMessage> GetAsync(string? token)
+    {
+        using var client = factory.CreateClient();
+        if (token is not null)
+        {
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return await client.GetAsync("/jarvis/model-link");
     }
 
     [Fact]

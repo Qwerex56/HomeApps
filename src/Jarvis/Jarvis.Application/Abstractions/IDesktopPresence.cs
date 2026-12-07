@@ -13,4 +13,7 @@ public interface IDesktopPresence
 
     /// <summary>Drops the person's connection (account disabled or erased, access lost).</summary>
     void Evict(Guid userId);
+
+    /// <summary>Tells the connected computer that a household asks for its model; nothing happens when it is not connected.</summary>
+    Task NotifyConsentRequestAsync(Guid userId, Guid householdId, string householdName, CancellationToken cancellationToken);
 }

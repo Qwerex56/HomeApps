@@ -34,10 +34,10 @@ internal sealed class ModelLinkEndpoint : IEndpoint
             var userId = user.RequiredUserId;
             using var socket = await http.WebSockets.AcceptWebSocketAsync();
             using var connection = new DesktopModelConnection(socket);
+            await connection.SendAsync("""{"type":"ready"}""", http.RequestAborted);
             registry.Add(userId, connection);
             try
             {
-                await connection.SendAsync("""{"type":"ready"}""", http.RequestAborted);
                 await connection.ReceiveLoopAsync(http.RequestAborted);
             }
             finally

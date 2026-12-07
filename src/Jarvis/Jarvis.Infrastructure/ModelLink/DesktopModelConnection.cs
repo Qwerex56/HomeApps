@@ -15,8 +15,10 @@ namespace Jarvis.Infrastructure.ModelLink;
 /// </summary>
 public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
 {
-    private readonly ConcurrentDictionary<Guid, Channel<string>> _pending = new();
+    private readonly ConcurrentDictionary<Guid, Channel<string?>> _pending = new();
     private readonly SemaphoreSlim _write = new(1, 1);
+    private const int MaxMessageBytes = 1024 * 1024;
+    private int _closed;
 
     public Guid Id { get; } = Guid.NewGuid();
 
@@ -44,6 +46,11 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
                     }
 
                     message.Write(buffer, 0, received.Count);
+                    if (message.Length > MaxMessageBytes)
+                    {
+                        await CloseAsync(WebSocketCloseStatus.MessageTooBig, "too big");
+                        return;
+                    }
                 }
                 while (!received.EndOfMessage);
 
@@ -67,11 +74,18 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
     public async IAsyncEnumerable<string> StreamAsync(string requestJson, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var requestId = Guid.NewGuid();
-        var channel = Channel.CreateUnbounded<string>();
+        var channel = Channel.CreateUnbounded<string?>();
         _pending[requestId] = channel;
         var finished = false;
+        var sent = false;
         try
         {
+            if (Volatile.Read(ref _closed) != 0)
+            {
+                finished = true;
+                throw new HttpRequestException("desktop_disconnected");
+            }
+
             var request = new JsonObject
             {
                 ["type"] = "completion_request",
@@ -79,16 +93,42 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
                 ["payload"] = JsonNode.Parse(requestJson),
             };
             await SendAsync(request.ToJsonString(), cancellationToken);
-            await foreach (var data in channel.Reader.ReadAllAsync(cancellationToken))
+            sent = true;
+            var reader = channel.Reader.ReadAllAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
+            try
             {
-                if (data == "[DONE]")
+                while (true)
                 {
-                    finished = true;
-                    yield return data;
-                    yield break;
-                }
+                    bool more;
+                    try
+                    {
+                        more = await reader.MoveNextAsync();
+                    }
+                    catch (HttpRequestException)
+                    {
+                        // The computer said it failed (or dropped): nothing left to cancel.
+                        finished = true;
+                        throw;
+                    }
 
-                yield return data;
+                    if (!more)
+                    {
+                        break;
+                    }
+
+                    if (reader.Current is not { } data)
+                    {
+                        finished = true;
+                        yield return "[DONE]";
+                        yield break;
+                    }
+
+                    yield return data;
+                }
+            }
+            finally
+            {
+                await reader.DisposeAsync();
             }
 
             // The channel closed without done: the socket died.
@@ -98,14 +138,14 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
         finally
         {
             _pending.TryRemove(requestId, out _);
-            if (!finished && IsOpen)
+            if (sent && !finished && IsOpen)
             {
                 // Timed out or abandoned: tell the computer to stop generating.
                 try
                 {
                     await SendAsync(new JsonObject { ["type"] = "completion_cancel", ["requestId"] = requestId.ToString() }.ToJsonString(), CancellationToken.None);
                 }
-                catch (Exception e) when (e is WebSocketException or ObjectDisposedException or InvalidOperationException)
+                catch (Exception e) when (e is HttpRequestException or OperationCanceledException or WebSocketException or ObjectDisposedException or InvalidOperationException)
                 {
                 }
             }
@@ -114,14 +154,22 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
 
     public Task SendAsync(string json, CancellationToken cancellationToken) => SendCoreAsync(Encoding.UTF8.GetBytes(json), cancellationToken);
 
-    public async Task CloseAsync()
+    public async Task CloseAsync(WebSocketCloseStatus status = WebSocketCloseStatus.NormalClosure, string? reason = null)
     {
         try
         {
-            if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await _write.WaitAsync(timeout.Token);
+            try
             {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "evicted", timeout.Token);
+                if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                {
+                    await socket.CloseOutputAsync(status, reason, timeout.Token);
+                }
+            }
+            finally
+            {
+                _write.Release();
             }
         }
         catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException)
@@ -129,7 +177,10 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
         }
     }
 
-    public void Dispose() => _write.Dispose();
+    // The semaphore is left to the GC: a request may still be sending when the socket closes.
+    public void Dispose()
+    {
+    }
 
     private async Task SendCoreAsync(byte[] bytes, CancellationToken cancellationToken)
     {
@@ -160,7 +211,12 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
             return;
         }
 
-        switch (frame?["type"]?.GetValue<string>())
+        if (frame?["type"] is not JsonValue typeNode || !typeNode.TryGetValue<string>(out var type))
+        {
+            return;
+        }
+
+        switch (type)
         {
             case "hello":
                 ModelName = frame["model"] is JsonValue model && model.TryGetValue<string>(out var name) && !string.IsNullOrWhiteSpace(name) ? name.Trim() : null;
@@ -173,7 +229,7 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
 
                 break;
             case "done" when Pending(frame) is { } channel:
-                channel.Writer.TryWrite("[DONE]");
+                channel.Writer.TryWrite(null);
                 channel.Writer.TryComplete();
                 break;
             case "error" when Pending(frame) is { } channel:
@@ -182,21 +238,21 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
         }
     }
 
-    private Channel<string>? Pending(JsonObject frame) =>
+    private Channel<string?>? Pending(JsonObject frame) =>
         Guid.TryParse(frame["requestId"]?.ToString(), out var id) && _pending.TryGetValue(id, out var channel) ? channel : null;
 
-    // The computer may send the OpenAI chunk as it is ("data") or only the pieces ("delta", "toolCalls").
+    // ADR 4.2: a piece of text ("delta"), tool calls ("toolCalls") or the OpenAI chunk's "choices"; anything else is dropped.
     private static string? ChunkData(JsonObject frame)
     {
-        if (frame["data"] is { } raw)
+        if (frame["choices"] is JsonArray choices)
         {
-            return raw is JsonValue value && value.TryGetValue<string>(out var text) ? text : raw.ToJsonString();
+            return new JsonObject { ["choices"] = choices.DeepClone() }.ToJsonString();
         }
 
         var delta = new JsonObject();
-        if (frame["delta"] is JsonValue content)
+        if (frame["delta"] is JsonValue content && content.TryGetValue<string>(out var text))
         {
-            delta["content"] = content.DeepClone();
+            delta["content"] = text;
         }
 
         if (frame["toolCalls"] is JsonArray calls)
@@ -209,6 +265,7 @@ public sealed class DesktopModelConnection(WebSocket socket) : IDisposable
 
     private void FailPending()
     {
+        Interlocked.Exchange(ref _closed, 1);
         foreach (var (_, channel) in _pending)
         {
             channel.Writer.TryComplete(new HttpRequestException("desktop_disconnected"));
