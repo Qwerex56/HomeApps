@@ -193,6 +193,13 @@ public sealed class ScopedModelTests(JarvisFactory factory)
     public async Task The_guard_refuses_inner_addresses_even_with_dns(string url, bool allowed) =>
         Assert.Equal(allowed, await new SsrfGuard().AllowsWithDnsAsync(new Uri(url), new HashSet<string>(), new HashSet<IPAddress>(), CancellationToken.None));
 
+    [Theory]
+    [InlineData("https://host.docker.internal/v1")]
+    [InlineData("https://169.254.169.254.nip.io/v1")]
+    [InlineData("https://localhost.localdomain/v1")]
+    public async Task The_guard_refuses_dns_names_that_point_inside_or_do_not_resolve(string url) =>
+        Assert.False(await new SsrfGuard().AllowsWithDnsAsync(new Uri(url), new HashSet<string>(), new HashSet<IPAddress>(), CancellationToken.None));
+
     [Fact]
     public async Task The_guard_refuses_the_instances_own_host_and_address()
     {
