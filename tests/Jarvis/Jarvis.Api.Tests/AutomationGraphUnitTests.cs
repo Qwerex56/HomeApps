@@ -117,6 +117,18 @@ public sealed class AutomationGraphUnitTests : IDisposable
         Assert.True(fresh.IsSuccess);
     }
 
+    [Fact]
+    public void A_step_keeps_at_most_one_kilobyte_of_summary_and_error()
+    {
+        var longText = new string('x', RunStepRecord.MaxSummaryLength + 500);
+
+        var step = RunStepRecord.Of("then_1", "Failed", 5, longText, longText);
+
+        Assert.Equal(1024, RunStepRecord.MaxSummaryLength);
+        Assert.Equal(RunStepRecord.MaxSummaryLength, step.Summary!.Length);
+        Assert.Equal(RunStepRecord.MaxSummaryLength, step.Error!.Length);
+    }
+
     private SaveAutomationCommand Save(Guid? id, DateTimeOffset? expected) => new(
         _world.Admin, id, "Household", _world.Home, "a",
         AutomationGraph.FromFlow(AutomationWorld.Temperature(), null, new FlowActions([AutomationWorld.Notify(_world.Admin)], [])), false,
