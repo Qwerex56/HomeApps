@@ -7,3 +7,5 @@ CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 # Power management: needed by the light sleep mode, unused by the others.
 CONFIG_PM_ENABLE=y
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+# app_main does the TLS handshake (pairing, report): the default 3584 bytes overflow right after Wi-Fi connects.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288

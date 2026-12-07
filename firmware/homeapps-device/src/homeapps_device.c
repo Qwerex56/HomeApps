@@ -683,6 +683,6 @@ esp_err_t homeapps_start(const homeapps_config_t *config)
 
     if (!S.store.secret[0] && pair(config->descriptor->sleepy ? 4 : 0) != ESP_OK) return ESP_ERR_TIMEOUT;
     S.started = true;
-    if (!config->descriptor->sleepy) xTaskCreate(link_task, "ha_link", 8192, NULL, 5, NULL);
+    if (!config->descriptor->sleepy) xTaskCreate(link_task, "ha_link", 12288, NULL, 5, NULL);
     return ESP_OK;
 }
