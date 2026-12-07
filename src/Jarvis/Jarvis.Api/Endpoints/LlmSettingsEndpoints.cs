@@ -1,4 +1,5 @@
 using FluentResults;
+using HomeApps.BuildingBlocks.Api.Assistant;
 using HomeApps.BuildingBlocks.Api.Auth;
 using HomeApps.BuildingBlocks.Api.Endpoints;
 using HomeApps.BuildingBlocks.Api.Results;
@@ -35,7 +36,7 @@ internal sealed class LlmSettingsEndpoints : IEndpoint
 
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        var settings = app.MapVersionedGroup("/jarvis/api").MapGroup("/admin/llm-settings").WithTags("JARVIS").RequireFirstParty();
+        var settings = app.MapVersionedGroup("/jarvis/api").MapGroup("/admin/llm-settings").WithTags("JARVIS").RequireFirstParty().DenyAssistant();
 
         settings.MapGet("/", async (HttpContext http, ICurrentUser user, IOptions<JwtOptions> jwt, LlmSettingsStore store, CancellationToken ct) =>
             IsAdmin(http, user, jwt.Value) ? HttpResults.Ok(await store.GetAsync(ct)) : Result.Fail(Forbidden).ToHttpResult())
@@ -46,6 +47,24 @@ internal sealed class LlmSettingsEndpoints : IEndpoint
             if (!IsAdmin(http, user, jwt.Value))
             {
                 return Result.Fail(Forbidden).ToHttpResult();
+            }
+
+            // The Owner's switch (2.10): only the Owner changes its value, and it needs no model URL in the database.
+            var switchOnly = body.AllowScopedModels is not null && string.IsNullOrWhiteSpace(body.BaseUrl) && string.IsNullOrWhiteSpace(body.Model);
+            var allowChange = body.AllowScopedModels is { } wanted && wanted != await store.AllowScopedModelsAsync(ct) ? body.AllowScopedModels : null;
+            if (allowChange is not null && !user.Roles.Any(r => string.Equals(r, "Owner", StringComparison.OrdinalIgnoreCase)))
+            {
+                return Result.Fail(Forbidden).ToHttpResult();
+            }
+
+            if (switchOnly)
+            {
+                if (allowChange is { } flip)
+                {
+                    await store.SetAllowScopedModelsAsync(flip, ct);
+                }
+
+                return HttpResults.Ok(await store.GetAsync(ct));
             }
 
             if (!Uri.TryCreate(body.BaseUrl?.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length > 0)
@@ -73,6 +92,11 @@ internal sealed class LlmSettingsEndpoints : IEndpoint
             if (body.ApiKey is null && !string.IsNullOrWhiteSpace(current.ApiKey) && !SameOrigin(current.BaseUrl, uri))
             {
                 return Result.Fail(KeyRequired).ToHttpResult();
+            }
+
+            if (allowChange is { } toggled)
+            {
+                await store.SetAllowScopedModelsAsync(toggled, ct);
             }
 
             await store.SaveAsync(body.BaseUrl!, body.Model, body.ApiKey, body.TimeoutSeconds, ct);
