@@ -121,13 +121,14 @@ public sealed class AutomationApprovalUnitTests : IDisposable
     private Task<FluentResults.Result<Application.Automations.AutomationView>> Save(Guid user, Guid? id, params FlowAction[] actions) =>
         _world.Saver().Handle(
             new SaveAutomationCommand(
-                user, id, "Household", _world.Home, "Heating", AutomationWorld.Temperature(), AutomationWorld.Cold(), actions, [], true),
+                user, id, "Household", _world.Home, "Heating",
+                AutomationGraph.FromFlow(AutomationWorld.Temperature(), AutomationWorld.Cold(), new FlowActions(actions, [])), true),
             CancellationToken.None);
 
     private async Task<Application.Automations.AutomationView> SaveByMember() => (await _world.Saver().Handle(
         new SaveAutomationCommand(
-            _world.Member, null, "Household", _world.Home, "Heating", AutomationWorld.Temperature(), AutomationWorld.Cold(),
-            [AutomationWorld.Set()], [], true),
+            _world.Member, null, "Household", _world.Home, "Heating",
+            AutomationGraph.FromFlow(AutomationWorld.Temperature(), AutomationWorld.Cold(), new FlowActions([AutomationWorld.Set()], [])), true),
         CancellationToken.None)).Value;
 
     private Task<FluentResults.Result<Application.Automations.AutomationView>> Decide(

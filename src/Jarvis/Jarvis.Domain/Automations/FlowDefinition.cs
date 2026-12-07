@@ -25,30 +25,32 @@ public static class FlowDefinition
     public static bool IsValid(FlowTrigger? trigger, FlowCondition? condition, FlowActions actions)
     {
         ArgumentNullException.ThrowIfNull(actions);
-        if (trigger is null || string.IsNullOrWhiteSpace(trigger.Source) || string.IsNullOrWhiteSpace(trigger.EventType)
-            || (trigger.Edge is { } edge && (!Edges.Contains(edge) || (edge != "any" && string.IsNullOrWhiteSpace(trigger.Field))))
-            || (trigger.TimeWindow is { } window && (!TryTime(window.From, out _) || !TryTime(window.To, out _))))
-        {
-            return false;
-        }
-
-        if (condition is not null
-            && (condition.Op is not ("and" or "or") || condition.Rules is not { Count: > 0 and <= MaxRules }
-                || condition.Rules.Any(r => r is null || string.IsNullOrWhiteSpace(r.Field) || !Comparisons.Contains(r.Cmp)
-                    || r.Value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array)))
+        if (!IsValidTrigger(trigger) || (condition is not null && !IsValidCondition(condition)))
         {
             return false;
         }
 
         return actions.Then.Count is > 0 and <= MaxActions && actions.Else.Count <= MaxActions
             && (actions.Else.Count == 0 || condition is not null)
-            && actions.All.All(IsValid)
-            && Fits(trigger) && Fits(condition) && Fits(actions);
+            && actions.All.All(IsValidAction)
+            && Fits(actions);
     }
+
+    public static bool IsValidTrigger(FlowTrigger? trigger) =>
+        trigger is not null && !string.IsNullOrWhiteSpace(trigger.Source) && !string.IsNullOrWhiteSpace(trigger.EventType)
+        && !(trigger.Edge is { } edge && (!Edges.Contains(edge) || (edge != "any" && string.IsNullOrWhiteSpace(trigger.Field))))
+        && !(trigger.TimeWindow is { } window && (!TryTime(window.From, out _) || !TryTime(window.To, out _)))
+        && Fits(trigger);
+
+    public static bool IsValidCondition(FlowCondition? condition) =>
+        condition is not null && condition.Op is "and" or "or" && condition.Rules is { Count: > 0 and <= MaxRules }
+        && !condition.Rules.Any(r => r is null || string.IsNullOrWhiteSpace(r.Field) || !Comparisons.Contains(r.Cmp)
+            || r.Value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array)
+        && Fits(condition);
 
     private static bool Fits<T>(T part) => JsonSerializer.Serialize(part, Json).Length <= MaxJsonLength;
 
-    private static bool IsValid(FlowAction action) => action?.Kind switch
+    public static bool IsValidAction(FlowAction? action) => action is not null && Fits(action) && action.Kind switch
     {
         FlowAction.McpTool => !string.IsNullOrWhiteSpace(action.Tool)
             && action.Args is null or { ValueKind: JsonValueKind.Object or JsonValueKind.Null }
@@ -134,6 +136,33 @@ public static class FlowDefinition
         }
 
         return condition.Op == "or" ? condition.Rules.Any(r => Holds(r, data)) : condition.Rules.All(r => Holds(r, data));
+    }
+
+    /// <summary>
+    /// Why a condition that does not hold says "no" for a reason other than the value: a field the event does not carry, or a
+    /// number compared with something that is not one (2.13). <c>null</c> when it is a plain "no".
+    /// </summary>
+    public static string? Mismatch(FlowCondition? condition, JsonElement? data)
+    {
+        if (condition is null)
+        {
+            return null;
+        }
+
+        var reasons = new List<string>();
+        foreach (var rule in condition.Rules)
+        {
+            if (Value(data, rule.Field) is not { } value)
+            {
+                reasons.Add($"brak pola {rule.Field}");
+            }
+            else if (rule.Cmp is "lt" or "lte" or "gt" or "gte" && (Number(value) is null || Number(rule.Value) is null))
+            {
+                reasons.Add($"pole {rule.Field} lub wartość nie jest liczbą");
+            }
+        }
+
+        return reasons.Count == 0 ? null : string.Join("; ", reasons);
     }
 
     private static bool Holds(FlowRule rule, JsonElement? data)

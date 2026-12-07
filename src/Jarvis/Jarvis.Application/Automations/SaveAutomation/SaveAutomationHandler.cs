@@ -49,10 +49,27 @@ internal sealed class SaveAutomationHandler(
             automation = Automation.Create(scope, command.HouseholdId, command.UserId, time.GetUtcNow());
         }
 
-        var trigger = command.Trigger;
-        var actions = new FlowActions(command.Actions ?? [], command.ElseActions ?? []);
-        if (!FlowDefinition.IsValid(trigger, command.Condition, actions)
-            || !string.Equals(trigger!.Scope, automation.Scope.ToString(), StringComparison.Ordinal))
+        if (command.ExpectedUpdatedAt is { } seen && command.Id is not null && automation.ChangedSince(seen))
+        {
+            return Result.Fail(AutomationErrors.ConcurrencyConflict);
+        }
+
+        var kind = AutomationKind.Automation;
+        if (command.Kind is not null && (!Enum.TryParse(command.Kind, true, out kind) || kind != AutomationKind.Automation))
+        {
+            return Result.Fail(AutomationErrors.Invalid);
+        }
+
+        var graph = command.Graph!;
+        var problems = GraphValidator.Validate(graph, kind);
+        if (problems.Count > 0)
+        {
+            return Result.Fail(problems.Select(p => AutomationErrors.InvalidNode(p.NodeId, p.Message)));
+        }
+
+        var trigger = graph.Trigger!;
+        var actions = graph.Actions();
+        if (!string.Equals(trigger.Scope, automation.Scope.ToString(), StringComparison.Ordinal))
         {
             return Result.Fail(AutomationErrors.Invalid);
         }
@@ -129,8 +146,8 @@ internal sealed class SaveAutomationHandler(
 
         var waited = command.Id is not null && automation.ApprovalStatus == ApprovalStatus.Pending;
         var now = time.GetUtcNow();
-        automation.Define(
-            command.Name, trigger, command.Condition, actions, effective, needsApproval: !selfOnly && !admin,
+        automation.DefineGraph(
+            command.Name, kind, graph, command.AllowMembersToRun, command.AllowGuests, effective, needsApproval: !selfOnly && !admin,
             command.ConfirmActions, now);
         if (command.Id is null)
         {

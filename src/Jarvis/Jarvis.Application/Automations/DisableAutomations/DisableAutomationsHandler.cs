@@ -28,8 +28,7 @@ internal sealed class DisableAutomationsHandler(IAutomationRepository automation
         if (command.DeviceId is { } device)
         {
             var id = device.ToString();
-            return automation.TriggerJson.Contains(id, StringComparison.OrdinalIgnoreCase)
-                || automation.ActionsJson.Contains(id, StringComparison.OrdinalIgnoreCase);
+            return automation.GraphJson.Contains(id, StringComparison.OrdinalIgnoreCase);
         }
 
         if (command.AddonId is not { } addon)

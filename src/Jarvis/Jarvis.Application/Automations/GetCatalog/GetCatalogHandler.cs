@@ -65,6 +65,16 @@ internal sealed class GetCatalogHandler(
                 [new EventField("source", "Źródło", "string"), new EventField("category", "Rodzaj", "string")]));
         }
 
+        // 2.38: the end of a run is an event too, in the scope of the automation that ran.
+        IReadOnlyList<EventField> runFields =
+        [
+            new EventField("automationId", "Automatyzacja", "string"), new EventField("name", "Nazwa", "string"),
+            new EventField("status", "Wynik", "string"), new EventField("partial", "Częściowo", "boolean"),
+        ];
+        var own = query.HouseholdId is null ? Account : Household;
+        triggers.Add(new CatalogTrigger(own, AutomationNotices.RunSource, "Automatyzacje", AutomationNotices.RunCompleted, "Automatyzacja zakończyła się", null, runFields));
+        triggers.Add(new CatalogTrigger(own, AutomationNotices.RunSource, "Automatyzacje", AutomationNotices.RunFailed, "Automatyzacja nie powiodła się", null, runFields));
+
         var scope = query.HouseholdId is null ? Account : Household;
         var addons = await sources.AddonsAsync(query.HouseholdId, query.HouseholdId is null ? query.UserId : null, cancellationToken);
         triggers.AddRange(addons

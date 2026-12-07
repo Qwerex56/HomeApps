@@ -4,6 +4,7 @@ using HomeApps.Contracts.Households;
 using Jarvis.Application.Abstractions;
 using Jarvis.Application.Automations;
 using Jarvis.Application.Automations.EvaluateEvent;
+using Jarvis.Application.Automations.EvaluateGraph;
 using Jarvis.Application.Automations.SaveAutomation;
 using Jarvis.Application.Gateway;
 using Jarvis.Domain.Automations;
@@ -76,12 +77,14 @@ internal sealed class AutomationWorld : IDisposable
     public AutomationSignal Signal(string data = """{"temperature":13}""", string visibility = "Member", Guid? id = null) => new(
         id ?? Guid.NewGuid(), "Household", Home, null, "devices", "device.state", "s", visibility, false, Now, JsonElement.Parse(data));
 
+    public RecordingSender Sender { get; } = new();
+
     public Task RunAsync(Automation automation, AutomationSignal signal, IAutomationThrottle? throttle = null)
     {
         var time = new FixedTime(Now);
         throttle ??= new AutomationThrottle(_cache, time);
         var executor = new ActionExecutor(Tools, Webhooks, Ceilings, Roles, Calls, throttle, Bus, time);
-        return new RunAutomationHandler(Automations, Roles, Ceilings, Tools, executor, throttle, Bus, time)
+        return new RunAutomationHandler(Automations, Roles, Ceilings, Tools, new GraphExecutor(executor, time), throttle, Bus, Sender, time)
             .Handle(new RunAutomationCommand(automation.Id, signal), CancellationToken.None);
     }
 

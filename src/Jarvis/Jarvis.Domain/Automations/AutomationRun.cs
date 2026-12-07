@@ -17,13 +17,24 @@ public sealed class AutomationRun
 
     public string? Error { get; private set; }
 
+    /// <summary>The executed nodes, as JSON of <see cref="RunStepRecord"/>s.</summary>
+    public string? StepsJson { get; private set; }
+
+    public string? OutputsJson { get; private set; }
+
+    public Guid? ParentRunId { get; private set; }
+
+    public Guid? TriggeredByUserId { get; private set; }
+
+    public string? TriggeredVia { get; private set; }
+
     public DateTimeOffset StartedAt { get; private set; }
 
     public DateTimeOffset FinishedAt { get; private set; }
 
     public static AutomationRun Record(
         Guid automationId, Guid triggerEventId, AutomationRunStatus status, string? summary, string? error,
-        DateTimeOffset startedAt, DateTimeOffset finishedAt) => new()
+        DateTimeOffset startedAt, DateTimeOffset finishedAt, IReadOnlyList<RunStepRecord>? steps = null) => new()
     {
         Id = Guid.CreateVersion7(startedAt),
         AutomationId = automationId,
@@ -31,6 +42,7 @@ public sealed class AutomationRun
         Status = status,
         Summary = Cut(summary),
         Error = Cut(error),
+        StepsJson = steps is { Count: > 0 } ? System.Text.Json.JsonSerializer.Serialize(steps, FlowDefinition.Json) : null,
         StartedAt = startedAt,
         FinishedAt = finishedAt,
     };

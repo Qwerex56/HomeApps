@@ -15,5 +15,19 @@ public static class AutomationErrors
 
     public static Error NotPendingApproval => new AppError("jarvis.not_pending_approval", "This automation does not wait for an approval.", ErrorKind.Conflict);
 
+    public static Error ConcurrencyConflict => new AppError("concurrency.conflict", "The automation was changed meanwhile.", ErrorKind.Conflict);
+
+    /// <summary>One bad node of a graph; the editor marks the block named by <c>nodeId</c>.</summary>
+    public static Error InvalidNode(string? nodeId, string message)
+    {
+        var error = new AppError("jarvis.invalid_automation", message, ErrorKind.Validation);
+        if (nodeId is not null)
+        {
+            error.Metadata.Add(AppError.NodeIdKey, nodeId);
+        }
+
+        return error;
+    }
+
     public static Error NotFound => new AppError("jarvis.automation_not_found", "There is no such automation.", ErrorKind.NotFound);
 }

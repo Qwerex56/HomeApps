@@ -8,7 +8,6 @@ internal sealed class SaveAutomationValidator : AbstractValidator<SaveAutomation
     public SaveAutomationValidator()
     {
         RuleFor(c => c.Name).NotEmpty().MaximumLength(Automation.MaxNameLength);
-        RuleFor(c => c.Trigger).NotNull();
-        RuleFor(c => c.Actions).NotEmpty();
+        RuleFor(c => c.Graph).NotNull();
     }
 }

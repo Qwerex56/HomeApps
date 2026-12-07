@@ -3,8 +3,11 @@ using FluentResults;
 using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.BuildingBlocks.Application.Messaging;
 using HomeApps.Contracts.Households;
+using MediatR;
 using Jarvis.Application.Abstractions;
+using Jarvis.Application.Automations.EvaluateGraph;
 using Jarvis.Application.Events;
+using Jarvis.Application.Events.RecordBusEvent;
 using Jarvis.Application.Gateway;
 using Jarvis.Domain.Automations;
 using Jarvis.Domain.Events;
@@ -13,10 +16,8 @@ namespace Jarvis.Application.Automations.EvaluateEvent;
 
 internal sealed class RunAutomationHandler(
     IAutomationRepository automations, IHouseholdRoles roles, IHouseholdCeilings ceilings, IAutomationTools tools,
-    ActionExecutor executor, IAutomationThrottle throttle, IEventBus bus, TimeProvider time) : ICommandHandler<RunAutomationCommand>
+    GraphExecutor executor, IAutomationThrottle throttle, IEventBus bus, ISender sender, TimeProvider time) : ICommandHandler<RunAutomationCommand>
 {
-    internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
-
     public async Task<Result> Handle(RunAutomationCommand command, CancellationToken cancellationToken)
     {
         var signal = command.Signal;
@@ -37,7 +38,8 @@ internal sealed class RunAutomationHandler(
             return Result.Ok();
         }
 
-        var flow = automation.Actions;
+        var graph = automation.Graph;
+        var flow = graph.Actions();
         HouseholdRole? role = null;
         var entitled = true;
 
@@ -71,8 +73,7 @@ internal sealed class RunAutomationHandler(
             return Result.Ok();
         }
 
-        var branch = FlowDefinition.Holds(automation.Condition, signal.Data) ? flow.Then : flow.Else;
-        if (branch.Count == 0)
+        if (!GraphExecutor.HasWork(graph, signal.Data))
         {
             return Result.Ok();
         }
@@ -83,7 +84,7 @@ internal sealed class RunAutomationHandler(
         if (!entitled)
         {
             const string lost = "Osoba, z której prawami działa automatyzacja, nie ma już wymaganej roli w domu.";
-            await FinishAsync(automation, signal, AutomationRunStatus.Rejected, null, lost, started, cancellationToken);
+            await FinishAsync(automation, signal, AutomationRunStatus.Rejected, null, lost, started, [], cancellationToken);
             await AutomationNotices.TellAsync(
                 automation, "Automatyzacja wyłączona", $"{automation.Name}: {lost}", roles, bus, cancellationToken);
             return Result.Ok();
@@ -94,24 +95,43 @@ internal sealed class RunAutomationHandler(
             return Result.Ok();
         }
 
-        var (status, summary, error) = await executor.RunAsync(automation, branch, signal, ceiling, Timeout, cancellationToken);
-        if (await FinishAsync(automation, signal, status, summary, error, started, cancellationToken))
+        var run = await executor.RunAsync(automation, graph, signal, ceiling, cancellationToken);
+        if (await FinishAsync(automation, signal, run.Status, run.Summary, run.Error, started, run.Steps, cancellationToken))
         {
             await AutomationNotices.TellAsync(
-                automation, "Automatyzacja wyłączona po 5 błędach z rzędu", $"{automation.Name}: {error}", roles, bus, cancellationToken);
+                automation, "Automatyzacja wyłączona po 5 błędach z rzędu", $"{automation.Name}: {run.Error}", roles, bus, cancellationToken);
         }
 
         return Result.Ok();
     }
 
-    private Task<bool> FinishAsync(
+    private async Task<bool> FinishAsync(
         Automation automation, AutomationSignal signal, AutomationRunStatus status, string? summary, string? error,
-        DateTimeOffset started, CancellationToken cancellationToken)
+        DateTimeOffset started, IReadOnlyList<RunStepRecord> steps, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var now = time.GetUtcNow();
-        automations.AddRun(AutomationRun.Record(automation.Id, signal.EventId, status, summary, error, started, now));
-        return Task.FromResult(automation.Ran(status, error, now));
+        automations.AddRun(AutomationRun.Record(automation.Id, signal.EventId, status, summary, error, started, now, steps));
+        var disabled = automation.Ran(status, error, now);
+        await AnnounceAsync(automation, signal, status, now, cancellationToken);
+        return disabled;
+    }
+
+    /// <summary>2.38: the end of a run is itself an event, which another automation may wait for.</summary>
+    private async Task AnnounceAsync(
+        Automation automation, AutomationSignal signal, AutomationRunStatus status, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var failed = status is AutomationRunStatus.Failed or AutomationRunStatus.Rejected or AutomationRunStatus.PartialFailure;
+        var data = JsonSerializer.Serialize(
+            new { automationId = automation.Id, name = automation.Name, status = status.ToString(), partial = status == AutomationRunStatus.PartialFailure },
+            FlowDefinition.Json);
+        await sender.Send(
+            new RecordBusEventCommand(
+                automation.Scope, automation.HouseholdId, automation.Scope == EventScope.Account ? automation.AuthorUserId : null,
+                AutomationNotices.RunSource, failed ? AutomationNotices.RunFailed : AutomationNotices.RunCompleted,
+                $"{automation.Name}: {(failed ? "nie udało się" : "wykonana")}", EventVisibility.Member, now, data,
+                CorrelationDepth: signal.Depth + 1, CorrelationAutomationId: automation.Id),
+            cancellationToken);
     }
 
     private static Guid? DeviceOf(AutomationSignal signal) =>

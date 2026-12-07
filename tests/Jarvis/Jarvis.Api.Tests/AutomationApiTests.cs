@@ -170,7 +170,7 @@ public sealed class AutomationApiTests(JarvisFactory factory)
     public async Task Retention_and_forget_me_clean_the_database()
     {
         Household();
-        var own = new { scope = "Account", name = "mine", trigger = new { scope = "Account", source = "accounts", eventType = "account.profile_updated" }, actions = new[] { Notify(_admin) } };
+        var own = new { scope = "Account", name = "mine", graph = Graph(new { scope = "Account", source = "accounts", eventType = "account.profile_updated" }, Notify(_admin)) };
         var created = await Client(_admin).PostAsJsonAsync(Url, own);
         var id = (await created.Content.ReadFromJsonAsync<Row>())!.Id;
         var old = DateTimeOffset.UtcNow.AddDays(-400);
@@ -207,10 +207,27 @@ public sealed class AutomationApiTests(JarvisFactory factory)
         scope = "Household",
         householdId = _home,
         name = "a",
-        trigger = new { scope = "Household", source, eventType = "device.state", deviceId },
-        actions = new[] { action },
+        graph = Graph(new { scope = "Household", source, eventType = "device.state", deviceId }, action),
         confirmActions = confirm,
     };
+
+    /// <summary>A trigger with one action below it, the shape of the graph the editor saves.</summary>
+    private static object Graph(object trigger, object action)
+    {
+        var element = JsonSerializer.SerializeToElement(action);
+        var kind = element.GetProperty("kind").GetString();
+        object config = kind switch { "notify" => element.GetProperty("notify"), "webhook" => element.GetProperty("webhook"), _ => element };
+        return new
+        {
+            version = 2,
+            nodes = new object[]
+            {
+                new { id = "t", type = "trigger_event", position = new { x = 80, y = 80 }, config = trigger },
+                new { id = "a1", type = kind, position = new { x = 640, y = 80 }, config },
+            },
+            edges = new[] { new { id = "e1", from = "t", fromPort = "out", to = "a1" } },
+        };
+    }
 
     private static object Notify(Guid user) => new { kind = "notify", notify = new { userIds = new[] { user }, title = "t", body = "b" } };
 

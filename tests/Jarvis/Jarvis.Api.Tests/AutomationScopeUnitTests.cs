@@ -100,6 +100,6 @@ public sealed class AutomationScopeUnitTests : IDisposable
 
     private System.Threading.Tasks.Task<FluentResults.Result<Jarvis.Application.Automations.AutomationView>> Save(Guid user, FlowAction action, Guid? id = null) =>
         _world.Saver().Handle(
-            new SaveAutomationCommand(user, id, "Household", _world.Home, "a", AutomationWorld.Temperature(), null, [action], [], true),
+            new SaveAutomationCommand(user, id, "Household", _world.Home, "a", AutomationGraph.FromFlow(AutomationWorld.Temperature(), null, new FlowActions([action], [])), true),
             CancellationToken.None);
 }

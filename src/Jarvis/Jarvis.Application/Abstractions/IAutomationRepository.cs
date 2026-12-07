@@ -32,6 +32,9 @@ public interface IAutomationRepository
     /// <summary>"Forget me": in the database at once.</summary>
     Task ForgetTimeZoneAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>"Forget me": in the database at once, the person is cleared from the runs they started.</summary>
+    Task ForgetRunsOfUserAsync(Guid userId, CancellationToken cancellationToken);
+
     void Add(Automation automation);
 
     void AddRun(AutomationRun run);
