@@ -100,6 +100,13 @@ public sealed class HouseholdLlmSettings
         return Result.Ok();
     }
 
+    public void SetOnlyHouseholdOrServer(bool value, TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        OnlyHouseholdOrServer = value;
+        UpdatedAt = time.GetUtcNow();
+    }
+
     /// <summary>Only the computer's owner decides, and only a pending request.</summary>
     public Result DecideDesktopConsent(Guid userId, bool approve, TimeProvider time)
     {

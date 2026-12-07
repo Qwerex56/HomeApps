@@ -156,7 +156,7 @@ public sealed class AutomationUseCaseUnitTests : IDisposable
         _world.Automations.AddTimeZone(AccountTimeZone.Of(_world.Member, "Asia/Tokyo"));
         var handler = new ForgetUserHandler(
             new FakeRunRepository(), new DecideHandlerTests.NoConversations(), new FakePreApprovedToolStore(), new FakeBusEventRepository(),
-            new FakeEventWebhookRepository(), _world.Automations, new FixedTime(AutomationWorld.Now));
+            new FakeEventWebhookRepository(), _world.Automations, new FixedTime(AutomationWorld.Now), new NoScopedModels());
 
         await handler.Handle(new ForgetUserCommand(_world.Member), CancellationToken.None);
 
