@@ -9,6 +9,7 @@
 #include "esp_pm.h"
 #include "esp_random.h"
 #include "esp_sleep.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
@@ -41,6 +42,8 @@ RTC_DATA_ATTR static int interval_s;
 RTC_DATA_ATTR static bool seeded;
 RTC_DATA_ATTR static float temp, hum, pres, batt;
 RTC_DATA_ATTR static unsigned cycles;
+RTC_DATA_ATTR static int last_cycle_ms = -1;   /* previous cycle, wake to the end of the send (deep sleep: measured after the send) */
+RTC_DATA_ATTR static unsigned failed;          /* cycles whose report did not get through since the last one that did */
 
 static TaskHandle_t loop_task;
 
@@ -54,11 +57,16 @@ static const homeapps_item_t sensors[] = {
     { .name = "pressure", .label = "Pressure", .schema_json = "{\"type\":\"number\"}", .unit = "hPa" },
     { .name = "battery", .label = "Battery", .schema_json = "{\"type\":\"number\",\"minimum\":0,\"maximum\":100}", .unit = "%" },
     { .name = "mode", .label = "Power mode", .schema_json = "{\"enum\":[\"deep\",\"light\",\"modem\",\"awake\"]}" } };
+/* The measurement log (plan esp32-c3-test.md 4): one `cycle` per report and a `boot` per start that was not a deep sleep wake.
+ * The event history keeps them 30 days; scripts/devices-export-events.py turns them into CSV. */
+static const homeapps_item_t events[] = {
+    { .name = "cycle", .label = "Cycle", .schema_json = "{\"type\":\"object\"}" },
+    { .name = "boot", .label = "Boot", .schema_json = "{\"type\":\"object\"}" } };
 static const homeapps_descriptor_t desc = {
-    .model = "homeapps/c3-power-lab", .version = "0.2.0", .purpose = "smart_home", .roles = roles, .sleepy = SLEEPY,
+    .model = "homeapps/c3-power-lab", .version = "0.3.0", .purpose = "smart_home", .roles = roles, .sleepy = SLEEPY,
     .heartbeat_s = MAX_INTERVAL_S, .capabilities_json = "[{\"type\":\"weather\"},{\"type\":\"power\"}]",
     .jarvis = "Test weather board measuring power modes. Its readings are random, never present them as real weather.",
-    .controls = controls, .controls_len = 1, .sensors = sensors, .sensors_len = 5 };
+    .controls = controls, .controls_len = 1, .sensors = sensors, .sensors_len = 5, .events = events, .events_len = 2 };
 
 /* A random walk: each reading moves a little from the last one and stays in a plausible range. */
 static float drift(float v, float step, float lo, float hi)
@@ -93,13 +101,20 @@ static esp_err_t report(int64_t cycle_start_us)
     char values[200];
     snprintf(values, sizeof(values), "{\"temperature\":%.1f,\"humidity\":%.0f,\"pressure\":%.1f,\"battery\":%d,\"mode\":\"" MODE "\",\"interval_s\":%d}",
              temp, hum, pres, battery, interval_s);
-    esp_err_t e = homeapps_send_state(values);
-    if (e == ESP_OK) e = homeapps_send_status(battery, 0, NULL);
-    if (e == ESP_OK && SLEEPY) e = homeapps_flush();
     wifi_ap_record_t ap;
     int rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
-    ESP_LOGI(TAG, "report %s cycle=%u mode=" MODE " interval_s=%d rssi=%d wake_to_send_ms=%lld", e == ESP_OK ? "OK" : "FAIL",
-             ++cycles, interval_s, rssi, (long long)((esp_timer_get_time() - cycle_start_us) / 1000));
+    int ready_ms = (int)((esp_timer_get_time() - cycle_start_us) / 1000);   /* wake (or loop tick) to ready to send */
+    char cycle[192];
+    snprintf(cycle, sizeof(cycle), "{\"n\":%u,\"mode\":\"" MODE "\",\"interval_s\":%d,\"ready_ms\":%d,\"prev_cycle_ms\":%d,\"failed_before\":%u,\"rssi\":%d}",
+             cycles + 1, interval_s, ready_ms, last_cycle_ms, failed, rssi);
+    esp_err_t e = homeapps_send_state(values);
+    if (e == ESP_OK) e = homeapps_send_event("cycle", cycle);
+    if (e == ESP_OK) e = homeapps_send_status(battery, 0, NULL);
+    if (e == ESP_OK && SLEEPY) e = homeapps_flush();
+    last_cycle_ms = (int)((esp_timer_get_time() - cycle_start_us) / 1000);
+    failed = e == ESP_OK ? 0 : failed + 1;
+    ESP_LOGI(TAG, "report %s cycle=%u mode=" MODE " interval_s=%d rssi=%d ready_ms=%d wake_to_send_ms=%d", e == ESP_OK ? "OK" : "FAIL",
+             ++cycles, interval_s, rssi, ready_ms, last_cycle_ms);
     return e;
 }
 
@@ -114,6 +129,15 @@ void app_main(void)
     ESP_LOGI(TAG, "boot cause=%d mode=" MODE " interval_s=%d", (int)esp_sleep_get_wakeup_cause(), interval_s);
     homeapps_config_t cfg = { .descriptor = &desc, .on_set = on_set };
     esp_err_t e = homeapps_start(&cfg);
+    esp_reset_reason_t reason = esp_reset_reason();
+    if (e == ESP_OK && reason != ESP_RST_DEEPSLEEP) {
+        const char *why = reason == ESP_RST_POWERON ? "power_on" : reason == ESP_RST_BROWNOUT ? "brownout"
+            : reason == ESP_RST_PANIC ? "panic" : (reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT) ? "watchdog"
+            : reason == ESP_RST_SW ? "restart" : "other";
+        char boot[96];
+        snprintf(boot, sizeof(boot), "{\"reason\":\"%s\",\"mode\":\"" MODE "\"}", why);
+        homeapps_send_event("boot", boot);   /* a sleepy device sends it with the first report */
+    }
 #ifdef CONFIG_POWERLAB_MODE_DEEP_SLEEP
     /* Failure (no Wi-Fi or server): sleep anyway, the next wake is the retry. A setting in the answer changes interval_s. */
     if (e == ESP_OK) report(t0); else ESP_LOGW(TAG, "start failed (%s), report skipped", esp_err_to_name(e));

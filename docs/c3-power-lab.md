@@ -22,6 +22,19 @@ Pick one in `idf.py menuconfig` -> "C3 Power Lab" -> "Power mode":
 
 The serial log prints `report OK|FAIL cycle=<n> mode=<m> interval_s=<s> rssi=<dBm> wake_to_send_ms=<n>` for every cycle.
 
+## Measurement log
+
+Every report also sends the event `cycle` (`n`, `mode`, `interval_s`, `ready_ms` from wake to ready to send,
+`prev_cycle_ms` the whole previous cycle including the send, `failed_before`, `rssi`), and every start that is not a deep
+sleep wake sends `boot` (`reason`: `power_on`, `brownout`, `panic`, `watchdog`, `restart`). Export them to CSV with a
+member's token:
+
+```bash
+HOMEAPPS_TOKEN=... python3 scripts/devices-export-events.py https://app.localhost <deviceId> --insecure > cycles.csv
+```
+
+stderr prints the counts, the gaps longer than 2.5 intervals and the median / p95 of `prev_cycle_ms`.
+
 ## Metrics table
 
 Measured with the same board, firmware, period, router and distance for all three modes. Fill after the runs.
