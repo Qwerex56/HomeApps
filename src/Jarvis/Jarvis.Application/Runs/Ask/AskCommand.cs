@@ -14,7 +14,8 @@ public sealed record AskCommand(
     string Channel,
     string? Reference,
     IReadOnlyList<ContextLine> Context,
-    bool Satellite = false) : ICommand<AnswerView>
+    bool Satellite = false,
+    bool AnonymousSatellite = false) : ICommand<AnswerView>
 {
     public const int MaxLength = 4000;
 }

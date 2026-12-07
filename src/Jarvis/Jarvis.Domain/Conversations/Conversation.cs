@@ -72,11 +72,11 @@ public sealed class Conversation
         return ConversationMessage.Create(Id, MessageRole.Person, text, null, time, channel);
     }
 
-    public ConversationMessage Answer(string text, Guid? runId, TimeProvider time, string channel = ConversationMessage.DefaultChannel)
+    public ConversationMessage Answer(string text, Guid? runId, TimeProvider time, string channel = ConversationMessage.DefaultChannel, string? model = null, string? fallbackNote = null)
     {
         ArgumentNullException.ThrowIfNull(time);
         LastActivityAt = time.GetUtcNow();
-        return ConversationMessage.Create(Id, MessageRole.Assistant, text, runId, time, channel);
+        return ConversationMessage.Create(Id, MessageRole.Assistant, text, runId, time, channel, model, fallbackNote);
     }
 
     private static string Shorten(string text)

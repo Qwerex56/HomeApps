@@ -25,6 +25,10 @@ public sealed class JarvisDbContext(DbContextOptions<JarvisDbContext> options, I
 
     public DbSet<JarvisLlmSettings> LlmSettings => Set<JarvisLlmSettings>();
 
+    public DbSet<HouseholdLlmSettings> HouseholdLlmSettings => Set<HouseholdLlmSettings>();
+
+    public DbSet<AccountLlmSettings> AccountLlmSettings => Set<AccountLlmSettings>();
+
     public DbSet<UserPreApprovedTool> PreApprovedTools => Set<UserPreApprovedTool>();
 
     public DbSet<BusEvent> BusEvents => Set<BusEvent>();

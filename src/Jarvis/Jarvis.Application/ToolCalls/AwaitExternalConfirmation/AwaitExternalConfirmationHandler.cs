@@ -49,7 +49,7 @@ internal sealed class AwaitExternalConfirmationHandler(
             time,
             satellite: false);
 
-        run.Finish("Closed run for external confirmation.", null, null, time);
+        run.Finish("Closed run for external confirmation.", null, null, null, null, time);
         runs.Add(run);
 
         var call = ToolCall.AwaitConfirmation(run.Id, command.UserId, command.Tool, command.Arguments, time);

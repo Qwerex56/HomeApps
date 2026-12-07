@@ -73,7 +73,7 @@ internal sealed class VoiceTurnHandler(
         }
 
         var answer = await sender.Send(
-            new SendMessageCommand(command.UserId, conversationId.Value, transcript, command.HouseholdId, null, Spoken: true, Satellite: command.Satellite),
+            new SendMessageCommand(command.UserId, conversationId.Value, transcript, command.HouseholdId, null, Spoken: true, Satellite: command.Satellite, AnonymousSatellite: command.Satellite),
             cancellationToken);
         return answer.IsFailed ? answer.ToResult() : new VoiceTurnView(conversationId, transcript, answer.Value);
     }
@@ -117,13 +117,13 @@ internal sealed class VoiceTurnHandler(
         }
 
         var answer = await agent.RunAsync(
-            new AskCommand(speaker, request, household, Prompts.VoiceChannel, $"device/{command.UserId}", [], Satellite: true), null, cancellationToken);
-        return Said(command, transcript, answer.Text, answer.Actions, speaker);
+            new AskCommand(speaker, request, household, Prompts.VoiceChannel, $"device/{command.UserId}", [], Satellite: true, AnonymousSatellite: false), null, cancellationToken);
+        return Said(command, transcript, answer.Text, answer.Actions, speaker, answer.Model, answer.FallbackNote);
     }
 
     /// <summary>An answer for the satellite only, not kept in its conversation.</summary>
-    private VoiceTurnView Said(VoiceTurnCommand command, string transcript, string text, IReadOnlyList<ActionView> actions, Guid? speaker) =>
-        new(command.ConversationId, transcript, new MessageView(Guid.NewGuid(), MessageRole.Assistant, text, time.GetUtcNow(), actions, Prompts.VoiceChannel), speaker);
+    private VoiceTurnView Said(VoiceTurnCommand command, string transcript, string text, IReadOnlyList<ActionView> actions, Guid? speaker, string? model = null, string? fallbackNote = null) =>
+        new(command.ConversationId, transcript, new MessageView(Guid.NewGuid(), MessageRole.Assistant, text, time.GetUtcNow(), actions, Prompts.VoiceChannel, model, fallbackNote), speaker);
 
     private async Task<Result<MessageView>> DecideAsync(
         VoiceTurnCommand command, Guid conversationId, string transcript, bool approve, bool remember, CancellationToken cancellationToken)

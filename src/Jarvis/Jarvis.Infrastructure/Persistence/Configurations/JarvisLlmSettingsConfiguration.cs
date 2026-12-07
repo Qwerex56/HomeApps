@@ -14,5 +14,6 @@ internal sealed class JarvisLlmSettingsConfiguration : IEntityTypeConfiguration<
         builder.Property(s => s.BaseUrl).HasMaxLength(500);
         builder.Property(s => s.Model).HasMaxLength(200);
         builder.Property(s => s.ApiKeyProtected).HasMaxLength(2000);
+        builder.Property(s => s.AllowScopedModels).HasDefaultValue(true);
     }
 }

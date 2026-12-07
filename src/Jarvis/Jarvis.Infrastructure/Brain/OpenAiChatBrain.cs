@@ -18,9 +18,11 @@ namespace Jarvis.Infrastructure.Brain;
 /// delegated token and the run's id in <c>X-Jarvis-Run</c> (no reference to the API project).
 /// </summary>
 internal sealed partial class OpenAiChatBrain(
-    IHttpClientFactory httpClients, ILoggerFactory loggers, ILlmConnection connection, ILogger<OpenAiChatBrain> logger) : IAssistantBrain
+    IHttpClientFactory httpClients, ILoggerFactory loggers, ILlmConnection connection, ILogger<OpenAiChatBrain> logger,
+    IDesktopModelTunnel? tunnel = null) : IAssistantBrain
 {
     public const string HttpClientName = "jarvis-model";
+    public const string ScopedHttpClientName = OpenAiModelHealthCheck.ScopedHttpClientName;
     public const string Unavailable = "JARVIS jest chwilowo niedostępny";
 
     public async Task<bool> IsReadyAsync(CancellationToken cancellationToken)
@@ -33,6 +35,9 @@ internal sealed partial class OpenAiChatBrain(
     {
         ArgumentNullException.ThrowIfNull(request);
         var settings = await connection.CurrentAsync(cancellationToken);
+        var chain = request.Chain is { Count: > 0 } given
+            ? given
+            : [new ResolvedModelTarget(ScopeKind.Server, settings.BaseUrl, settings.Model, settings.ApiKey, settings.Timeout, null, true)];
         McpClient? gateway = null;
         IList<McpClientTool> tools = [];
         var unreachable = false;
@@ -70,64 +75,93 @@ internal sealed partial class OpenAiChatBrain(
         var answer = new StringBuilder();
         var done = new Dictionary<string, string>();
         var readOnly = tools.Where(t => t.ProtocolTool.Annotations?.ReadOnlyHint == true).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        ResolvedModelTarget? active = null;
+        string? note = null;
         for (var turn = 0; turn < Math.Max(1, settings.MaxTurns); turn++)
         {
             var calls = new SortedDictionary<int, ToolCallBuilder>();
             var text = new StringBuilder();
-            var failed = false;
-            var stream = StreamAsync(settings, messages, toolList, cancellationToken).GetAsyncEnumerator(cancellationToken);
-            try
+            // Only the first turn may change the model, and only before a word or a tool call came: after that one model answers to the end (2.4).
+            var candidates = turn == 0 ? chain : [active!];
+            var succeeded = false;
+            for (var index = 0; index < candidates.Count && !succeeded; index++)
             {
-                while (true)
+                var candidate = candidates[index];
+                calls.Clear();
+                text.Clear();
+                var failed = false;
+                var stream = StreamAsync(candidate, messages, toolList, cancellationToken).GetAsyncEnumerator(cancellationToken);
+                try
                 {
-                    try
+                    while (true)
                     {
-                        if (!await stream.MoveNextAsync())
+                        try
                         {
+                            if (!await stream.MoveNextAsync())
+                            {
+                                break;
+                            }
+                        }
+                        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException
+                            && !cancellationToken.IsCancellationRequested)
+                        {
+                            LogFailed(exception);
+                            failed = true;
                             break;
                         }
-                    }
-                    catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException
-                        && !cancellationToken.IsCancellationRequested)
-                    {
-                        LogFailed(exception);
-                        failed = true;
-                        break;
-                    }
 
-                    var delta = stream.Current;
-                    if (!string.IsNullOrEmpty(delta.Text))
-                    {
-                        text.Append(delta.Text);
-                        yield return new BrainText(delta.Text);
-                    }
-
-                    if (delta.CallIndex is { } index)
-                    {
-                        if (!calls.TryGetValue(index, out var call))
+                        var delta = stream.Current;
+                        if (!string.IsNullOrEmpty(delta.Text))
                         {
-                            calls[index] = call = new ToolCallBuilder();
+                            text.Append(delta.Text);
+                            yield return new BrainText(delta.Text);
                         }
 
-                        call.Add(delta);
+                        if (delta.CallIndex is { } callIndex)
+                        {
+                            if (!calls.TryGetValue(callIndex, out var call))
+                            {
+                                calls[callIndex] = call = new ToolCallBuilder();
+                            }
+
+                            call.Add(delta);
+                        }
                     }
                 }
-            }
-            finally
-            {
-                await stream.DisposeAsync();
+                finally
+                {
+                    await stream.DisposeAsync();
+                }
+
+                if (!failed)
+                {
+                    succeeded = true;
+                    if (turn == 0)
+                    {
+                        active = candidate;
+                        note = index > 0 ? FallbackNote(chain[0], candidate) : null;
+                    }
+
+                    break;
+                }
+
+                if (turn > 0 || text.Length > 0 || calls.Count > 0)
+                {
+                    yield return new BrainFinished(Unavailable, candidate.Model, null);
+                    yield break;
+                }
             }
 
-            if (failed)
+            if (!succeeded)
             {
-                yield return new BrainFinished(Unavailable, settings.Model, null);
+                yield return new BrainFinished(Unavailable, null, null);
                 yield break;
             }
 
             answer.Append(text);
             if (calls.Count == 0)
             {
-                yield return new BrainFinished(answer.ToString(), settings.Model, null);
+                yield return new BrainFinished(answer.ToString(), active!.Model, null, active.Kind.ToString(), note);
                 yield break;
             }
 
@@ -168,7 +202,7 @@ internal sealed partial class OpenAiChatBrain(
         }
 
         // The turn limit ran out with tool calls still unresolved: no half answer.
-        yield return new BrainFinished(Unavailable, settings.Model, null);
+        yield return new BrainFinished(Unavailable, active?.Model, null);
     }
 
     private async Task<McpClient> ConnectAsync(OpenAiChatOptions settings, BrainRequest request, CancellationToken cancellationToken)
@@ -248,26 +282,50 @@ internal sealed partial class OpenAiChatBrain(
     }
 
     private async IAsyncEnumerable<Delta> StreamAsync(
-        OpenAiChatOptions settings, JsonArray messages, JsonArray tools, [EnumeratorCancellation] CancellationToken cancellationToken)
+        ResolvedModelTarget target, JsonArray messages, JsonArray tools, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(settings.Timeout);
-        var body = new JsonObject { ["model"] = settings.Model, ["stream"] = true, ["messages"] = JsonNode.Parse(messages.ToJsonString()) };
+        timeout.CancelAfter(target.Timeout);
+        var body = new JsonObject { ["model"] = target.Model, ["stream"] = true, ["messages"] = JsonNode.Parse(messages.ToJsonString()) };
         if (tools.Count > 0)
         {
             body["tools"] = JsonNode.Parse(tools.ToJsonString());
         }
 
-        using var http = new HttpRequestMessage(HttpMethod.Post, settings.BaseUrl.TrimEnd('/') + "/chat/completions")
+        if (target.Kind is ScopeKind.HouseholdDesktop or ScopeKind.AccountDesktop)
+        {
+            if (tunnel is null || target.DesktopUserId is not { } desktopUser)
+            {
+                throw new HttpRequestException("desktop_disconnected");
+            }
+
+            await foreach (var data in tunnel.StreamAsync(desktopUser, body.ToJsonString(), timeout.Token))
+            {
+                if (data == "[DONE]")
+                {
+                    yield break;
+                }
+
+                foreach (var delta in Parse(data))
+                {
+                    yield return delta;
+                }
+            }
+
+            yield break;
+        }
+
+        using var http = new HttpRequestMessage(HttpMethod.Post, target.BaseUrl.TrimEnd('/') + "/chat/completions")
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
-        if (!string.IsNullOrWhiteSpace(settings.ApiKey))
+        if (!string.IsNullOrWhiteSpace(target.ApiKey))
         {
-            http.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);
+            http.Headers.Authorization = new AuthenticationHeaderValue("Bearer", target.ApiKey);
         }
 
-        using var response = await httpClients.CreateClient(HttpClientName)
+        // The server's model keeps its plain client; the guarded one (no redirects, public addresses only) is for the others.
+        using var response = await httpClients.CreateClient(target.Kind == ScopeKind.Server ? HttpClientName : ScopedHttpClientName)
             .SendAsync(http, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         response.EnsureSuccessStatusCode();
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(timeout.Token));
@@ -289,11 +347,20 @@ internal sealed partial class OpenAiChatBrain(
                 yield break;
             }
 
+            foreach (var delta in Parse(data))
+            {
+                yield return delta;
+            }
+        }
+    }
+
+    private static IEnumerable<Delta> Parse(string data)
+    {
             using var chunk = JsonDocument.Parse(data);
             if (!chunk.RootElement.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0
                 || !choices[0].TryGetProperty("delta", out var delta) || delta.ValueKind != JsonValueKind.Object)
             {
-                continue;
+                yield break;
             }
 
             if (delta.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String && content.GetString() is { Length: > 0 } piece)
@@ -314,8 +381,20 @@ internal sealed partial class OpenAiChatBrain(
                         function.ValueKind == JsonValueKind.Object && function.TryGetProperty("arguments", out var arguments) ? arguments.GetString() : null);
                 }
             }
-        }
     }
+
+    /// <summary>E.g. "Odpowiada model serwera, model domu jest niedostępny": the first link of the chain failed, a later one answered (not read aloud).</summary>
+    private static string FallbackNote(ResolvedModelTarget failed, ResolvedModelTarget answering) =>
+        $"Odpowiada {Label(answering.Kind)}, {Label(failed.Kind)} jest niedostępny";
+
+    private static string Label(ScopeKind kind) => kind switch
+    {
+        ScopeKind.Household => "model domu",
+        ScopeKind.Account => "model konta",
+        ScopeKind.HouseholdDesktop => "komputer członka domu",
+        ScopeKind.AccountDesktop => "Twój komputer",
+        _ => "model serwera",
+    };
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The model or the gateway did not answer.")]
     private partial void LogFailed(Exception exception);

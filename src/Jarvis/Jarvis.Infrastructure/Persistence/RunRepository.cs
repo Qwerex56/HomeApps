@@ -10,7 +10,7 @@ internal sealed class RunRepository(JarvisDbContext db) : IRunRepository
         db.Runs.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
 
     public async Task<decimal> CostSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
-        await db.Runs.Where(r => r.StartedAt >= since && r.CostUsd != null).SumAsync(r => r.CostUsd!.Value, cancellationToken);
+        await db.Runs.Where(r => r.StartedAt >= since && r.CostUsd != null && (r.ModelSource == null || r.ModelSource == "Server")).SumAsync(r => r.CostUsd!.Value, cancellationToken);
 
     public void Add(AssistantRun run) => db.Runs.Add(run);
 

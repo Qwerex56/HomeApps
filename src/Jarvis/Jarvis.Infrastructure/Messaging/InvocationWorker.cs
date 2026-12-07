@@ -45,6 +45,11 @@ internal sealed partial class InvocationWorker(InvocationQueue queue, IServiceSc
                 [.. asked.Context.Select(c => new ContextLine(c.AuthorName, c.Text, c.At))]),
             cancellationToken);
         var text = answer.IsSuccess ? answer.Value.Text : Answers.Broken;
+        if (answer.IsSuccess && !string.IsNullOrWhiteSpace(answer.Value.FallbackNote))
+        {
+            text += "\n_(" + answer.Value.FallbackNote + ")";
+        }
+
         var actions = answer.IsSuccess ? answer.Value.Actions.Select(Cards.Action).ToList() : [];
 
         await scope.ServiceProvider.GetRequiredService<IEventBus>()

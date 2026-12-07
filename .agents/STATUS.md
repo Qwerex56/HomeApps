@@ -36,6 +36,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 | household-events | S4 | done (PR pending; review 2 rounds, DA approved; Docker tests NOT RUN; docs and retro after last stage) | feat/household-events-s4 | specs/household-events-adr.md | 2026-12-04 |
 | household-events | S5 | done (PR pending; review 2 rounds, DA approved after 1 fix; Docker API tests NOT RUN; docs and retro after last stage) | feat/household-events-s5 | specs/household-events-adr.md | 2026-12-04 |
 | household-events | S6 (HomeApps + HomeApps.Chat) | done (PR pending; review 1 round, DA approved after 1 fix; 6 Jarvis API tests fail also on master; docs done for S1-S6) | feat/household-events-s6 | specs/household-events-adr.md | 2026-12-04 |
+| jarvis-model-per-scope | Stage 1 (domain, data, brain) | done (PR pending; review 2 rounds, DA approved; Docker live migration NOT RUN; docs and retro after last stage) | feat/jarvis-model-per-scope-s1 | specs/jarvis-model-per-scope-adr.md | 2026-12-07 |
 
 ## Decisions
 - 2026-11-21 (owner): agy roles run directly from the Coordinator, never through a Claude subagent. Devil's Advocate on agy uses `gemini-4-argon-<effort>`.
