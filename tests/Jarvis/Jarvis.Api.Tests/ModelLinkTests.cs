@@ -150,4 +150,113 @@ public sealed class ModelLinkTests(JarvisFactory factory)
         var received = await socket.ReceiveAsync(new byte[16], timeout.Token);
         Assert.Equal(WebSocketMessageType.Close, received.MessageType);
     }
+
+    [Fact]
+    public async Task An_error_frame_fails_that_request_with_the_code_the_computer_sent()
+    {
+        using var socket = await ConnectAsync(TestJwt.CreateToken(_person));
+        await ReceiveAsync(socket);
+        var tunnel = factory.Services.GetRequiredService<IDesktopModelTunnel>();
+        var failed = Assert.ThrowsAsync<HttpRequestException>(async () =>
+        {
+            await foreach (var _ in tunnel.StreamAsync(_person, """{"model":"x","messages":[]}""", CancellationToken.None))
+            {
+            }
+        });
+
+        var request = await ReceiveAsync(socket);
+        var id = request.GetProperty("requestId").GetString();
+        await SendAsync(socket, new { type = "error", requestId = id, code = "model_unavailable", detail = "Ollama is not running" });
+
+        Assert.Equal("model_unavailable", (await failed.WaitAsync(TimeSpan.FromSeconds(15))).Message);
+    }
+
+    [Fact]
+    public async Task A_chunk_with_tool_calls_reaches_the_caller_as_an_OpenAI_delta()
+    {
+        using var socket = await ConnectAsync(TestJwt.CreateToken(_person));
+        await ReceiveAsync(socket);
+        var tunnel = factory.Services.GetRequiredService<IDesktopModelTunnel>();
+        var heard = Task.Run(async () =>
+        {
+            var parts = new List<string>();
+            await foreach (var data in tunnel.StreamAsync(_person, """{"model":"x","messages":[]}""", CancellationToken.None))
+            {
+                parts.Add(data);
+            }
+
+            return parts;
+        });
+
+        var id = (await ReceiveAsync(socket)).GetProperty("requestId").GetString();
+        await SendAsync(socket, new { type = "chunk", requestId = id, toolCalls = new[] { new { index = 0, id = "call_1", type = "function", function = new { name = "lights_on", arguments = "{}" } } } });
+        await SendAsync(socket, new { type = "done", requestId = id });
+
+        var parts = await heard.WaitAsync(TimeSpan.FromSeconds(15));
+        var call = JsonDocument.Parse(parts[0]).RootElement.GetProperty("choices")[0].GetProperty("delta").GetProperty("tool_calls")[0];
+        Assert.Equal("lights_on", call.GetProperty("function").GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Concurrent_requests_on_one_socket_are_answered_each_to_its_own_caller()
+    {
+        using var socket = await ConnectAsync(TestJwt.CreateToken(_person));
+        await ReceiveAsync(socket);
+        var tunnel = factory.Services.GetRequiredService<IDesktopModelTunnel>();
+        Task<List<string>> Ask(string word) => Task.Run(async () =>
+        {
+            var parts = new List<string>();
+            await foreach (var data in tunnel.StreamAsync(_person, $"{{\"model\":\"{word}\",\"messages\":[]}}", CancellationToken.None))
+            {
+                parts.Add(data);
+            }
+
+            return parts;
+        });
+        var first = Ask("first");
+        var second = Ask("second");
+
+        var ids = new Dictionary<string, string>();
+        for (var i = 0; i < 2; i++)
+        {
+            var request = await ReceiveAsync(socket);
+            ids[request.GetProperty("payload").GetProperty("model").GetString()!] = request.GetProperty("requestId").GetString()!;
+        }
+
+        // Answer in the opposite order; each caller must still get only its own text.
+        await SendAsync(socket, new { type = "chunk", requestId = ids["second"], delta = "B" });
+        await SendAsync(socket, new { type = "chunk", requestId = ids["first"], delta = "A" });
+        await SendAsync(socket, new { type = "done", requestId = ids["first"] });
+        await SendAsync(socket, new { type = "done", requestId = ids["second"] });
+
+        var firstParts = await first.WaitAsync(TimeSpan.FromSeconds(15));
+        var secondParts = await second.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal("A", JsonDocument.Parse(firstParts[0]).RootElement.GetProperty("choices")[0].GetProperty("delta").GetProperty("content").GetString());
+        Assert.Equal("B", JsonDocument.Parse(secondParts[0]).RootElement.GetProperty("choices")[0].GetProperty("delta").GetProperty("content").GetString());
+        Assert.Equal("[DONE]", firstParts[^1]);
+        Assert.Equal("[DONE]", secondParts[^1]);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_caller_sends_completion_cancel_for_that_request()
+    {
+        using var socket = await ConnectAsync(TestJwt.CreateToken(_person));
+        await ReceiveAsync(socket);
+        var tunnel = factory.Services.GetRequiredService<IDesktopModelTunnel>();
+        using var cancel = new CancellationTokenSource();
+        var abandoned = Task.Run(async () =>
+        {
+            await foreach (var _ in tunnel.StreamAsync(_person, """{"model":"x","messages":[]}""", cancel.Token))
+            {
+            }
+        });
+
+        var id = (await ReceiveAsync(socket)).GetProperty("requestId").GetString();
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned.WaitAsync(TimeSpan.FromSeconds(15)));
+        var frame = await ReceiveAsync(socket);
+        Assert.Equal("completion_cancel", frame.GetProperty("type").GetString());
+        Assert.Equal(id, frame.GetProperty("requestId").GetString());
+    }
 }
