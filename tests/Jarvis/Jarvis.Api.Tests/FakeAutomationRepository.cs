@@ -54,5 +54,5 @@ internal sealed class FakeAutomationRepository : IAutomationRepository
 
     public void Remove(Automation automation) => Items.Remove(automation);
 
-    public Task DeleteRunsBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task DeleteExcessRunsAsync(DateTimeOffset before, int keep, CancellationToken cancellationToken) => Task.CompletedTask;
 }

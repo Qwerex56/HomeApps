@@ -13,7 +13,7 @@ internal sealed class ApplyRetentionHandler(IRunRepository runs, IConversationRe
         var now = time.GetUtcNow();
         await runs.ApplyRetentionAsync(now - ApplyRetentionCommand.ContentLifetime, now - ApplyRetentionCommand.RowLifetime, cancellationToken);
         await conversations.ForgetSatelliteMessagesAsync(now - ApplyRetentionCommand.ContentLifetime, cancellationToken);
-        await automations.DeleteRunsBeforeAsync(now - ApplyRetentionCommand.RowLifetime, cancellationToken);
+        await automations.DeleteExcessRunsAsync(now - ApplyRetentionCommand.AutomationRunLifetime, ApplyRetentionCommand.AutomationRunsKept, cancellationToken);
         await PruneBusAsync(now, cancellationToken);
         return Result.Ok();
     }

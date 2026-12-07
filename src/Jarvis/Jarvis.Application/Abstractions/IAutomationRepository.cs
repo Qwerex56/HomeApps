@@ -41,6 +41,9 @@ public interface IAutomationRepository
 
     void Remove(Automation automation);
 
-    /// <summary>In the database at once: runs that started before <paramref name="before"/>.</summary>
-    Task DeleteRunsBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken);
+    /// <summary>
+    /// In the database at once (2.36): runs that started before <paramref name="before"/> and are not among the newest
+    /// <paramref name="keep"/> of their automation.
+    /// </summary>
+    Task DeleteExcessRunsAsync(DateTimeOffset before, int keep, CancellationToken cancellationToken);
 }

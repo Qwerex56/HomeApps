@@ -185,12 +185,37 @@ public sealed class AutomationApiTests(JarvisFactory factory)
         Assert.Equal(AutomationRunStatus.Failed, Assert.Single(await repository.ListLastRunsAsync([id], CancellationToken.None)).Status);
 
         Assert.True((await sender.Send(new ApplyRetentionCommand())).IsSuccess);
-        Assert.Equal(1, await db.AutomationRuns.CountAsync(r => r.AutomationId == id));
+        // Old but within the newest 50: kept (2.36).
+        Assert.Equal(2, await db.AutomationRuns.CountAsync(r => r.AutomationId == id));
 
         Assert.True((await sender.Send(new ForgetUserCommand(_admin))).IsSuccess);
         Assert.False(await db.Automations.AnyAsync(a => a.Id == id));
         Assert.False(await db.AutomationRuns.AnyAsync(r => r.AutomationId == id));
         Assert.False(await db.AccountTimeZones.AnyAsync(z => z.UserId == _admin));
+    }
+
+    [Fact]
+    public async Task Runs_go_only_when_older_than_a_week_and_beyond_the_newest_fifty()
+    {
+        Household();
+        var own = new { scope = "Account", name = "mine", graph = Graph(new { scope = "Account", source = "accounts", eventType = "account.profile_updated" }, Notify(_admin)) };
+        var id = (await (await Client(_admin).PostAsJsonAsync(Url, own)).Content.ReadFromJsonAsync<Row>())!.Id;
+        var now = DateTimeOffset.UtcNow;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<JarvisDbContext>();
+        for (var i = 0; i < 55; i++)
+        {
+            var at = now.AddDays(-10).AddMinutes(i);
+            db.AutomationRuns.Add(AutomationRun.Record(id, Guid.NewGuid(), AutomationRunStatus.Succeeded, null, null, at, at));
+        }
+
+        db.AutomationRuns.Add(AutomationRun.Record(id, Guid.NewGuid(), AutomationRunStatus.Failed, null, null, now, now));
+        await db.SaveChangesAsync();
+
+        Assert.True((await scope.ServiceProvider.GetRequiredService<ISender>().Send(new ApplyRetentionCommand())).IsSuccess);
+
+        Assert.Equal(50, await db.AutomationRuns.CountAsync(r => r.AutomationId == id));
+        Assert.Equal(AutomationRunStatus.Failed, Assert.Single(await db.AutomationRuns.Where(r => r.AutomationId == id && r.StartedAt > now.AddDays(-1)).ToListAsync()).Status);
     }
 
     private void Household()

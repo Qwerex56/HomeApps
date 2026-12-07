@@ -10,4 +10,8 @@ public sealed record ApplyRetentionCommand : ICommand
 {
     public static readonly TimeSpan ContentLifetime = TimeSpan.FromDays(7);
     public static readonly TimeSpan RowLifetime = TimeSpan.FromDays(30);
+
+    /// <summary>automations 2.36: a run goes only when it is older than 7 days and not among the newest 50 of its automation.</summary>
+    public static readonly TimeSpan AutomationRunLifetime = TimeSpan.FromDays(7);
+    public const int AutomationRunsKept = 50;
 }
