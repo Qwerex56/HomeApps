@@ -71,9 +71,9 @@ public static class ResultHttpMapper
 
         var extensions = new Dictionary<string, object?> { [CodeExtension] = appError.Code };
         var appErrors = errors.OfType<AppError>().ToList();
-        if (appErrors.Count > 1)
+        if (appErrors.Count > 1 || appErrors.Any(e => e.Metadata.ContainsKey(AppError.NodeIdKey)))
         {
-            extensions[ErrorsExtension] = appErrors.Select(e => new ProblemError(e.Code, e.Message)).ToArray();
+            extensions[ErrorsExtension] = appErrors.Select(e => new ProblemError(e.Code, e.Message, e.Metadata.GetValueOrDefault(AppError.NodeIdKey) as string)).ToArray();
         }
 
         return HttpResults.Problem(
@@ -94,5 +94,5 @@ public static class ResultHttpMapper
     };
 }
 
-/// <summary>One entry of the <c>errors</c> extension: <c>{ "code": "...", "message": "..." }</c>.</summary>
-public sealed record ProblemError(string Code, string Message);
+/// <summary>One entry of the <c>errors</c> extension: <c>{ "code": "...", "message": "...", "nodeId": "..." }</c>; <c>nodeId</c> only when the error names a block.</summary>
+public sealed record ProblemError(string Code, string Message, string? NodeId = null);
