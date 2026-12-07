@@ -6,6 +6,7 @@ export interface LlmSettings {
   model: string
   apiKeySet: boolean
   timeoutSeconds: number
+  allowScopedModels: boolean
 }
 
 /** `apiKey`: absent keeps the stored key, an empty string removes it. */
@@ -14,10 +15,13 @@ export interface LlmSettingsInput {
   model: string
   apiKey?: string
   timeoutSeconds: number
+  /** Owner only: absent leaves the switch. */
+  allowScopedModels?: boolean
 }
 
 export interface LlmCheck {
   ok: boolean
+  toolsSupported?: boolean
   error: string | null
 }
 
