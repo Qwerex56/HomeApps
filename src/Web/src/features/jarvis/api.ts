@@ -6,7 +6,8 @@ import { useSessionStore } from '@/features/auth/session'
 
 type Schemas = components['schemas']
 export type Conversation = Schemas['ConversationView']
-export type ChatMessage = Schemas['MessageView']
+// model and fallbackNote until `npm run api:types` is rerun against the server.
+export type ChatMessage = Schemas['MessageView'] & { model?: string | null; fallbackNote?: string | null }
 export type Action = Schemas['ActionView']
 export type ActionStatus = Schemas['ToolCallStatus']
 
