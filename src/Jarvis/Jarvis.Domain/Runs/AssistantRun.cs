@@ -94,7 +94,7 @@ public sealed class AssistantRun
 
         Status = RunStatus.Finished;
         Response = response;
-        Model = model;
+        Model = model is { Length: > 100 } ? model[..100] : model;
         CostUsd = costUsd;
         ModelSource = modelSource;
         FallbackNote = fallbackNote;

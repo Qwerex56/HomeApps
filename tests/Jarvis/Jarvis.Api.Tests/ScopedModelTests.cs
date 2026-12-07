@@ -1,13 +1,20 @@
 using System.Net;
 using HomeApps.BuildingBlocks.Testing;
 using HomeApps.Contracts.Households;
+using HomeApps.BuildingBlocks.Application.Abstractions;
+using Jarvis.Application;
 using Jarvis.Application.Abstractions;
+using Jarvis.Application.Runs;
+using Jarvis.Application.Runs.Ask;
 using Jarvis.Domain.Settings;
 using Jarvis.Infrastructure.Brain;
 using Jarvis.Infrastructure.Events;
 using Jarvis.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using System.Text;
 
 namespace Jarvis.Api.Tests;
 
@@ -236,12 +243,216 @@ public sealed class ScopedModelTests(JarvisFactory factory)
         });
     }
 
-    private static Jarvis.Domain.Runs.AssistantRun Finished(string? source, decimal cost)
+    private static Jarvis.Domain.Runs.AssistantRun Finished(string? source, decimal cost, DateTimeOffset? at = null)
     {
-        var old = new FixedTime(new DateTimeOffset(2020, 1, 1, 10, 0, 0, TimeSpan.Zero));
+        var old = new FixedTime(at ?? new DateTimeOffset(2020, 1, 1, 10, 0, 0, TimeSpan.Zero));
         var run = Jarvis.Domain.Runs.AssistantRun.Start(Guid.NewGuid(), "app", null, null, "q", old);
         run.Finish("a", "m", cost, source, null, old);
         return run;
+    }
+
+    [Fact]
+    public async Task Connecting_to_the_instances_own_host_is_refused()
+    {
+        using var http = new HttpClient(new SocketsHttpHandler
+        {
+            ConnectCallback = SsrfGuard.ConnectGuarding(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "home.example.test", "8.8.8.8" }),
+            AllowAutoRedirect = false,
+        });
+
+        var byName = await Assert.ThrowsAnyAsync<HttpRequestException>(() => http.GetAsync(new Uri("https://HOME.example.test:9/v1")));
+        var byIp = await Assert.ThrowsAnyAsync<HttpRequestException>(() => http.GetAsync(new Uri("https://8.8.8.8:9/v1")));
+
+        Assert.True(SsrfBlockedException.IsBlocked(byName));
+        Assert.True(SsrfBlockedException.IsBlocked(byIp));
+    }
+
+    [Fact]
+    public async Task An_ipv4_mapped_own_address_is_refused_too()
+    {
+        var own = new HashSet<IPAddress> { IPAddress.Parse("8.8.8.8") };
+
+        Assert.False(await new SsrfGuard().AllowsWithDnsAsync(new Uri("https://[::ffff:8.8.8.8]/v1"), new HashSet<string>(), own, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_scoped_client_does_not_follow_a_redirect()
+    {
+        // The named client is built with AllowAutoRedirect = false (see DependencyInjection); the factory's handler is what is asserted here.
+        var handler = factory.Services.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(OpenAiChatBrain.ScopedHttpClientName);
+        Assert.False(FindRedirectSetting(handler));
+        var redirect = new RedirectThenInner();
+        using var http = new HttpClient(redirect);
+        var response = await http.GetAsync(new Uri("https://models.test/v1/models"));
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal(1, redirect.Calls);
+    }
+
+    [Fact]
+    public async Task A_failure_after_the_first_word_does_not_change_the_model()
+    {
+        var scoped = new FakeModel([FakeModel.Text("Pół").Replace("data: [DONE]\n\n", string.Empty) + "data: {broken\n\n"]);
+        var server = new FakeModel([FakeModel.Text("Z serwera.")]);
+
+        var said = await RunAsync(scoped, server, [Target(ScopeKind.Household), Target(ScopeKind.Server)]);
+
+        Assert.Equal(OpenAiChatBrain.Unavailable, said.OfType<BrainFinished>().Single().Text);
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task The_health_check_needs_a_model_that_takes_tools()
+    {
+        Assert.Equal(new LlmCheckResult(true, true, null), await Check(new FakeModel(), []).CheckAsync(ServerOptions(), CancellationToken.None));
+        Assert.Equal(new LlmCheckResult(false, false, "tools not supported"), await Check(new StatusModel(HttpStatusCode.BadRequest), []).CheckAsync(ServerOptions(), CancellationToken.None));
+        Assert.Equal(new LlmCheckResult(false, false, "tools not supported"), await Check(new StatusModel(HttpStatusCode.UnprocessableEntity), []).CheckAsync(ServerOptions(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_health_check_lets_the_ssrf_refusal_through_and_checks_a_desktop_by_its_tunnel()
+    {
+        var blocked = new OpenAiModelHealthCheck(
+            new HttpClient(new FakeModel()), new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), NullLogger<OpenAiModelHealthCheck>.Instance,
+            new StubHttpClients(_ => new HttpClient(new ThrowingSsrf())));
+        await Assert.ThrowsAsync<SsrfBlockedException>(() => blocked.CheckAsync(Target(ScopeKind.Household), CancellationToken.None));
+
+        var desktop = Target(ScopeKind.AccountDesktop) with { DesktopUserId = _person };
+        Assert.Equal(new LlmCheckResult(true, true, null), await Check(new FakeModel(), [], new OneChunkTunnel()).CheckAsync(desktop, CancellationToken.None));
+        Assert.False((await Check(new FakeModel(), [], new NoDesktopModelTunnel()).CheckAsync(desktop, CancellationToken.None)).Ok);
+    }
+
+    [Fact]
+    public async Task The_env_model_survives_the_owners_switch_and_its_key_carries_over_on_the_same_origin()
+    {
+        var env = new OpenAiChatOptions { BaseUrl = "https://env.test/v1", Model = "env-model", ApiKey = "sk-env" };
+        await Use(async db =>
+        {
+            db.LlmSettings.RemoveRange(db.LlmSettings);
+            await db.SaveChangesAsync();
+            var store = new LlmSettingsStore(db, new EphemeralDataProtectionProvider(), Options.Create(env));
+
+            await store.SetAllowScopedModelsAsync(false, CancellationToken.None);
+            var kept = await store.CurrentAsync(CancellationToken.None);
+            Assert.Equal(("https://env.test/v1", "env-model", "sk-env"), (kept.BaseUrl, kept.Model, kept.ApiKey));
+            Assert.False(await store.AllowScopedModelsAsync(CancellationToken.None));
+
+            await store.SaveAsync("https://env.test/v1", "other", null, 20, CancellationToken.None);
+            Assert.Equal("sk-env", (await store.CurrentAsync(CancellationToken.None)).ApiKey);
+            db.LlmSettings.RemoveRange(db.LlmSettings);
+            await db.SaveChangesAsync();
+        });
+    }
+
+    [Fact]
+    public async Task With_the_budget_spent_an_own_model_still_answers_and_when_all_fail_he_says_the_budget_is_spent()
+    {
+        var own = Target(ScopeKind.Household);
+        var answered = await AskAsync([own, Target(ScopeKind.Server)], new BrainFinished("Z domu.", "m", null, "Household", null));
+        var failed = await AskAsync([own, Target(ScopeKind.Server)], new BrainFinished(OpenAiChatBrain.Unavailable, null, null));
+        var onlyServer = await AskAsync([Target(ScopeKind.Server)], new BrainFinished("x", "m", null, "Server", null));
+
+        Assert.Equal("Z domu.", answered.Text);
+        Assert.Equal(Answers.BudgetSpent, failed.Text);
+        Assert.Equal(Answers.BudgetSpent, onlyServer.Text);
+    }
+
+    private async Task<Jarvis.Application.Common.AnswerView> AskAsync(IReadOnlyList<ResolvedModelTarget> chain, BrainFinished result)
+    {
+        var runs = new FakeRunRepository();
+        runs.Add(Finished("Server", 5m, DateTimeOffset.UtcNow));
+        var agent = new Agent(
+            runs, new FakeToolCallRepository(), new NoSave(), new FakeDelegation(), new ScriptedBrain(result),
+            Options.Create(new AssistantOptions { DailyBudgetUsd = 1m }), TimeProvider.System, new NoFeed(), new FakeCeilings(), new FakeHouseholdDevices(),
+            new FixedChain(chain), NullLogger<Agent>.Instance);
+
+        return await agent.RunAsync(new AskCommand(_person, "cześć", null, "app", null, []), null, CancellationToken.None);
+    }
+
+    private static bool FindRedirectSetting(HttpMessageHandler handler)
+    {
+        for (var current = handler; current is not null;)
+        {
+            if (current is SocketsHttpHandler sockets)
+            {
+                return sockets.AllowAutoRedirect;
+            }
+
+            current = (current as DelegatingHandler)?.InnerHandler;
+        }
+
+        throw new InvalidOperationException("No socket handler under the scoped client.");
+    }
+
+    private static OpenAiChatOptions ServerOptions() => new() { BaseUrl = "https://models.test/v1", Model = "m" };
+
+    private static OpenAiModelHealthCheck Check(HttpMessageHandler handler, object[] _, IDesktopModelTunnel? tunnel = null) =>
+        new(new HttpClient(handler), new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), NullLogger<OpenAiModelHealthCheck>.Instance, null, tunnel);
+
+    private sealed class StatusModel(HttpStatusCode post) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(request.Method == HttpMethod.Get ? HttpStatusCode.OK : post));
+    }
+
+    private sealed class ThrowingSsrf : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("connect", new SsrfBlockedException("not public"));
+    }
+
+    private sealed class RedirectThenInner : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            var response = new HttpResponseMessage(HttpStatusCode.Found);
+            response.Headers.Location = new Uri("https://169.254.169.254/latest");
+            return Task.FromResult(response);
+        }
+    }
+
+    private sealed class OneChunkTunnel : IDesktopModelTunnel
+    {
+        public async IAsyncEnumerable<string> StreamAsync(Guid userId, string requestJson, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield return "{}";
+        }
+    }
+
+    private sealed class ScriptedBrain(BrainFinished result) : IAssistantBrain
+    {
+        public Task<bool> IsReadyAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public async IAsyncEnumerable<BrainEvent> RunAsync(BrainRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield return result;
+        }
+    }
+
+    private sealed class FixedChain(IReadOnlyList<ResolvedModelTarget> chain) : IModelChainResolver
+    {
+        public Task<IReadOnlyList<ResolvedModelTarget>> ResolveAsync(Guid userId, Guid? householdId, bool anonymousSatellite, CancellationToken cancellationToken) => Task.FromResult(chain);
+    }
+
+    private sealed class NoSave : IUnitOfWork
+    {
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+    }
+
+    private sealed class NoFeed : IRunFeed
+    {
+        public void Link(Guid streamId, Guid runId)
+        {
+        }
+
+        public void Publish(Guid runId, RunUpdate update)
+        {
+        }
     }
 
     private static ResolvedModelTarget Target(ScopeKind kind) =>

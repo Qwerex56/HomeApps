@@ -41,7 +41,7 @@ public sealed class ConversationMessage
             RunId = runId,
             SentAt = now,
             Channel = channel,
-            Model = model,
+            Model = model is { Length: > 100 } ? model[..100] : model,
             FallbackNote = fallbackNote,
         };
     }

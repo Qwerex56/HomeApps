@@ -223,6 +223,8 @@ internal sealed partial class VoiceSession(
                     conversationId = _conversationId,
                     text = answer.Text,
                     actions = answer.Actions,
+                    model = answer.Model,
+                    fallbackNote = answer.FallbackNote,
                     awaiting = _pending.Count > 0 || turn.Listening,
                 }, cancellationToken);
 

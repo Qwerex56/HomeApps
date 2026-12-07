@@ -34,7 +34,7 @@ internal sealed partial class Agent(
     public async Task<AnswerView> RunAsync(AskCommand command, Guid? streamId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var (refusal, chain) = await PrepareAsync(command, cancellationToken);
+        var (refusal, chain, serverBudgetSpent) = await PrepareAsync(command, cancellationToken);
         if (refusal is not null)
         {
             var refused = AssistantRun.Refuse(command.UserId, command.Channel, command.Reference, command.HouseholdId, command.Text, refusal, time, command.Satellite);
@@ -62,7 +62,15 @@ internal sealed partial class Agent(
                 }
                 else if (said is BrainFinished finished)
                 {
-                    run.Finish(finished.Text, finished.Model, finished.CostUsd, finished.ModelSource, finished.FallbackNote, time);
+                    // The server's model was left out for the budget and every own model failed: that is what the person is told.
+                    if (serverBudgetSpent && finished.ModelSource is null)
+                    {
+                        run.Finish(Answers.BudgetSpent, null, null, null, null, time);
+                    }
+                    else
+                    {
+                        run.Finish(finished.Text, finished.Model, finished.CostUsd, finished.ModelSource, finished.FallbackNote, time);
+                    }
                 }
             }
 
@@ -105,7 +113,7 @@ internal sealed partial class Agent(
     /// The refusal (no model is asked) or the chain of models that may answer. The daily budget concerns only the server's
     /// model: when spent it leaves the chain, and a household's or account's model still answers.
     /// </summary>
-    private async Task<(string? Refusal, IReadOnlyList<ResolvedModelTarget> Chain)> PrepareAsync(AskCommand command, CancellationToken cancellationToken)
+    private async Task<(string? Refusal, IReadOnlyList<ResolvedModelTarget> Chain, bool ServerBudgetSpent)> PrepareAsync(AskCommand command, CancellationToken cancellationToken)
     {
         // H-2: the household's JARVIS speaks on its satellites only while it is on; no model, no tools.
         if (command is { Satellite: true, HouseholdId: { } household })
@@ -113,21 +121,22 @@ internal sealed partial class Agent(
             var ceiling = await ceilings.GetAsync(household, cancellationToken);
             if (ceiling.SettingsUnavailable)
             {
-                return (Answers.HouseholdUnavailable, []);
+                return (Answers.HouseholdUnavailable, [], false);
             }
 
             if (!ceiling.Enabled)
             {
-                return (Answers.HouseholdOff, []);
+                return (Answers.HouseholdOff, [], false);
             }
         }
 
         var settings = options.Value;
         if (!settings.Enabled)
         {
-            return (Answers.SwitchedOff, []);
+            return (Answers.SwitchedOff, [], false);
         }
 
+        var budgetSpent = false;
         var chain = (await chains.ResolveAsync(command.UserId, command.HouseholdId, command.AnonymousSatellite, cancellationToken)).ToList();
         if (!await brain.IsReadyAsync(cancellationToken))
         {
@@ -136,7 +145,7 @@ internal sealed partial class Agent(
 
         if (chain.Count == 0)
         {
-            return (Answers.SwitchedOff, []);
+            return (Answers.SwitchedOff, [], false);
         }
 
         if (settings.DailyBudgetUsd is { } budget && chain.Exists(t => t.Kind == ScopeKind.Server))
@@ -145,15 +154,16 @@ internal sealed partial class Agent(
             var midnight = new DateTimeOffset(local.Date, local.Offset);
             if (await runs.CostSinceAsync(midnight, cancellationToken) >= budget)
             {
+                budgetSpent = true;
                 chain.RemoveAll(t => t.Kind == ScopeKind.Server);
                 if (chain.Count == 0)
                 {
-                    return (Answers.BudgetSpent, []);
+                    return (Answers.BudgetSpent, [], true);
                 }
             }
         }
 
-        return (null, chain);
+        return (null, chain, budgetSpent);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "JARVIS run {RunId} failed.")]

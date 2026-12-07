@@ -71,7 +71,7 @@ public static class DependencyInjection
                 AllowAutoRedirect = false,
                 UseProxy = false,
                 UseCookies = false,
-                ConnectCallback = SsrfGuard.ConnectAsync,
+                ConnectCallback = SsrfGuard.ConnectGuarding(SelfHosts(configuration)),
             });
         services.AddSingleton<IDesktopModelTunnel, NoDesktopModelTunnel>();
         services.AddScoped<IModelChainResolver, ModelChainResolver>();
@@ -112,6 +112,21 @@ public static class DependencyInjection
         services.AddSingleton<InvocationQueue>();
         services.AddHostedService<InvocationWorker>();
         return services;
+    }
+
+    /// <summary>This instance's own hosts (the sign-in authority and issuer): a model address may never point back at them.</summary>
+    private static HashSet<string> SelfHosts(IConfiguration configuration)
+    {
+        var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in new[] { "Jwt:Authority", "Jwt:Issuer" })
+        {
+            if (Uri.TryCreate(configuration[key], UriKind.Absolute, out var uri))
+            {
+                hosts.Add(uri.IdnHost.TrimEnd('.'));
+            }
+        }
+
+        return hosts;
     }
 
     /// <summary>A speech engine at its configured URL, with the key for a cloud one; long enough for a slow CPU.</summary>

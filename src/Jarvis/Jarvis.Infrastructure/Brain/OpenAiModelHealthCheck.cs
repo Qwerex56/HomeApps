@@ -49,7 +49,15 @@ public sealed partial class OpenAiModelHealthCheck(
         }
 
         var client = scopedClients?.CreateClient(ScopedHttpClientName) ?? throw new InvalidOperationException("No client for scoped models.");
-        return await CheckAsync(client, target.BaseUrl, target.Model, target.ApiKey, target.Timeout, cancellationToken);
+        try
+        {
+            return await CheckAsync(client, target.BaseUrl, target.Model, target.ApiKey, target.Timeout, cancellationToken);
+        }
+        catch (HttpRequestException exception) when (exception is not SsrfBlockedException && SsrfBlockedException.IsBlocked(exception))
+        {
+            // The handler wraps what the connect callback threw: the caller gets the guard's own exception.
+            throw new SsrfBlockedException(exception.InnerException!.Message);
+        }
     }
 
     public const string ScopedHttpClientName = "jarvis-scoped-model";
