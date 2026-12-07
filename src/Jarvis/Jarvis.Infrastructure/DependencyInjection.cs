@@ -74,6 +74,9 @@ public static class DependencyInjection
                 ConnectCallback = SsrfGuard.ConnectGuarding(SelfHosts(configuration)),
             });
         services.AddSingleton<IDesktopModelTunnel, NoDesktopModelTunnel>();
+        services.AddSingleton<IDesktopPresence, NoDesktopPresence>();
+        services.AddScoped<IScopedModelCleanup, ScopedModelCleanup>();
+        services.AddScoped<ScopedLlmSettingsService>();
         services.AddScoped<IModelChainResolver, ModelChainResolver>();
         services.AddScoped<IAssistantBrain, OpenAiChatBrain>();
         services.AddHttpClient<OpenAiModelHealthCheck>()
@@ -115,7 +118,7 @@ public static class DependencyInjection
     }
 
     /// <summary>This instance's own hosts (the sign-in authority and issuer): a model address may never point back at them.</summary>
-    private static HashSet<string> SelfHosts(IConfiguration configuration)
+    internal static HashSet<string> SelfHosts(IConfiguration configuration)
     {
         var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var key in new[] { "Jwt:Authority", "Jwt:Issuer" })
