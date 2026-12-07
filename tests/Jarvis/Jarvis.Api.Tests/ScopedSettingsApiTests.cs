@@ -94,6 +94,32 @@ public sealed class ScopedSettingsApiTests(JarvisFactory factory)
     }
 
     [Fact]
+    public async Task The_save_still_succeeds_and_the_frame_is_nameless_when_the_household_name_cannot_be_read()
+    {
+        Seed();
+        factory.Roles.NameDown = true;
+        try
+        {
+            var client = factory.Server.CreateWebSocketClient();
+            client.ConfigureRequest = request => request.Headers.Authorization = $"Bearer {TestJwt.CreateToken(_member)}";
+            using var socket = await client.ConnectAsync(new Uri("ws://localhost/jarvis/model-link"), CancellationToken.None);
+            var buffer = new byte[4096];
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await socket.ReceiveAsync(buffer, timeout.Token);
+
+            var saved = await As(_owner).PutAsJsonAsync(HomeUrl, new { mode = "MemberDesktop", desktopUserId = _member });
+
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            var received = await socket.ReceiveAsync(buffer, timeout.Token);
+            Assert.Equal("", JsonDocument.Parse(buffer.AsMemory(0, received.Count)).RootElement.GetProperty("householdName").GetString());
+        }
+        finally
+        {
+            factory.Roles.NameDown = false;
+        }
+    }
+
+    [Fact]
     public async Task A_members_computer_waits_for_consent_and_the_member_decides_and_withdraws()
     {
         Seed();

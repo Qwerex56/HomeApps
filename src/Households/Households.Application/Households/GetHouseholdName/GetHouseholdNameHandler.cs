@@ -4,7 +4,7 @@ using Households.Application.Abstractions;
 using Households.Application.Common;
 using Households.Domain.Households;
 
-namespace Households.Application.Households;
+namespace Households.Application.Households.GetHouseholdName;
 
 internal sealed class GetHouseholdNameHandler(IHouseholdRepository households) : IQueryHandler<GetHouseholdNameQuery, HouseholdNameView>
 {

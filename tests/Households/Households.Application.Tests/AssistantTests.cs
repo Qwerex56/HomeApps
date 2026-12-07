@@ -3,6 +3,7 @@ using Households.Application.Assistant.GetAssistant;
 using Households.Application.Assistant.GetHouseholdAssistant;
 using Households.Application.Assistant.UpdateAssistant;
 using Households.Application.Households;
+using Households.Application.Households.GetHouseholdName;
 using Households.Application.Members;
 using Households.Domain.Households;
 
@@ -141,5 +142,8 @@ public sealed class AssistantTests
         Assert.True(found.IsSuccess);
         Assert.False(string.IsNullOrWhiteSpace(found.Value.Name));
         Assert.Equal("household.not_found", (await w.Send(new GetHouseholdNameQuery(Guid.NewGuid()))).Code());
+        w.SignInAs(f.Owner);
+        await w.Send(new ArchiveHouseholdCommand(f.Id));
+        Assert.Equal("household.not_found", (await w.Send(new GetHouseholdNameQuery(f.Id))).Code());
     }
 }

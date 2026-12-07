@@ -35,7 +35,7 @@ internal sealed partial class HouseholdsRoles(
 
     public async Task<string?> GetHouseholdNameAsync(Guid householdId, CancellationToken cancellationToken)
     {
-        var key = (nameof(HouseholdsRoles) + "Name", householdId);
+        var key = NameKey(householdId);
         if (cache.TryGetValue(key, out string? known))
         {
             return known;
@@ -62,7 +62,7 @@ internal sealed partial class HouseholdsRoles(
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            LogUnreadable(householdId, exception);
+            LogNameUnreadable(householdId, exception);
             throw new HouseholdRolesUnavailableException();
         }
 
@@ -85,8 +85,11 @@ internal sealed partial class HouseholdsRoles(
     {
         _changes.AddOrUpdate(householdId, 1, (_, n) => n + 1);
         cache.Remove(Key(householdId));
+        cache.Remove(NameKey(householdId));
         HouseholdsCeilings.Forget(cache, householdId);
     }
+
+    private static (string, Guid) NameKey(Guid householdId) => (nameof(HouseholdsRoles) + "Name", householdId);
 
     private static (string, Guid) Key(Guid householdId) => (nameof(HouseholdsRoles), householdId);
 
@@ -131,6 +134,9 @@ internal sealed partial class HouseholdsRoles(
     private sealed record Cached(IReadOnlyDictionary<Guid, View>? Members);
 
     private sealed record View(Guid UserId, HouseholdRole Role, bool IsActive = true, string? Name = null, string? DisplayName = null);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The name of household {HouseholdId} did not load; the consent request goes without it.")]
+    private partial void LogNameUnreadable(Guid householdId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The members of household {HouseholdId} did not load; its events are held back for now.")]
     private partial void LogUnreadable(Guid householdId, Exception exception);

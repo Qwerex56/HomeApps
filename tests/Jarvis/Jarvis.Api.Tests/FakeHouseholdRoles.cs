@@ -11,6 +11,8 @@ internal sealed class FakeHouseholdRoles : IHouseholdRoles
 
     public bool Down { get; set; }
 
+    public bool NameDown { get; set; }
+
     public Task<HouseholdRole?> GetRoleAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) => Down
         ? throw new HouseholdRolesUnavailableException()
         : Task.FromResult(Set.TryGetValue((householdId, userId), out var role) ? role : (HouseholdRole?)null);
@@ -21,7 +23,7 @@ internal sealed class FakeHouseholdRoles : IHouseholdRoles
     public Task<string?> GetNameAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
         Task.FromResult<string?>(Set.ContainsKey((householdId, userId)) ? "Ala" : null);
 
-    public Task<string?> GetHouseholdNameAsync(Guid householdId, CancellationToken cancellationToken) => Down
+    public Task<string?> GetHouseholdNameAsync(Guid householdId, CancellationToken cancellationToken) => Down || NameDown
         ? throw new HouseholdRolesUnavailableException()
         : Task.FromResult<string?>("Dom Kowalskich");
 

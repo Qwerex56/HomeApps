@@ -1,4 +1,5 @@
 using Households.Application.Households;
+using Households.Application.Households.GetHouseholdName;
 using System.Security.Cryptography;
 using System.Text;
 using HomeApps.BuildingBlocks.Api.Endpoints;
