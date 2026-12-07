@@ -64,6 +64,17 @@ public static class DependencyInjection
         services.AddScoped<LlmSettingsStore>();
         services.AddScoped<ILlmConnection>(sp => sp.GetRequiredService<LlmSettingsStore>());
         services.AddHttpClient(OpenAiChatBrain.HttpClientName);
+        // Models of households and accounts: public https only, checked at every connection, never a redirect.
+        services.AddHttpClient(OpenAiChatBrain.ScopedHttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false,
+                UseCookies = false,
+                ConnectCallback = SsrfGuard.ConnectAsync,
+            });
+        services.AddSingleton<IDesktopModelTunnel, NoDesktopModelTunnel>();
+        services.AddScoped<IModelChainResolver, ModelChainResolver>();
         services.AddScoped<IAssistantBrain, OpenAiChatBrain>();
         services.AddHttpClient<OpenAiModelHealthCheck>()
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

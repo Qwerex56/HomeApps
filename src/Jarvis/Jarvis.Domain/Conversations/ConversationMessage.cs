@@ -22,9 +22,14 @@ public sealed class ConversationMessage
     /// <summary>Where it was said: <c>app</c>, <c>voice</c> or <c>desktop</c>.</summary>
     public string Channel { get; private set; } = DefaultChannel;
 
+    /// <summary>The model that answered and the note when it was a fallback, so the history keeps them.</summary>
+    public string? Model { get; private set; }
+
+    public string? FallbackNote { get; private set; }
+
     public const string DefaultChannel = "app";
 
-    internal static ConversationMessage Create(Guid conversationId, MessageRole role, string text, Guid? runId, TimeProvider time, string channel = DefaultChannel)
+    internal static ConversationMessage Create(Guid conversationId, MessageRole role, string text, Guid? runId, TimeProvider time, string channel = DefaultChannel, string? model = null, string? fallbackNote = null)
     {
         var now = time.GetUtcNow();
         return new ConversationMessage
@@ -36,6 +41,8 @@ public sealed class ConversationMessage
             RunId = runId,
             SentAt = now,
             Channel = channel,
+            Model = model,
+            FallbackNote = fallbackNote,
         };
     }
 }

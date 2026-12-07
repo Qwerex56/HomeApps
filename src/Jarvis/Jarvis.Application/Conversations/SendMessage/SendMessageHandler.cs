@@ -32,11 +32,11 @@ internal sealed class SendMessageHandler(
         conversations.Add(conversation.Write(command.Text, time, channel));
 
         var answer = await agent.RunAsync(
-            new AskCommand(command.UserId, command.Text, command.HouseholdId, channel, conversation.Id.ToString(), history, command.Satellite),
+            new AskCommand(command.UserId, command.Text, command.HouseholdId, channel, conversation.Id.ToString(), history, command.Satellite, command.AnonymousSatellite),
             command.StreamId,
             cancellationToken);
 
-        var message = conversation.Answer(answer.Text, answer.RunId, time, channel);
+        var message = conversation.Answer(answer.Text, answer.RunId, time, channel, answer.Model, answer.FallbackNote);
         conversations.Add(message);
         return MessageView.From(message, answer.Actions);
     }

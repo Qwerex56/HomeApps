@@ -25,6 +25,36 @@ internal sealed class SsrfGuard : ISsrfGuard
                 && !host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
     }
 
+    public async Task<bool> AllowsWithDnsAsync(
+        Uri url, IReadOnlySet<string> selfHosts, IReadOnlySet<IPAddress> selfIps, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        ArgumentNullException.ThrowIfNull(selfHosts);
+        ArgumentNullException.ThrowIfNull(selfIps);
+        if (!Allows(url))
+        {
+            return false;
+        }
+
+        var host = url.IdnHost.TrimEnd('.');
+        if (selfHosts.Contains(host, StringComparer.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        IPAddress[] addresses;
+        try
+        {
+            addresses = IPAddress.TryParse(host, out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, cancellationToken);
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+
+        return addresses.Length > 0 && addresses.All(a => IsPublic(a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a) && !selfIps.Contains(a));
+    }
+
     internal static bool IsPublic(IPAddress address)
     {
         var b = address.GetAddressBytes();
@@ -49,9 +79,9 @@ internal sealed class SsrfGuard : ISsrfGuard
     internal static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
         var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
-        if (addresses.Length == 0 || !addresses.All(IsPublic))
+        if (addresses.Length == 0 || !addresses.All(a => IsPublic(a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a)))
         {
-            throw new HttpRequestException("The address is not a public one.");
+            throw new SsrfBlockedException("The address is not a public one.");
         }
 
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };

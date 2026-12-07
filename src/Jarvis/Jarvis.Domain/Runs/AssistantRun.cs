@@ -38,6 +38,12 @@ public sealed class AssistantRun
     /// <summary>As the provider reports it; with Claude Code an estimate, since the plan sends no bill (JV11).</summary>
     public decimal? CostUsd { get; private set; }
 
+    /// <summary><c>Server</c>, <c>Household</c>, <c>Account</c>, <c>HouseholdDesktop</c>, <c>AccountDesktop</c>; <c>null</c> counts as the server's (the daily budget).</summary>
+    public string? ModelSource { get; private set; }
+
+    /// <summary>Why a later model answered, e.g. "Odpowiada model serwera, model domu jest niedostępny".</summary>
+    public string? FallbackNote { get; private set; }
+
     public DateTimeOffset StartedAt { get; private set; }
 
     public DateTimeOffset? FinishedAt { get; private set; }
@@ -78,7 +84,7 @@ public sealed class AssistantRun
 
     public bool IsRunning => Status == RunStatus.Running;
 
-    public void Finish(string response, string? model, decimal? costUsd, TimeProvider time)
+    public void Finish(string response, string? model, decimal? costUsd, string? modelSource, string? fallbackNote, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(time);
         if (!IsRunning)
@@ -90,6 +96,8 @@ public sealed class AssistantRun
         Response = response;
         Model = model;
         CostUsd = costUsd;
+        ModelSource = modelSource;
+        FallbackNote = fallbackNote;
         FinishedAt = time.GetUtcNow();
     }
 

@@ -5,4 +5,7 @@ public interface ISsrfGuard
 {
     /// <summary>Whether the address is acceptable as written; what its name resolves to is checked when connecting.</summary>
     bool Allows(Uri url);
+
+    /// <summary>As <see cref="Allows"/>, and the name is resolved now: no non-public address, nor this instance's own host or addresses.</summary>
+    Task<bool> AllowsWithDnsAsync(Uri url, IReadOnlySet<string> selfHosts, IReadOnlySet<System.Net.IPAddress> selfIps, CancellationToken cancellationToken);
 }

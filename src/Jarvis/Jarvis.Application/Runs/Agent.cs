@@ -28,12 +28,14 @@ internal sealed partial class Agent(
     IRunFeed feed,
     IHouseholdCeilings ceilings,
     IHouseholdDevices householdDevices,
+    IModelChainResolver chains,
     ILogger<Agent> logger)
 {
     public async Task<AnswerView> RunAsync(AskCommand command, Guid? streamId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (await RefusalAsync(command, cancellationToken) is { } refusal)
+        var (refusal, chain) = await PrepareAsync(command, cancellationToken);
+        if (refusal is not null)
         {
             var refused = AssistantRun.Refuse(command.UserId, command.Channel, command.Reference, command.HouseholdId, command.Text, refusal, time, command.Satellite);
             runs.Add(refused);
@@ -52,7 +54,7 @@ internal sealed partial class Agent(
         {
             var token = await delegation.TokenForAsync(command.UserId, command.Channel, $"run:{run.Id}", cancellationToken);
             var prompt = Prompts.User(command.Text, command.HouseholdId, command.Context, time.GetLocalNow(), await DevicesAsync(command.HouseholdId, command.UserId, cancellationToken));
-            await foreach (var said in brain.RunAsync(new BrainRequest(run.Id, Prompts.SystemFor(command.Channel), prompt, token), cancellationToken))
+            await foreach (var said in brain.RunAsync(new BrainRequest(run.Id, Prompts.SystemFor(command.Channel), prompt, token, chain), cancellationToken))
             {
                 if (said is BrainText piece)
                 {
@@ -60,7 +62,7 @@ internal sealed partial class Agent(
                 }
                 else if (said is BrainFinished finished)
                 {
-                    run.Finish(finished.Text, finished.Model, finished.CostUsd, time);
+                    run.Finish(finished.Text, finished.Model, finished.CostUsd, finished.ModelSource, finished.FallbackNote, time);
                 }
             }
 
@@ -77,7 +79,7 @@ internal sealed partial class Agent(
             .Where(c => !c.ReadOnly)
             .Select(c => ActionView.From(c, now))
             .ToList();
-        return new AnswerView(run.Id, run.Response ?? Answers.Broken, actions);
+        return new AnswerView(run.Id, run.Response ?? Answers.Broken, actions, run.Model, run.FallbackNote);
     }
 
     /// <summary>
@@ -99,7 +101,11 @@ internal sealed partial class Agent(
         return await householdDevices.ListAsync(household, userId, cancellationToken) is { } devices ? DevicesSection.Build(devices) : null;
     }
 
-    private async Task<string?> RefusalAsync(AskCommand command, CancellationToken cancellationToken)
+    /// <summary>
+    /// The refusal (no model is asked) or the chain of models that may answer. The daily budget concerns only the server's
+    /// model: when spent it leaves the chain, and a household's or account's model still answers.
+    /// </summary>
+    private async Task<(string? Refusal, IReadOnlyList<ResolvedModelTarget> Chain)> PrepareAsync(AskCommand command, CancellationToken cancellationToken)
     {
         // H-2: the household's JARVIS speaks on its satellites only while it is on; no model, no tools.
         if (command is { Satellite: true, HouseholdId: { } household })
@@ -107,29 +113,47 @@ internal sealed partial class Agent(
             var ceiling = await ceilings.GetAsync(household, cancellationToken);
             if (ceiling.SettingsUnavailable)
             {
-                return Answers.HouseholdUnavailable;
+                return (Answers.HouseholdUnavailable, []);
             }
 
             if (!ceiling.Enabled)
             {
-                return Answers.HouseholdOff;
+                return (Answers.HouseholdOff, []);
             }
         }
 
         var settings = options.Value;
-        if (!settings.Enabled || !await brain.IsReadyAsync(cancellationToken))
+        if (!settings.Enabled)
         {
-            return Answers.SwitchedOff;
+            return (Answers.SwitchedOff, []);
         }
 
-        if (settings.DailyBudgetUsd is not { } budget)
+        var chain = (await chains.ResolveAsync(command.UserId, command.HouseholdId, command.AnonymousSatellite, cancellationToken)).ToList();
+        if (!await brain.IsReadyAsync(cancellationToken))
         {
-            return null;
+            chain.RemoveAll(t => t.Kind == ScopeKind.Server);
         }
 
-        var local = time.GetLocalNow();
-        var midnight = new DateTimeOffset(local.Date, local.Offset);
-        return await runs.CostSinceAsync(midnight, cancellationToken) >= budget ? Answers.BudgetSpent : null;
+        if (chain.Count == 0)
+        {
+            return (Answers.SwitchedOff, []);
+        }
+
+        if (settings.DailyBudgetUsd is { } budget && chain.Exists(t => t.Kind == ScopeKind.Server))
+        {
+            var local = time.GetLocalNow();
+            var midnight = new DateTimeOffset(local.Date, local.Offset);
+            if (await runs.CostSinceAsync(midnight, cancellationToken) >= budget)
+            {
+                chain.RemoveAll(t => t.Kind == ScopeKind.Server);
+                if (chain.Count == 0)
+                {
+                    return (Answers.BudgetSpent, []);
+                }
+            }
+        }
+
+        return (null, chain);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "JARVIS run {RunId} failed.")]

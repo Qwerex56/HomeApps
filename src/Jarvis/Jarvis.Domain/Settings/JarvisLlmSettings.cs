@@ -18,6 +18,9 @@ public sealed class JarvisLlmSettings
 
     public int TimeoutSeconds { get; private set; }
 
+    /// <summary>The server Owner's switch (jarvis-model-per-scope 2.10): off, and everybody uses the server's model.</summary>
+    public bool AllowScopedModels { get; private set; } = true;
+
     public void Set(string baseUrl, string model, int timeoutSeconds)
     {
         BaseUrl = baseUrl;
@@ -26,4 +29,6 @@ public sealed class JarvisLlmSettings
     }
 
     public void SetApiKey(string? protectedKey) => ApiKeyProtected = protectedKey;
+
+    public void SetAllowScopedModels(bool allow) => AllowScopedModels = allow;
 }
