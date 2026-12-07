@@ -9,3 +9,5 @@ CONFIG_PM_ENABLE=y
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
 # app_main does the TLS handshake (pairing, report): the default 3584 bytes overflow right after Wi-Fi connects.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
+# ESP32-C3 SuperMini: the tiny antenna is badly matched and full power makes the Wi-Fi login fail; 34 = 8.5 dBm.
+CONFIG_HOMEAPPS_WIFI_MAX_TX_POWER=34

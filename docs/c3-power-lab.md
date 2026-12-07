@@ -6,6 +6,7 @@ as a `weather` + `power` device. The report interval is the control `interval_s`
 also the heartbeat; default 60). A member changes it in the app: a connected board applies it at once, a deep sleep board
 gets it in the answer to its next report and reports the new value one wake later (then the app stops showing "waiting").
 NVS encryption is off in `sdkconfig.defaults` (turning it on burns an eFuse key block on the first flash). The server accepts `pressure` (see `docs/device-capabilities.md`).
+Wi-Fi transmit power is limited to 8.5 dBm (`HOMEAPPS_WIFI_MAX_TX_POWER=34`) because of the SuperMini's antenna; note it next to any current measurement.
 Status: **not build-tested locally** (no ESP-IDF); CI builds it on `esp32c3`.
 
 ## Modes

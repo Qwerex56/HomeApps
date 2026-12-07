@@ -635,7 +635,14 @@ static esp_err_t wifi_connect(void)
     strlcpy((char *)w.sta.password, S.store.wifi_password, sizeof(w.sta.password));
     esp_wifi_set_mode(WIFI_MODE_STA);
     esp_wifi_set_config(WIFI_IF_STA, &w);
-    return esp_wifi_start();
+    esp_err_t e = esp_wifi_start();
+#if CONFIG_HOMEAPPS_WIFI_MAX_TX_POWER > 0
+    if (e == ESP_OK) {   /* only accepted once Wi-Fi is started */
+        esp_err_t pe = esp_wifi_set_max_tx_power(CONFIG_HOMEAPPS_WIFI_MAX_TX_POWER);
+        ESP_LOGI(TAG, "Wi-Fi max TX power %d (0.25 dBm): %s", CONFIG_HOMEAPPS_WIFI_MAX_TX_POWER, esp_err_to_name(pe));
+    }
+#endif
+    return e;
 }
 
 esp_err_t homeapps_start(const homeapps_config_t *config)
