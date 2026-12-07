@@ -7,7 +7,7 @@ also the heartbeat; default 60). A member changes it in the app: a connected boa
 gets it in the answer to its next report and reports the new value one wake later (then the app stops showing "waiting").
 NVS encryption is off in `sdkconfig.defaults` (turning it on burns an eFuse key block on the first flash). The server accepts `pressure` (see `docs/device-capabilities.md`).
 Wi-Fi transmit power is limited to 8.5 dBm (`HOMEAPPS_WIFI_MAX_TX_POWER=34`) because of the SuperMini's antenna; note it next to any current measurement.
-Status: **not build-tested locally** (no ESP-IDF); CI builds it on `esp32c3`.
+Status: built with ESP-IDF 6.0.2 and run on an ESP32-C3 SuperMini (2026-12-07); CI builds it on `esp32c3` with 5.4.
 
 ## Modes
 
@@ -37,15 +37,24 @@ stderr prints the counts, the gaps longer than 2.5 intervals and the median / p9
 
 ## Metrics table
 
-Measured with the same board, firmware, period, router and distance for all three modes. Fill after the runs.
+First run, 2026-12-07: ESP32-C3 SuperMini, power lab 0.3.0, TX power 8.5 dBm, period 60 s, one hour per mode, local dev
+through a TLS proxy (TOFU), same board, router and distance. Numbers from the `cycle`/`boot` events and the server.
 
-| Metric | How to get it | Deep sleep | Modem sleep | No saving |
+| Metric | Deep sleep | Light sleep | Modem sleep | No saving |
 | --- | --- | --- | --- | --- |
-| Average current (mA) | PPK2 average over >= 1 h | pending | pending | pending |
-| Wake-to-send time (ms) | `wake_to_send_ms` in the log, median | pending | pending | pending |
-| Successful reports (%) | OK reports / expected reports over 24 h (device log vs. device card history) | pending | pending | pending |
-| Recovery after Wi-Fi loss (s) | Switch the AP off for 5 min, time until the next report is shown | pending | pending | pending |
-| Times home showed "silent" | Count of silent notifications/status changes during the 24 h run | pending | pending | pending |
+| Reports received / expected | 58 / 58 | 58 / 58 | 78 / 78 (77 min) | 62 / 62 |
+| Interval between reports, median / longest | 64 / 70 s | 64 / 66 s | 60 / 61 s | 60 / 61 s |
+| Link drops during the run | n/a (no link) | 0 | 0 | 0 |
+| Unplanned restarts (`boot`) | 0 | 0 | 0 | 0 |
+| Times the device went "silent" | 0 | 0 | 0 | 0 |
+| Cycle on the board, median / p95 | 4.0 / 7.5 s (wake to end of send; Wi-Fi 1.5 s) | 16 / 20 ms | 16 / 19 ms | 17 / 20 ms |
+| RSSI, median / weakest | -46 / -62 dBm | -44 / -48 dBm | -46 / -62 dBm | -48 / -57 dBm |
+| Average current | not measured | not measured | not measured | not measured |
+
+Not covered yet: current (USB meter between a charger and the board, see below), the delay of a setting in the connected
+modes, deep sleep at 300 and 900 s, router off for 5 min, phone hotspot, production (`home-apps.dev`), runs longer than an
+hour. An earlier night (deep sleep, 12.8 h) only showed that the board comes back by itself after every gap: the host Mac
+slept for 12.4 h of it.
 
 ## USB meter procedure (relative numbers)
 
@@ -66,8 +75,16 @@ Measured with the same board, firmware, period, router and distance for all thre
 
 ## Recommendation for battery devices
 
-**Pending real measurements.** No numbers have been measured yet; do not choose a mode from this page until the
-table above is filled in.
+From the one-hour runs, before current measurements:
+
+- **Mains powered:** modem sleep. As stable as no saving (no lost report, no link drop), and it should draw less.
+- **Battery:** deep sleep, but a cycle takes 4.0 s (median) against the 3 s goal. About 2.5 s of it are two TLS
+  connections per wake (token, then report). First fix: keep the device token in RTC memory until it expires, so a wake
+  needs one connection.
+- **Light sleep:** stable, but reports every 64 s instead of 60 s (the timer drifts in light sleep); the board's USB is not
+  reachable while it runs (to flash: hold BOOT, press RST, release BOOT).
+
+Confirm with current numbers before choosing a mode for a real battery device.
 
 ## Baseline: phone hotspot (no firmware change)
 
