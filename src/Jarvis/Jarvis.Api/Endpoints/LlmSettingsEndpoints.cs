@@ -51,18 +51,19 @@ internal sealed class LlmSettingsEndpoints : IEndpoint
 
             // The Owner's switch (2.10): only the Owner changes its value, and it needs no model URL in the database.
             var switchOnly = body.AllowScopedModels is not null && string.IsNullOrWhiteSpace(body.BaseUrl) && string.IsNullOrWhiteSpace(body.Model);
-            if (body.AllowScopedModels is { } allow && allow != await store.AllowScopedModelsAsync(ct))
+            var allowChange = body.AllowScopedModels is { } wanted && wanted != await store.AllowScopedModelsAsync(ct) ? body.AllowScopedModels : null;
+            if (allowChange is not null && !user.Roles.Any(r => string.Equals(r, "Owner", StringComparison.OrdinalIgnoreCase)))
             {
-                if (!user.Roles.Any(r => string.Equals(r, "Owner", StringComparison.OrdinalIgnoreCase)))
-                {
-                    return Result.Fail(Forbidden).ToHttpResult();
-                }
-
-                await store.SetAllowScopedModelsAsync(allow, ct);
+                return Result.Fail(Forbidden).ToHttpResult();
             }
 
             if (switchOnly)
             {
+                if (allowChange is { } flip)
+                {
+                    await store.SetAllowScopedModelsAsync(flip, ct);
+                }
+
                 return HttpResults.Ok(await store.GetAsync(ct));
             }
 
@@ -91,6 +92,11 @@ internal sealed class LlmSettingsEndpoints : IEndpoint
             if (body.ApiKey is null && !string.IsNullOrWhiteSpace(current.ApiKey) && !SameOrigin(current.BaseUrl, uri))
             {
                 return Result.Fail(KeyRequired).ToHttpResult();
+            }
+
+            if (allowChange is { } toggled)
+            {
+                await store.SetAllowScopedModelsAsync(toggled, ct);
             }
 
             await store.SaveAsync(body.BaseUrl!, body.Model, body.ApiKey, body.TimeoutSeconds, ct);

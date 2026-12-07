@@ -52,7 +52,8 @@ internal sealed class ScopedLlmSettingsEndpoints : IEndpoint
         {
             var revoked = await service.RevokeConsentAsync(householdId, user.RequiredUserId, ct);
             return revoked.IsSuccess ? Results.NoContent() : Result.Fail(revoked.Errors).ToHttpResult();
-        });
+        })
+        .Produces(StatusCodes.Status204NoContent);
     }
 
     private static ScopedLlmInput? Draft(TestLlmSettingsRequest? body) =>

@@ -138,9 +138,17 @@ public sealed class ScopedLlmSettingsService(
         if (mode.Value == LlmMode.Desktop)
         {
             var member = await DesktopMemberAsync(householdId, input?.DesktopUserId ?? row?.DesktopUserId, cancellationToken);
-            return member.IsFailed
-                ? member.ToResult<LlmCheckResult>()
-                : await RunAsync(new ResolvedModelTarget(ScopeKind.HouseholdDesktop, string.Empty, string.Empty, null, Timeout(input?.TimeoutSeconds ?? row?.TimeoutSeconds), member.Value, true), cancellationToken);
+            if (member.IsFailed)
+            {
+                return member.ToResult<LlmCheckResult>();
+            }
+
+            if (row is null || !row.UsesDesktopOf(member.Value) || row.ConsentStatus != DesktopConsentStatus.Approved)
+            {
+                return new LlmCheckResult(false, false, "consent required");
+            }
+
+            return await RunAsync(new ResolvedModelTarget(ScopeKind.HouseholdDesktop, string.Empty, string.Empty, null, Timeout(input?.TimeoutSeconds ?? row?.TimeoutSeconds), member.Value, true), cancellationToken);
         }
 
         return await TestAsync(mode.Value, input, row?.BaseUrl, row?.Model, row?.TimeoutSeconds, row?.ApiKeyProtected, ScopeKind.Household, cancellationToken);
@@ -318,6 +326,11 @@ public sealed class ScopedLlmSettingsService(
             return Result.Fail(JarvisErrors.InvalidTimeout);
         }
 
+        if (!await guard.AllowsWithDnsAsync(uri, SelfHosts(), await SelfIpsAsync(cancellationToken), cancellationToken))
+        {
+            return Result.Fail(JarvisErrors.SsrfBlocked);
+        }
+
         string? plain = null;
         string? keep = null;
         if (apiKey is not null)
@@ -335,11 +348,6 @@ public sealed class ScopedLlmSettingsService(
 
             keep = storedKey;
             plain = Unprotect(storedKey);
-        }
-
-        if (!await guard.AllowsWithDnsAsync(uri, SelfHosts(), await SelfIpsAsync(cancellationToken), cancellationToken))
-        {
-            return Result.Fail(JarvisErrors.SsrfBlocked);
         }
 
         return new Provider(url, name, timeout, plain, keep);
@@ -424,9 +432,14 @@ public sealed class ScopedLlmSettingsService(
             }
         }
 
-        if (!full || row is null)
+        if (!full)
         {
             return new HouseholdLlmSettingsView(effective, model, allow);
+        }
+
+        if (row is null)
+        {
+            return new HouseholdLlmSettingsView(effective, model, allow, Mode: "ServerDefault");
         }
 
         string? name = null;
@@ -445,7 +458,7 @@ public sealed class ScopedLlmSettingsService(
         return new HouseholdLlmSettingsView(
             effective, model, allow, row.Mode == LlmMode.Desktop ? "MemberDesktop" : row.Mode.ToString(), row.BaseUrl, row.Model,
             !string.IsNullOrEmpty(row.ApiKeyProtected), row.TimeoutSeconds, row.OnlyHouseholdOrServer, row.DesktopUserId, name,
-            row.DesktopUserId is { } id && presence.IsConnected(id), row.ConsentStatus.ToString());
+            row.ConsentStatus == DesktopConsentStatus.Approved && row.DesktopUserId is { } id && presence.IsConnected(id), row.ConsentStatus.ToString());
     }
 
     private async Task<AccountLlmSettingsView> AccountViewAsync(AccountLlmSettings? row, Guid userId, CancellationToken cancellationToken)
