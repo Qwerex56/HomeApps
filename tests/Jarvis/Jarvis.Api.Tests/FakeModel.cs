@@ -16,6 +16,11 @@ internal sealed class FakeModel(IEnumerable<string>? answers = null) : HttpMessa
     /// <summary>When set, answers like a model that hangs.</summary>
     public bool Hang { get; set; }
 
+    /// <summary>When set, answers with this status from <see cref="StatusFromRequest"/> on (1 = the first request).</summary>
+    public HttpStatusCode? Status { get; set; }
+
+    public int StatusFromRequest { get; set; } = 1;
+
     public Func<string>? Repeat { get; set; }
 
     /// <summary>When set, hangs from this request on (1 = the first request); 0 = never.</summary>
@@ -30,6 +35,11 @@ internal sealed class FakeModel(IEnumerable<string>? answers = null) : HttpMessa
         if (Hang || (HangFromRequest > 0 && _sent >= HangFromRequest))
         {
             await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
+        if (Status is { } status && _sent >= StatusFromRequest)
+        {
+            return new HttpResponseMessage(status);
         }
 
         if (Delay > TimeSpan.Zero)
