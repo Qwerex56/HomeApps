@@ -250,6 +250,7 @@
       "llm_ssrf_blocked": "Ten adres jest niedostępny dla modeli domu i konta.",
       "scoped_models_disabled": "Owner serwera wyłączył własne modele.",
       "llm_desktop_member_invalid": "Wskazana osoba nie jest członkiem tego domu.",
+      "llm_mode": "Nieznany tryb modelu.",
       "consent_not_found": "Brak prośby o zgodę na użycie komputera w tym domu.",
       "household_not_found": "Nie ma takiego domu.",
       "llm_key_required": "Adres wskazuje inny serwer: wpisz klucz API ponownie, zapisany klucz nie zostanie tam wysłany.",
@@ -1129,7 +1130,6 @@
     },
     "model": {
       "title": "Model JARVIS-a",
-      "loadFailed": "Nie udało się pobrać ustawień modelu.",
       "activeServer": "Model serwera",
       "activeHousehold": "Model domu: {model}",
       "activeHouseholdDesktop": "Komputer członka domu: {model}",

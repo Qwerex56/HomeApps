@@ -44,7 +44,7 @@ const { data: members } = useQuery({
   queryFn: () => householdsApi.members(props.householdId),
   enabled: computed(() => props.canEdit),
 })
-const candidates = computed(() => (members.value ?? []).filter((m) => m.role !== 'Guest'))
+const candidates = computed(() => (members.value ?? []).filter((m) => m.role !== 'Guest' && m.isActive !== false))
 
 const draft = reactive<{
   mode: HouseholdModelMode
@@ -108,7 +108,6 @@ const consentLabel = computed(() => {
   })
 })
 
-const localError = ref<string | null>(null)
 const form = useSubmit()
 const checking = ref(false)
 const check = ref<ScopedLlmCheck | null>(null)
@@ -127,7 +126,6 @@ function mapProblem(problem: { code?: string | null; status: number }) {
 }
 
 function validate(): boolean {
-  localError.value = null
   form.fieldErrors.value = {}
   if (draft.mode === 'ExternalProvider' && !/^https:\/\//i.test(draft.baseUrl.trim())) {
     form.fieldErrors.value = { baseUrl: [t('jarvis.model.baseUrlHttps')] }
@@ -276,7 +274,7 @@ const busy = computed(() => form.busy.value || checking.value)
           </FormField>
           <p v-if="consentLabel" class="text-sm" data-testid="consent-status">
             {{ consentLabel }}
-            <span class="text-muted-color">
+            <span v-if="settings.consentStatus === 'Approved'" class="text-muted-color">
               ({{ settings.desktopConnected ? t('jarvis.model.desktopOnline') : t('jarvis.model.desktopOffline') }})
             </span>
           </p>
@@ -292,7 +290,7 @@ const busy = computed(() => form.busy.value || checking.value)
         </label>
 
         <Message v-if="check?.ok" severity="success" :closable="false">{{ t('jarvis.model.testOk') }}</Message>
-        <Message v-else-if="check && check.toolsSupported === false" severity="error" :closable="false">
+        <Message v-else-if="check && check.toolsSupported === false && (!check.error || check.error === 'tools not supported')" severity="error" :closable="false">
           {{ t('jarvis.model.toolsNotSupported') }}
         </Message>
         <Message v-else-if="check" severity="error" :closable="false">

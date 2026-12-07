@@ -174,7 +174,7 @@ async function test() {
           />
         </div>
         <Message v-if="result?.ok" severity="success" :closable="false">{{ t('admin.jarvis.testOk') }}</Message>
-        <Message v-else-if="result && result.toolsSupported === false" severity="error" :closable="false">
+        <Message v-else-if="result && result.toolsSupported === false && (!result.error || result.error === 'tools not supported')" severity="error" :closable="false">
           {{ t('admin.jarvis.toolsNotSupported') }}
         </Message>
         <Message v-else-if="result" severity="error" :closable="false">

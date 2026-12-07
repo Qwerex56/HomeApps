@@ -67,7 +67,7 @@ describe('JarvisSettingsPage', () => {
 
   it('says so when the model has no tool calling', async () => {
     const wrapper = await render()
-    vi.spyOn(llmSettingsApi, 'test').mockResolvedValue({ ok: false, toolsSupported: false, error: null })
+    vi.spyOn(llmSettingsApi, 'test').mockResolvedValue({ ok: false, toolsSupported: false, error: 'tools not supported' })
 
     await wrapper.findAll('button').find((b) => b.text() === 'Testuj połączenie')!.trigger('click')
     await flushPromises()
@@ -83,5 +83,16 @@ describe('JarvisSettingsPage', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Model nie odpowiada: HTTP 401')
+  })
+
+  it('shows the failure reason, not the tool calling note, when the check fails', async () => {
+    const wrapper = await render()
+    vi.spyOn(llmSettingsApi, 'test').mockResolvedValue({ ok: false, toolsSupported: false, error: 'HTTP 401' })
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Testuj połączenie')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Model nie odpowiada: HTTP 401')
+    expect(wrapper.text()).not.toContain('Model nie obsługuje wywoływania narzędzi')
   })
 })

@@ -17,6 +17,7 @@ import FormField from '@/shared/components/FormField.vue'
 import { useSubmit } from '@/shared/composables/useSubmit'
 import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
+import { householdKeys, householdsApi } from '@/features/households/api'
 import {
   scopedModelApi,
   scopedModelKeys,
@@ -35,7 +36,9 @@ const { data: settings, error, isPending } = useQuery({
   queryKey: scopedModelKeys.account,
   queryFn: () => scopedModelApi.account(),
 })
-const { data: consents, isPending: consentsPending } = useQuery({
+const { data: households } = useQuery({ queryKey: householdKeys.mine, queryFn: householdsApi.mine })
+const busyConsent = ref<string | null>(null)
+const { data: consents, error: consentsError, isPending: consentsPending } = useQuery({
   queryKey: scopedModelKeys.consents,
   queryFn: () => scopedModelApi.consents(),
 })
@@ -135,12 +138,19 @@ async function refreshConsents() {
   await queryClient.invalidateQueries({ queryKey: scopedModelKeys.consents })
 }
 
+function householdName(id: string) {
+  return households.value?.find((h) => h.id === id)?.name ?? id
+}
+
 async function decide(consent: DesktopConsent, approve: boolean) {
+  busyConsent.value = consent.householdId
   try {
     await scopedModelApi.decideConsent(consent.householdId, approve)
     await refreshConsents()
   } catch (e) {
     toast.add({ severity: 'error', summary: errorMessage(toProblem(e)), life: 6000 })
+  } finally {
+    busyConsent.value = null
   }
 }
 
@@ -151,11 +161,14 @@ function revoke(consent: DesktopConsent) {
     acceptProps: { label: t('account.jarvis.revoke'), severity: 'danger' },
     rejectProps: { label: t('common.cancel'), severity: 'secondary', text: true },
     accept: async () => {
+      busyConsent.value = consent.householdId
       try {
         await scopedModelApi.revokeConsent(consent.householdId)
         await refreshConsents()
       } catch (e) {
         toast.add({ severity: 'error', summary: errorMessage(toProblem(e)), life: 6000 })
+      } finally {
+        busyConsent.value = null
       }
     },
   })
@@ -238,7 +251,7 @@ function revoke(consent: DesktopConsent) {
           </template>
 
           <Message v-if="check?.ok" severity="success" :closable="false">{{ t('account.jarvis.testOk') }}</Message>
-          <Message v-else-if="check && check.toolsSupported === false" severity="error" :closable="false">
+          <Message v-else-if="check && check.toolsSupported === false && (!check.error || check.error === 'tools not supported')" severity="error" :closable="false">
             {{ t('account.jarvis.toolsNotSupported') }}
           </Message>
           <Message v-else-if="check" severity="error" :closable="false">
@@ -264,7 +277,8 @@ function revoke(consent: DesktopConsent) {
     <Card>
       <template #title>{{ t('account.jarvis.requestsTitle') }}</template>
       <template #content>
-        <Skeleton v-if="consentsPending" height="4rem" />
+        <Message v-if="consentsError" severity="error" :closable="false">{{ errorMessage(toProblem(consentsError)) }}</Message>
+        <Skeleton v-else-if="consentsPending" height="4rem" />
         <p v-else-if="!consents?.length" class="text-sm text-muted-color">{{ t('account.jarvis.noRequests') }}</p>
         <ul v-else class="flex flex-col gap-3">
           <li
@@ -274,17 +288,18 @@ function revoke(consent: DesktopConsent) {
             data-testid="consent-row"
           >
             <span class="text-sm">
-              {{ t('account.jarvis.requestFrom', { household: consent.householdId }) }}
+              {{ t('account.jarvis.requestFrom', { household: householdName(consent.householdId) }) }}
               <Tag :value="t(`jarvis.model.consent.${consent.status}`)" severity="secondary" />
             </span>
             <span class="flex gap-2">
               <template v-if="consent.status === 'Pending'">
-                <Button :label="t('account.jarvis.approve')" size="small" @click="decide(consent, true)" />
+                <Button :label="t('account.jarvis.approve')" size="small" :disabled="busyConsent === consent.householdId" @click="decide(consent, true)" />
                 <Button
                   :label="t('account.jarvis.reject')"
                   size="small"
                   severity="secondary"
                   outlined
+                  :disabled="busyConsent === consent.householdId"
                   @click="decide(consent, false)"
                 />
               </template>
@@ -294,6 +309,7 @@ function revoke(consent: DesktopConsent) {
                 size="small"
                 severity="danger"
                 outlined
+                :disabled="busyConsent === consent.householdId"
                 @click="revoke(consent)"
               />
             </span>

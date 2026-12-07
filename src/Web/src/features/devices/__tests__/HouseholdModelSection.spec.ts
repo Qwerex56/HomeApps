@@ -105,11 +105,22 @@ describe('HouseholdModelSection', () => {
 
   it('shows an inline message when the model has no tool calling', async () => {
     const wrapper = await render(admin, true)
-    vi.spyOn(scopedModelApi, 'testHousehold').mockResolvedValue({ ok: false, toolsSupported: false, error: null })
+    vi.spyOn(scopedModelApi, 'testHousehold').mockResolvedValue({ ok: false, toolsSupported: false, error: 'tools not supported' })
 
     await wrapper.findAll('button').find((b) => b.text() === 'Testuj')!.trigger('click')
     await flushPromises()
 
     expect(wrapper.text()).toContain('Model nie obsługuje wywoływania narzędzi')
+  })
+
+  it('shows the failure reason, not the tool calling note, when the check fails', async () => {
+    const wrapper = await render(admin, true)
+    vi.spyOn(scopedModelApi, 'testHousehold').mockResolvedValue({ ok: false, toolsSupported: false, error: 'HTTP 401' })
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Testuj')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Model nie odpowiada: HTTP 401')
+    expect(wrapper.text()).not.toContain('Model nie obsługuje wywoływania narzędzi')
   })
 })
