@@ -95,4 +95,5 @@ public static class ResultHttpMapper
 }
 
 /// <summary>One entry of the <c>errors</c> extension: <c>{ "code": "...", "message": "...", "nodeId": "..." }</c>; <c>nodeId</c> only when the error names a block.</summary>
-public sealed record ProblemError(string Code, string Message, string? NodeId = null);
+public sealed record ProblemError(
+    string Code, string Message, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? NodeId = null);

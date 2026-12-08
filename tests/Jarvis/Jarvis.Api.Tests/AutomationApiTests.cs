@@ -218,6 +218,28 @@ public sealed class AutomationApiTests(JarvisFactory factory)
         Assert.Equal(AutomationRunStatus.Failed, Assert.Single(await db.AutomationRuns.Where(r => r.AutomationId == id && r.StartedAt > now.AddDays(-1)).ToListAsync()).Status);
     }
 
+    [Fact]
+    public async Task A_bad_block_is_named_in_the_errors_and_a_stale_save_conflicts()
+    {
+        Household();
+        var created = await (await Client(_admin).PostAsJsonAsync(Url, Body(Notify(_admin), false))).Content.ReadFromJsonAsync<JsonElement>();
+        var id = created.GetProperty("id").GetGuid();
+        var bad = new { kind = "notify", notify = new { userIds = new[] { _admin }, title = "", body = "b" } };
+
+        var refused = await Client(_admin).PutAsJsonAsync($"{Url}/{id}", Body(bad, false));
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("jarvis.invalid_automation", problem.GetProperty("code").GetString());
+        Assert.Equal("a1", problem.GetProperty("errors")[0].GetProperty("nodeId").GetString());
+
+        var stale = DateTimeOffset.Parse(created.GetProperty("updatedAt").GetString()!, System.Globalization.CultureInfo.InvariantCulture).AddMinutes(-5);
+        var body = JsonSerializer.SerializeToElement(Body(Notify(_admin), false));
+        var withStamp = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(body.GetRawText())!;
+        withStamp["expectedUpdatedAt"] = JsonSerializer.SerializeToElement(stale);
+        await Refused(await Client(_admin).PutAsJsonAsync($"{Url}/{id}", withStamp), HttpStatusCode.Conflict, "concurrency.conflict");
+    }
+
     private void Household()
     {
         factory.Roles.Set[(_home, _admin)] = HouseholdRole.Admin;

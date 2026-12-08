@@ -58,8 +58,19 @@ public static class GraphValidator
             errors.Add(new GraphError(null, kind == AutomationKind.Automation ? "An automation has exactly one trigger." : "A scene has at least one trigger."));
         }
 
+        if (!graph.Nodes.Any(n => n.Type is FlowAction.McpTool or FlowAction.Notification or FlowAction.WebhookCall))
+        {
+            errors.Add(new GraphError(null, "A flow needs at least one action."));
+        }
+
         foreach (var edge in graph.Edges)
         {
+            if (edge is null || string.IsNullOrWhiteSpace(edge.From) || string.IsNullOrWhiteSpace(edge.To))
+            {
+                errors.Add(new GraphError(null, "A connection is missing its endpoints."));
+                continue;
+            }
+
             var from = graph.Nodes.FirstOrDefault(n => n.Id == edge.From);
             if (from is null || graph.Nodes.All(n => n.Id != edge.To))
             {

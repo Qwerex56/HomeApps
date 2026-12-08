@@ -65,6 +65,7 @@ internal sealed class AutomationRepository(JarvisDbContext db) : IAutomationRepo
     public Task DeleteExcessRunsAsync(DateTimeOffset before, int keep, CancellationToken cancellationToken) =>
         db.AutomationRuns
             .Where(r => r.StartedAt < before
-                && db.AutomationRuns.Count(n => n.AutomationId == r.AutomationId && n.StartedAt > r.StartedAt) >= keep)
+                && db.AutomationRuns.Count(n => n.AutomationId == r.AutomationId
+                    && (n.StartedAt > r.StartedAt || (n.StartedAt == r.StartedAt && n.Id.CompareTo(r.Id) > 0))) >= keep)
             .ExecuteDeleteAsync(cancellationToken);
 }

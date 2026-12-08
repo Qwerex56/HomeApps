@@ -73,6 +73,25 @@ public sealed class ResultHttpMapperTests
     }
 
     [Fact]
+    public void An_error_naming_a_block_is_listed_with_its_node_id_and_others_leave_it_out()
+    {
+        var named = new AppError("thing.invalid", "Bad block.", ErrorKind.Validation);
+        named.Metadata.Add(AppError.NodeIdKey, "mcp_1");
+
+        var problem = Assert.IsType<ProblemHttpResult>(
+            Result.Fail([named, new AppError("thing.other", "Other.", ErrorKind.Validation)]).ToHttpResult());
+        var listed = Assert.IsType<ProblemError[]>(problem.ProblemDetails.Extensions[ResultHttpMapper.ErrorsExtension]);
+        var json = System.Text.Json.JsonSerializer.Serialize(listed, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        Assert.Equal(["mcp_1", null], listed.Select(e => e.NodeId));
+        Assert.Contains("\"nodeId\":\"mcp_1\"", json, StringComparison.Ordinal);
+        Assert.Equal(1, json.Split("nodeId").Length - 1);
+
+        var single = Assert.IsType<ProblemHttpResult>(Result.Fail(named).ToHttpResult());
+        Assert.Equal("mcp_1", Assert.IsType<ProblemError[]>(single.ProblemDetails.Extensions[ResultHttpMapper.ErrorsExtension])[0].NodeId);
+    }
+
+    [Fact]
     public void A_single_app_error_has_no_list()
     {
         var problem = Assert.IsType<ProblemHttpResult>(

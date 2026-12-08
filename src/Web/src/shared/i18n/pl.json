@@ -72,6 +72,9 @@
   "errors": {
     "unknown": "Coś poszło nie tak. Spróbuj ponownie.",
     "network": "Brak połączenia z serwerem.",
+    "concurrency": {
+      "conflict": "Dane zostały zmienione w międzyczasie. Odśwież stronę i spróbuj ponownie."
+    },
     "rate_limited": "Za dużo prób. Spróbuj ponownie za {seconds} s.",
     "auth": {
       "invalid_credentials": "Nieprawidłowy email lub hasło.",

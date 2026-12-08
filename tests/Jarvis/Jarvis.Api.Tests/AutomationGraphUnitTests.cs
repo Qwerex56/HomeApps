@@ -69,9 +69,19 @@ public sealed class AutomationGraphUnitTests : IDisposable
     }
 
     [Fact]
-    public async Task A_failed_branch_is_a_partial_failure_when_another_one_did_its_work()
+    public async Task A_failed_branch_stops_below_the_failed_block_and_the_error_names_it()
     {
-        var automation = _world.Add(_world.Admin, AutomationWorld.Set(), AutomationWorld.Notify(_world.Admin));
+        var flow = AutomationGraph.FromFlow(
+            AutomationWorld.Temperature(), AutomationWorld.Cold(), new FlowActions([AutomationWorld.Set(), AutomationWorld.Notify(_world.Admin)], []));
+        var notify = flow.Nodes.Single(n => n.Id == "then_2");
+        var graph = flow with
+        {
+            Nodes = [.. flow.Nodes.Select(n => n.Id == "then_1" ? n with { Label = "Grzejnik" } : n),
+                notify with { Id = "below_failed", Position = new GraphPosition(900, 300) },
+                notify with { Id = "below_fine", Position = new GraphPosition(900, 400) }],
+            Edges = [.. flow.Edges, new GraphEdge("x1", "then_1", GraphEdge.Out, "below_failed"), new GraphEdge("x2", "then_2", GraphEdge.Out, "below_fine")],
+        };
+        var automation = Define(graph);
         _world.Tools.Answer = _ => Task.FromResult(new Jarvis.Application.Abstractions.ToolOutcome("boom", true));
 
         await _world.RunAsync(automation, _world.Signal());
@@ -79,9 +89,85 @@ public sealed class AutomationGraphUnitTests : IDisposable
         var run = Assert.Single(_world.Automations.Runs);
         Assert.Equal(AutomationRunStatus.PartialFailure, run.Status);
         var steps = JsonSerializer.Deserialize<List<RunStepRecord>>(run.StepsJson!, FlowDefinition.Json)!;
-        Assert.Equal(["condition", "then_1", "then_2"], steps.Select(s => s.NodeId));
-        Assert.Equal(["Succeeded", "Failed", "Succeeded"], steps.Select(s => s.Status));
+        Assert.Equal(["condition", "then_1", "then_2", "below_fine"], steps.Select(s => s.NodeId));
+        Assert.Equal(["Succeeded", "Failed", "Succeeded", "Succeeded"], steps.Select(s => s.Status));
+        Assert.Contains("Grzejnik", run.Error);
+        Assert.Contains("boom", run.Error);
         Assert.Equal(1, automation.ConsecutiveFailures);
+    }
+
+    [Fact]
+    public async Task A_step_over_fifteen_seconds_fails_while_its_sibling_still_completes()
+    {
+        var clock = new ManualTime(AutomationWorld.Now);
+        var automation = _world.Add(_world.Admin, AutomationWorld.Set(), AutomationWorld.Notify(_world.Admin));
+        _world.Tools.Answer = async ct =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(15));
+            await Task.Delay(Timeout.Infinite, ct);
+            return new Jarvis.Application.Abstractions.ToolOutcome("late", false);
+        };
+
+        await _world.RunAsync(automation, _world.Signal(), clock: clock);
+
+        var run = Assert.Single(_world.Automations.Runs);
+        Assert.Equal(AutomationRunStatus.PartialFailure, run.Status);
+        Assert.Contains("then_1: Przekroczono limit czasu (15 s).", run.Error);
+        var steps = JsonSerializer.Deserialize<List<RunStepRecord>>(run.StepsJson!, FlowDefinition.Json)!;
+        Assert.Equal(["Succeeded", "Failed", "Succeeded"], steps.Select(s => s.Status));
+    }
+
+    [Fact]
+    public async Task Once_sixty_seconds_have_gone_the_steps_left_fail_with_the_total_limit()
+    {
+        var clock = new ManualTime(AutomationWorld.Now);
+        var automation = _world.Add(_world.Admin, AutomationWorld.Set(), AutomationWorld.Notify(_world.Admin));
+        _world.Tools.Answer = _ =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(61));
+            return Task.FromResult(new Jarvis.Application.Abstractions.ToolOutcome("done", false));
+        };
+
+        await _world.RunAsync(automation, _world.Signal(), clock: clock);
+
+        var run = Assert.Single(_world.Automations.Runs);
+        Assert.Equal(AutomationRunStatus.PartialFailure, run.Status);
+        Assert.Contains("then_2: przekroczono limit czasu (60 s).", run.Error);
+    }
+
+    [Fact]
+    public async Task A_missing_field_leaves_a_run_that_says_why_even_without_an_else_branch()
+    {
+        var automation = _world.Add(_world.Admin, AutomationWorld.Set());
+
+        await _world.RunAsync(automation, _world.Signal("""{"humidity":50}"""));
+        var plain = _world.Add(_world.Admin, AutomationWorld.Set());
+        await _world.RunAsync(plain, _world.Signal("""{"temperature":25}"""));
+
+        var run = Assert.Single(_world.Automations.Runs);
+        Assert.Equal(automation.Id, run.AutomationId);
+        var step = Assert.Single(JsonSerializer.Deserialize<List<RunStepRecord>>(run.StepsJson!, FlowDefinition.Json)!);
+        Assert.Equal("nie: brak pola temperature", step.Summary);
+        Assert.Empty(_world.Tools.Calls);
+    }
+
+    [Fact]
+    public void A_graph_with_a_null_connection_or_no_action_is_refused_without_throwing()
+    {
+        var graph = AutomationGraph.FromFlow(AutomationWorld.Temperature(), null, new FlowActions([AutomationWorld.Set()], []));
+
+        Assert.NotEmpty(GraphValidator.Validate(graph with { Edges = [.. graph.Edges, null!] }));
+        Assert.NotEmpty(GraphValidator.Validate(graph with { Edges = [new GraphEdge("x", "", GraphEdge.Out, "then_1")] }));
+        Assert.Contains(
+            GraphValidator.Validate(graph with { Nodes = [graph.Nodes[0]], Edges = [] }), e => e.Message.Contains("action", StringComparison.Ordinal));
+    }
+
+    private Automation Define(AutomationGraph graph)
+    {
+        var automation = Automation.Create(EventScope.Household, _world.Home, _world.Admin, AutomationWorld.Now);
+        automation.DefineGraph("x", AutomationKind.Automation, graph, true, false, _world.Admin, false, true, AutomationWorld.Now);
+        _world.Automations.Add(automation);
+        return automation;
     }
 
     [Fact]

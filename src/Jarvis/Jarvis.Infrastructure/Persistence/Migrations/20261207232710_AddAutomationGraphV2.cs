@@ -83,12 +83,12 @@ UPDATE ""Automations"" a SET ""GraphJson"" = jsonb_build_object(
     || COALESCE((SELECT jsonb_agg(jsonb_build_object('id', 'then_' || t.ord, 'type', t.act->>'kind',
          'position', jsonb_build_object('x', 640, 'y', 80 + (t.ord - 1) * 120),
          'config', CASE t.act->>'kind' WHEN 'notify' THEN t.act->'notify' WHEN 'webhook' THEN t.act->'webhook'
-                   ELSE jsonb_strip_nulls(jsonb_build_object('tool', t.act->'tool', 'args', t.act->'args')) END) ORDER BY t.ord)
+                   ELSE CASE WHEN t.act->'args' IS NULL THEN jsonb_build_object('tool', t.act->'tool') ELSE jsonb_build_object('tool', t.act->'tool', 'args', t.act->'args') END END) ORDER BY t.ord)
        FROM jsonb_array_elements(a.""ActionsJson""->'then') WITH ORDINALITY AS t(act, ord)), '[]'::jsonb)
     || COALESCE((SELECT jsonb_agg(jsonb_build_object('id', 'else_' || t.ord, 'type', t.act->>'kind',
          'position', jsonb_build_object('x', 640, 'y', 80 + (t.ord - 1 + jsonb_array_length(COALESCE(a.""ActionsJson""->'then', '[]'::jsonb))) * 120),
          'config', CASE t.act->>'kind' WHEN 'notify' THEN t.act->'notify' WHEN 'webhook' THEN t.act->'webhook'
-                   ELSE jsonb_strip_nulls(jsonb_build_object('tool', t.act->'tool', 'args', t.act->'args')) END) ORDER BY t.ord)
+                   ELSE CASE WHEN t.act->'args' IS NULL THEN jsonb_build_object('tool', t.act->'tool') ELSE jsonb_build_object('tool', t.act->'tool', 'args', t.act->'args') END END) ORDER BY t.ord)
        FROM jsonb_array_elements(a.""ActionsJson""->'else') WITH ORDINALITY AS t(act, ord)), '[]'::jsonb),
   'edges',
     CASE WHEN a.""ConditionJson"" IS NULL THEN '[]'::jsonb

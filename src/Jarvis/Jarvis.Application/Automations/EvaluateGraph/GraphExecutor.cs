@@ -14,7 +14,10 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
     internal static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(15);
     internal static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(60);
 
-    /// <summary>Whether, for this event's data, any action is reached: a flow with nothing to do leaves no run.</summary>
+    /// <summary>
+    /// Whether, for this event's data, any action is reached or a condition says "no" for a reason other than the value:
+    /// a flow with nothing to do leaves no run.
+    /// </summary>
     public static bool HasWork(AutomationGraph graph, JsonElement? data)
     {
         ArgumentNullException.ThrowIfNull(graph);
@@ -28,7 +31,15 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
 
             if (node.Type == GraphNode.Condition)
             {
-                taken.Add((node.Id, Holds(node, data) ? GraphEdge.True : GraphEdge.False));
+                var condition = node.Config!.Value.Deserialize<FlowCondition>(FlowDefinition.Json);
+                var holds = FlowDefinition.Holds(condition, data);
+                if (!holds && FlowDefinition.Mismatch(condition, data) is not null)
+                {
+                    // A "no" for want of a field or a number is worth a run: the history says why (2.13).
+                    return true;
+                }
+
+                taken.Add((node.Id, holds ? GraphEdge.True : GraphEdge.False));
             }
             else
             {
@@ -73,14 +84,15 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
                 if (left <= TimeSpan.Zero)
                 {
                     result = new NodeExecutionResult(
-                        node, AutomationRunStatus.Failed, null, $"Przekroczono limit czasu ({TotalTimeout.TotalSeconds:0} s).", TimeSpan.Zero);
+                        node, AutomationRunStatus.Failed, null, $"{Name(node)}: przekroczono limit czasu ({TotalTimeout.TotalSeconds:0} s).", TimeSpan.Zero);
                 }
                 else
                 {
                     var (status, summary, error) = await actions.RunAsync(
                         automation, [AutomationGraph.ActionOf(node)!], signal, ceiling, left < StepTimeout ? left : StepTimeout,
                         cancellationToken);
-                    result = new NodeExecutionResult(node, status, summary, error, time.GetElapsedTime(at), GraphEdge.Out);
+                    result = new NodeExecutionResult(
+                        node, status, summary, error is null ? null : $"{Name(node)}: {error}", time.GetElapsedTime(at), GraphEdge.Out);
                 }
             }
 
@@ -105,6 +117,8 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
         return new GraphRunResult(
             status, Joined(work.Select(r => r.Summary)), Joined(work.Select(r => r.Error)), [.. results.Select(r => r.ToStep())]);
     }
+
+    private static string Name(GraphNode node) => node.Label ?? node.Id;
 
     private static bool Holds(GraphNode node, JsonElement? data) =>
         FlowDefinition.Holds(node.Config!.Value.Deserialize<FlowCondition>(FlowDefinition.Json), data);

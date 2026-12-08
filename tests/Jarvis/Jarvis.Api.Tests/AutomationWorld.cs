@@ -79,9 +79,9 @@ internal sealed class AutomationWorld : IDisposable
 
     public RecordingSender Sender { get; } = new();
 
-    public Task RunAsync(Automation automation, AutomationSignal signal, IAutomationThrottle? throttle = null)
+    public Task RunAsync(Automation automation, AutomationSignal signal, IAutomationThrottle? throttle = null, TimeProvider? clock = null)
     {
-        var time = new FixedTime(Now);
+        var time = clock ?? new FixedTime(Now);
         throttle ??= new AutomationThrottle(_cache, time);
         var executor = new ActionExecutor(Tools, Webhooks, Ceilings, Roles, Calls, throttle, Bus, time);
         return new RunAutomationHandler(Automations, Roles, Ceilings, Tools, new GraphExecutor(executor, time), throttle, Bus, Sender, time)
