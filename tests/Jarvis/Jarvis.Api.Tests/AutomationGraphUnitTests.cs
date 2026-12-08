@@ -49,7 +49,7 @@ public sealed class AutomationGraphUnitTests : IDisposable
         };
         var big = graph with { Nodes = [.. graph.Nodes, .. Enumerable.Range(0, 30).Select(i => graph.Nodes[1] with { Id = $"n{i}" })] };
 
-        Assert.NotEmpty(GraphValidator.Validate(two));
+        Assert.Equal("second", Assert.Single(GraphValidator.Validate(two)).NodeId);
         Assert.Empty(GraphValidator.Validate(two, AutomationKind.Scene));
         Assert.Contains(GraphValidator.Validate(twice), e => e.NodeId == "then_1");
         Assert.Contains(GraphValidator.Validate(loop), e => e.NodeId is "a" or "b");
@@ -136,18 +136,22 @@ public sealed class AutomationGraphUnitTests : IDisposable
     }
 
     [Fact]
-    public async Task A_missing_field_leaves_a_run_that_says_why_even_without_an_else_branch()
+    public async Task A_number_met_by_text_leaves_a_skipped_run_that_says_why_but_an_absent_field_leaves_none()
     {
         var automation = _world.Add(_world.Admin, AutomationWorld.Set());
+        automation.Ran(AutomationRunStatus.Failed, "e", AutomationWorld.Now);
 
         await _world.RunAsync(automation, _world.Signal("""{"humidity":50}"""));
-        var plain = _world.Add(_world.Admin, AutomationWorld.Set());
-        await _world.RunAsync(plain, _world.Signal("""{"temperature":25}"""));
+        Assert.Empty(_world.Automations.Runs);
+
+        await _world.RunAsync(automation, _world.Signal("""{"temperature":"cold"}"""));
 
         var run = Assert.Single(_world.Automations.Runs);
-        Assert.Equal(automation.Id, run.AutomationId);
+        Assert.Equal(AutomationRunStatus.Skipped, run.Status);
         var step = Assert.Single(JsonSerializer.Deserialize<List<RunStepRecord>>(run.StepsJson!, FlowDefinition.Json)!);
-        Assert.Equal("nie: brak pola temperature", step.Summary);
+        Assert.Equal("nie: pole temperature lub wartość nie jest liczbą", step.Summary);
+        Assert.Equal(1, automation.ConsecutiveFailures);
+        Assert.Empty(_world.Sender.Sent);
         Assert.Empty(_world.Tools.Calls);
     }
 

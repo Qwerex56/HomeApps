@@ -55,7 +55,10 @@ public static class GraphValidator
         var triggers = graph.Nodes.Where(n => n.Type == GraphNode.TriggerEvent).ToList();
         if (kind == AutomationKind.Automation ? triggers.Count != 1 : triggers.Count == 0)
         {
-            errors.Add(new GraphError(null, kind == AutomationKind.Automation ? "An automation has exactly one trigger." : "A scene has at least one trigger."));
+            var message = kind == AutomationKind.Automation ? "An automation has exactly one trigger." : "A scene has at least one trigger.";
+            errors.AddRange(triggers.Count > 1
+                ? triggers.Skip(1).Select(t => new GraphError(t.Id, message))
+                : [new GraphError(null, message)]);
         }
 
         if (!graph.Nodes.Any(n => n.Type is FlowAction.McpTool or FlowAction.Notification or FlowAction.WebhookCall))

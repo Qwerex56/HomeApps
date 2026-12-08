@@ -121,6 +121,11 @@ internal sealed class RunAutomationHandler(
     private async Task AnnounceAsync(
         Automation automation, AutomationSignal signal, AutomationRunStatus status, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        if (status == AutomationRunStatus.Skipped)
+        {
+            return;
+        }
+
         var failed = status is AutomationRunStatus.Failed or AutomationRunStatus.Rejected or AutomationRunStatus.PartialFailure;
         var data = JsonSerializer.Serialize(
             new { automationId = automation.Id, name = automation.Name, status = status.ToString(), partial = status == AutomationRunStatus.PartialFailure },

@@ -15,7 +15,7 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
     internal static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// Whether, for this event's data, any action is reached or a condition says "no" for a reason other than the value:
+    /// Whether, for this event's data, any action is reached or a condition says "no" because a number met text:
     /// a flow with nothing to do leaves no run.
     /// </summary>
     public static bool HasWork(AutomationGraph graph, JsonElement? data)
@@ -33,9 +33,9 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
             {
                 var condition = node.Config!.Value.Deserialize<FlowCondition>(FlowDefinition.Json);
                 var holds = FlowDefinition.Holds(condition, data);
-                if (!holds && FlowDefinition.Mismatch(condition, data) is not null)
+                if (!holds && FlowDefinition.HasTypeMismatch(condition, data))
                 {
-                    // A "no" for want of a field or a number is worth a run: the history says why (2.13).
+                    // A "no" because a number met text is worth a run: the history says why (2.13). An absent field is not: events carry only what changed.
                     return true;
                 }
 
@@ -112,7 +112,7 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
         var failed = work.Any(r => r.Status == AutomationRunStatus.Failed);
         var status = failed
             ? work.Any(r => r.Status == AutomationRunStatus.Succeeded) ? AutomationRunStatus.PartialFailure : AutomationRunStatus.Failed
-            : work.Any(r => r.Status == AutomationRunStatus.Skipped) ? AutomationRunStatus.Skipped
+            : work.Count == 0 || work.Any(r => r.Status == AutomationRunStatus.Skipped) ? AutomationRunStatus.Skipped
             : AutomationRunStatus.Succeeded;
         return new GraphRunResult(
             status, Joined(work.Select(r => r.Summary)), Joined(work.Select(r => r.Error)), [.. results.Select(r => r.ToStep())]);

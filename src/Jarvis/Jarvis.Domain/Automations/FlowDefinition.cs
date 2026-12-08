@@ -165,6 +165,11 @@ public static class FlowDefinition
         return reasons.Count == 0 ? null : string.Join("; ", reasons);
     }
 
+    /// <summary>Whether a number is compared with something that is not one; a field that is merely absent is not that.</summary>
+    public static bool HasTypeMismatch(FlowCondition? condition, JsonElement? data) =>
+        condition is not null && condition.Rules.Any(r =>
+            r.Cmp is "lt" or "lte" or "gt" or "gte" && Value(data, r.Field) is { } value && (Number(value) is null || Number(r.Value) is null));
+
     private static bool Holds(FlowRule rule, JsonElement? data)
     {
         if (Value(data, rule.Field) is not { } value)
