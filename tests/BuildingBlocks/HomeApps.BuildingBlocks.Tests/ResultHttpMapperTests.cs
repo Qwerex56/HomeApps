@@ -9,6 +9,8 @@ namespace HomeApps.BuildingBlocks.Tests;
 
 public sealed class ResultHttpMapperTests
 {
+    private static readonly System.Text.Json.JsonSerializerOptions WebJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
     [Fact]
     public void Any_error_maps_to_400_with_its_message()
     {
@@ -81,7 +83,7 @@ public sealed class ResultHttpMapperTests
         var problem = Assert.IsType<ProblemHttpResult>(
             Result.Fail([named, new AppError("thing.other", "Other.", ErrorKind.Validation)]).ToHttpResult());
         var listed = Assert.IsType<ProblemError[]>(problem.ProblemDetails.Extensions[ResultHttpMapper.ErrorsExtension]);
-        var json = System.Text.Json.JsonSerializer.Serialize(listed, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        var json = System.Text.Json.JsonSerializer.Serialize(listed, WebJson);
 
         Assert.Equal(["mcp_1", null], listed.Select(e => e.NodeId));
         Assert.Contains("\"nodeId\":\"mcp_1\"", json, StringComparison.Ordinal);
