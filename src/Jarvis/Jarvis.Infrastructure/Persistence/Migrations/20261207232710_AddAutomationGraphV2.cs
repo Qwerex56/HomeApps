@@ -212,12 +212,16 @@ WHERE a.""GraphJson"" = '{}'::jsonb AND a.""TriggerJson"" IS NOT NULL;");
                 name: "TriggeredVia",
                 table: "AutomationRuns");
 
+            // graph-only automations have no trigger or actions: give them an empty object before NOT NULL.
+            // (a '' literal is not valid jsonb, so EF's defaultValue "" fails in Postgres even on an empty table)
+            migrationBuilder.Sql(@"UPDATE ""Automations"" SET ""TriggerJson"" = '{}'::jsonb WHERE ""TriggerJson"" IS NULL;");
+            migrationBuilder.Sql(@"UPDATE ""Automations"" SET ""ActionsJson"" = '{}'::jsonb WHERE ""ActionsJson"" IS NULL;");
+
             migrationBuilder.AlterColumn<string>(
                 name: "TriggerJson",
                 table: "Automations",
                 type: "jsonb",
                 nullable: false,
-                defaultValue: "",
                 oldClrType: typeof(string),
                 oldType: "jsonb",
                 oldNullable: true);
@@ -227,7 +231,6 @@ WHERE a.""GraphJson"" = '{}'::jsonb AND a.""TriggerJson"" IS NOT NULL;");
                 table: "Automations",
                 type: "jsonb",
                 nullable: false,
-                defaultValue: "",
                 oldClrType: typeof(string),
                 oldType: "jsonb",
                 oldNullable: true);
