@@ -120,9 +120,6 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
 
     private static string Name(GraphNode node) => node.Label ?? node.Id;
 
-    private static bool Holds(GraphNode node, JsonElement? data) =>
-        FlowDefinition.Holds(node.Config!.Value.Deserialize<FlowCondition>(FlowDefinition.Json), data);
-
     private static string? Joined(IEnumerable<string?> lines)
     {
         var text = string.Join(" ", lines.Where(l => !string.IsNullOrEmpty(l)));
