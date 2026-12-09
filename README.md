@@ -49,8 +49,28 @@ person asking is allowed to do.
 
 ## Quick start
 
-You need a machine with Docker and the Compose plugin, a domain, and an SMTP account. Pick the newest tag from
-[Tags](https://github.com/Qwerex56/HomeApps/tags):
+### Try it on your own machine
+
+No domain, no open ports and no mail account needed: everything runs at https://app.localhost and every email lands
+in a local Mailpit inbox. You need Docker, Node 24 and [mkcert](https://github.com/FiloSottile/mkcert)
+(`brew install mkcert nss` on a Mac).
+
+```bash
+git clone --branch v3.1.1 https://github.com/Qwerex56/HomeApps.git homeapps && cd homeapps   # the newest tag
+scripts/dev-cert.sh                  # a trusted certificate for app.localhost
+cp .env.example .env                 # set AUTH_BOOTSTRAP_EMAIL to any address
+docker compose up -d --build         # services, Postgres, RabbitMQ, Traefik, Mailpit
+cd src/Web && npm ci && npm run dev  # the web app
+```
+
+Open the invitation for the first Owner in Mailpit at http://localhost:8025, set a password, and sign in at
+https://app.localhost. Working on one service from Rider, plugins and add-ons: [docs/development.md](docs/development.md).
+
+### Run it on a server
+
+For a real home server you need a domain and an SMTP account. The default setup opens ports 80 and 443 and gets
+certificates from Let's Encrypt; behind CGNAT it connects out through a Cloudflare Tunnel instead, with nothing opened
+on the machine. Always from a release tag:
 
 ```bash
 git clone --branch v3.1.1 https://github.com/Qwerex56/HomeApps.git homeapps && cd homeapps
@@ -60,14 +80,8 @@ scripts/generate-vapid-keys.sh       # once: paste the two printed lines into .e
 docker compose -f compose.prod.yaml up -d --build
 ```
 
-On an empty database Auth emails an invitation to `AUTH_BOOTSTRAP_EMAIL`; that person becomes the Owner.
-
-- **No public address (CGNAT)?** Add `CLOUDFLARE_TUNNEL_TOKEN` to `.env` and start with
-  `-f compose.prod.yaml -f compose.tunnel.yaml`: nothing is opened on the machine.
-- **Updating:** `git fetch --tags && git checkout <new tag>`, read that version's [CHANGELOG](CHANGELOG.md) section,
-  then start again. Backups, smoke tests and upgrade notes: [docs/deployment.md](docs/deployment.md).
-- **Working on the code:** `scripts/dev-cert.sh`, `cp .env.example .env`, `docker compose up -d --build` and
-  `npm run dev` in `src/Web`, all at https://app.localhost. See [docs/development.md](docs/development.md).
+Updating is `git fetch --tags && git checkout <new tag>` after reading that version's [CHANGELOG](CHANGELOG.md)
+section. Settings, the tunnel, backups and smoke tests: [docs/deployment.md](docs/deployment.md).
 
 ## Architecture
 
