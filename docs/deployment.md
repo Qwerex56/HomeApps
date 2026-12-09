@@ -26,10 +26,18 @@ Development is a different file (`compose.dev.yaml`, see
 - An SMTP account for invitations, password resets and notices (any provider; port 587 with STARTTLS by default).
 - Optional: a Google OAuth client for "Sign in with Google".
 
+## Deploy from a release tag, not a branch
+
+Run a server from a **release tag** (`v3.1.1`, `v3.2.0`, ...), never from `master` or another branch. `master` moves
+between releases and can carry migrations, settings and routes that the matching `CHANGELOG.md` section and
+`.env.prod.example` do not describe yet; a tag is the exact code that passed the release checks
+([working-with-the-repo.md](working-with-the-repo.md#releases)), and it is what you roll back to. The tags are listed
+on the repository's Tags page, or with `git tag --sort=-v:refname | head`.
+
 ## First start
 
 ```bash
-git clone <the repository> homeapps && cd homeapps
+git clone --branch v3.1.1 https://github.com/Qwerex56/HomeApps.git homeapps && cd homeapps   # the newest tag
 cp .env.prod.example .env            # fill in every value marked "required"
 scripts/generate-signing-key.sh      # once: secrets/auth-signing.pem
 scripts/generate-vapid-keys.sh       # once: paste the two lines it prints into .env
@@ -130,9 +138,13 @@ See the "Smoke test" section of [web.md](web.md) for what it covers. Clean up wi
 ## Updating
 
 ```bash
-git pull
+git fetch --tags
+git checkout v3.2.0        # the release tag you are moving to
 scripts/build.sh --up
 ```
+
+Git says "detached HEAD" after the checkout: that is expected, the server follows a tag and has no branch of its own.
+Tags up to `v3.1.1` have no `scripts/build.sh`: there the last step is `docker compose -f compose.prod.yaml up -d --build`.
 
 `scripts/build.sh` builds the core images one after another (a small server chokes on eight builds at once) and,
 with `--up`, starts the stack. It uses `COMPOSE_FILE` from `.env` when set, else `compose.prod.yaml`; behind a tunnel
@@ -161,7 +173,7 @@ new secrets and 18 migrations. Migrations are not reversible: the way back is a 
    `HOMEMIX_CLIENT_SECRET` (long random strings; a service refuses to start while one is empty), and `HOMEAPPS_PLUGINS`
    (the admin "About the server" page lists no plugins without it). Optional: `JARVIS_VOICE_URL` (the voice service; voice stays off while empty).
    Devices uses a new database, `homeapps_devices`; include it in later backups.
-3. **Pull and start:** `git pull` (or `git checkout V3.0.0`), then `docker compose -f compose.prod.yaml up -d --build`.
+3. **Pull and start:** `git fetch --tags && git checkout v3.0.0`, then `docker compose -f compose.prod.yaml up -d --build`.
    **Behind a tunnel** use both files, `docker compose -f compose.prod.yaml -f compose.tunnel.yaml up -d --build`, or
    plain `docker compose up -d --build` when `COMPOSE_FILE` is set in `.env`. Any `-f` makes compose ignore
    `COMPOSE_FILE`: with `-f compose.prod.yaml` alone Traefik is recreated on ports 80/443 without its `:8080`
