@@ -1,66 +1,135 @@
+<div align="center">
+
 # HomeApps
 
-Serce inteligentnego domu: samodzielnie hostowany system dla rodziny albo grupy osób, z kontami, logowaniem i
-wspólnymi domami. Na nim powstają kolejne aplikacje: najpierw dodatki HomeMix (pogoda, pomodoro, notatki, lista zakupów), a pluginy tylko tam, gdzie potrzebny jest własny serwer (Todo z planerem, czat) i asystent głosowy
-JARVIS, który korzysta z tych samych usług przez narzędzia MCP.
+**The self-hosted heart of a family smart home.**<br>
+Accounts, households, devices and a JARVIS assistant that acts through MCP tools, on one server you own.
 
-Wersja 2.0.0 to rdzeń systemu, napisany od nowa ([CHANGELOG.md](CHANGELOG.md)).
+[![CI](https://github.com/Qwerex56/HomeApps/actions/workflows/ci.yml/badge.svg)](https://github.com/Qwerex56/HomeApps/actions/workflows/ci.yml)
+[![Release tag](https://img.shields.io/github/v/tag/Qwerex56/HomeApps?sort=semver&label=release)](https://github.com/Qwerex56/HomeApps/tags)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](global.json)
+[![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](src/Web)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-BD5FFF?logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/qwerex56)
 
-## Co potrafi
+[Features](#features) · [Quick start](#quick-start) · [Architecture](#architecture) · [Documentation](#documentation) · [Contributing](#contributing) · [AI / Transparency](#ai--transparency) · [Support](#support)
 
-- **Logowanie (Auth):** hasło albo Google, tokeny JWT (RS256, klucze publiczne w JWKS), refresh token w ciasteczku
-  HttpOnly z rotacją i wykrywaniem kradzieży, lista zalogowanych urządzeń, wylogowanie wszędzie, reset hasła i zmiana
-  emaila potwierdzane mailem. Rejestracja tylko z zaproszenia; pierwszy właściciel serwera dostaje je przy starcie.
-- **Konta (Accounts):** profil, historia konta, samodzielne wyłączenie i przywrócenie konta, panel administratora
-  (wyszukiwanie, edycja, wyłączanie, role User / Admin / Owner, trwałe usunięcie na żądanie).
-- **Domy (Households):** dowolna liczba domów na konto, role Owner / Admin / Member / Guest, zaproszenia kodem lub
-  linkiem, stały link dla gości, przekazanie własności (także automatyczne), archiwum.
-- **Powiadomienia (Notifications):** Web Push na telefon i komputer, także przy zamkniętej aplikacji; godziny ciszy,
-  ukrywanie treści na ekranie blokady, wyciszanie domu albo jednej aplikacji. Pluginy wysyłają je przez `INotifier`.
-- **Aplikacja (Vue 3, PWA):** wszystko powyżej w przeglądarce i na telefonie, po polsku, jasny i ciemny motyw, tryb
-  tabletu na ścianę (`/wall`).
+</div>
 
-## Jak to jest zbudowane
+HomeApps is a private home server for a family or any small group of people: everyone gets an account, people share
+households with their own roles, and apps are added to a household or a person from the web app. JARVIS, the built-in
+assistant, works on top of the same services through one MCP gateway, so it can do in the house exactly what the
+person asking is allowed to do.
 
-Cztery mikroserwisy .NET 10 (Minimal APIs, MediatR, FluentValidation, FluentResults, EF Core + PostgreSQL), które
-rozmawiają przez RabbitMQ (MassTransit, outbox). Każdy ma bogatą domenę i podział Domain / Application /
-Infrastructure / Api. Wspólny kod to mały kit w `src/BuildingBlocks` i kontrakty wiadomości w `src/Contracts`.
-Przed wszystkim stoi Traefik; front to Vue 3 + TypeScript, PrimeVue i Tailwind.
+> [!IMPORTANT]
+> Run a server from a **release tag** (for example `v3.1.1`), not from `master` or any other branch. `master` moves
+> between releases; a tag is the code that passed the release checks and the one the [changelog](CHANGELOG.md)
+> describes. See [Deploy from a release tag](docs/deployment.md#deploy-from-a-release-tag-not-a-branch).
 
-- [docs/README.md](docs/README.md): spis dokumentacji i ścieżka czytania
-- [docs/how-a-service-is-built.md](docs/how-a-service-is-built.md): jak wygląda serwis i jak dodać kolejny
-- [docs/plugins.md](docs/plugins.md): pluginy poza tym repo (manifest, uprawnienia, paczki kitu)
-- [docs/homemix.md](docs/homemix.md): dodatki HomeMix wgrywane z aplikacji na dom albo konto (piaskownica, most, JARVIS)
-- [docs/homemix-authoring.md](docs/homemix-authoring.md): jak napisać dodatek HomeMix, wydać go na GitHubie i dodać do sklepu
-- [docs/jarvis.md](docs/jarvis.md): JARVIS, the MCP gateway `/jarvis/mcp` and connecting Claude Code
-- [docs/plugin-todo.md](docs/plugin-todo.md): podłączenie pluginu Todo do działającej instancji i jak go sprawdzić
-- [docs/plugin-chat.md](docs/plugin-chat.md): podłączenie pluginu Czat (rozmowy, zdjęcia, filmy) i jego kopie zapasowe
-- [docs/adr](docs/adr/README.md): decyzje architektoniczne
-- [docs/auth.md](docs/auth.md), [docs/accounts.md](docs/accounts.md), [docs/households.md](docs/households.md),
-  [docs/notifications.md](docs/notifications.md),
-  [docs/web.md](docs/web.md): poszczególne części
+## Features
 
-## Uruchomienie
+- **Sign-in (Auth):** password or Google, JWT (RS256, keys in JWKS), refresh token in an HttpOnly cookie with
+  rotation and theft detection, signed-in devices, sign out everywhere, invitation-only registration.
+- **Accounts:** profile, account history, self-disable and restore, admin panel with User / Admin / Owner roles,
+  soft disable by default and a separate hard erase for "forget me" requests.
+- **Households:** any number per account, Owner / Admin / Member / Guest roles, invitations by code or link, a
+  permanent guest link, ownership transfer, archive.
+- **Notifications:** Web Push to phones and computers, quiet hours, hidden content on the lock screen, muting a
+  household or a single app.
+- **Devices:** a registry of a household's and a person's devices and what each can do (capabilities), paired with
+  codes; a computer bridge and ESP32 satellites ([firmware component](firmware/homeapps-device)) connect over a
+  WebSocket protocol.
+- **JARVIS:** one MCP gateway (`/jarvis/mcp`) in front of every service, plugin and add-on; an agent on the JARVIS page
+  and in the chat; a household event bus with automations that ask a member for approval; a model chosen per
+  household, account or server; your own Claude Code or claude.ai can connect to the same gateway.
+- **HomeMix add-ons:** apps uploaded from the web app, without touching the server, run in a sandboxed frame, keep
+  their data in the HomeMix service and can give JARVIS tools; official add-ons (Weather, Pomodoro) live in
+  [`homemix/official`](homemix/official), and authors start with `npm create @home-apps/homemix@latest`.
+- **Plugins:** services in their own `HomeApps.*` repositories, switched on per household (Todo with a planner, Chat).
+- **Web app:** Vue 3 PWA in Polish, light and dark theme, a widget board and a wall-tablet mode (`/wall`).
 
-**Na produkcji** (jeden serwer, Docker Compose, HTTPS z Let's Encrypt):
+## Quick start
+
+You need a machine with Docker and the Compose plugin, a domain, and an SMTP account. Pick the newest tag from
+[Tags](https://github.com/Qwerex56/HomeApps/tags):
 
 ```bash
-cp .env.prod.example .env      # uzupełnij wartości oznaczone "required"
-scripts/generate-signing-key.sh
+git clone --branch v3.1.1 https://github.com/Qwerex56/HomeApps.git homeapps && cd homeapps
+cp .env.prod.example .env            # fill in every value marked "required"
+scripts/generate-signing-key.sh      # once
+scripts/generate-vapid-keys.sh       # once: paste the two printed lines into .env
 docker compose -f compose.prod.yaml up -d --build
 ```
 
-Bez publicznego adresu (CGNAT) stos wychodzi do internetu przez Cloudflare Tunnel, bez otwierania portów: dodaj
-`CLOUDFLARE_TUNNEL_TOKEN` do `.env` i uruchom `docker compose -f compose.prod.yaml -f compose.tunnel.yaml up -d --build`.
+On an empty database Auth emails an invitation to `AUTH_BOOTSTRAP_EMAIL`; that person becomes the Owner.
 
-Szczegóły, kopie zapasowe, aktualizacje i testy wydania: [docs/deployment.md](docs/deployment.md).
+- **No public address (CGNAT)?** Add `CLOUDFLARE_TUNNEL_TOKEN` to `.env` and start with
+  `-f compose.prod.yaml -f compose.tunnel.yaml`: nothing is opened on the machine.
+- **Updating:** `git fetch --tags && git checkout <new tag>`, read that version's [CHANGELOG](CHANGELOG.md) section,
+  then start again. Backups, smoke tests and upgrade notes: [docs/deployment.md](docs/deployment.md).
+- **Working on the code:** `scripts/dev-cert.sh`, `cp .env.example .env`, `docker compose up -d --build` and
+  `npm run dev` in `src/Web`, all at https://app.localhost. See [docs/development.md](docs/development.md).
 
-**Do pracy nad kodem:** `scripts/dev-cert.sh`, `cp .env.example .env`, `docker compose up -d --build` i `npm run dev`
-w `src/Web`, wszystko pod https://app.localhost; pojedynczy serwis, pluginy i dodatki z Ridera. Opis:
-[docs/development.md](docs/development.md), budowanie i testy: [docs/working-with-the-repo.md](docs/working-with-the-repo.md).
+## Architecture
 
-## Wykorzystanie AI
+| Part | What it does | Where |
+| --- | --- | --- |
+| Auth | identities, sessions, tokens, server roles, OAuth 2.1 for MCP clients | [`src/Auth`](src/Auth) |
+| Accounts | profiles, account history, admin panel | [`src/Accounts`](src/Accounts) |
+| Households | households, members, roles, invitations | [`src/Households`](src/Households) |
+| Notifications | Web Push and quiet hours | [`src/Notifications`](src/Notifications) |
+| Devices | device registry, capabilities, pairing, device protocol | [`src/Devices`](src/Devices) |
+| HomeMix | add-on packages, their data and tools | [`src/HomeMix`](src/HomeMix) |
+| Jarvis | MCP gateway, assistant, event bus, automations | [`src/Jarvis`](src/Jarvis) |
+| Web | Vue 3 + TypeScript, PrimeVue, Tailwind | [`src/Web`](src/Web) |
+| Kit | shared building blocks and message contracts | [`src/BuildingBlocks`](src/BuildingBlocks), [`src/Contracts`](src/Contracts) |
 
-Projekt powstaje ze wsparciem modelu językowego. Kod, testy i dokumentację pisze w dużej części Claude (Anthropic),
-który pracuje jako narzędzie pod moim nadzorem: architekturę, zakres funkcji i decyzje projektowe ustalam ja,
-a każdą zmianę przeglądam i scalam sam.
+Every service is .NET 10 with Minimal APIs, MediatR, FluentValidation and FluentResults, EF Core on PostgreSQL, and a
+rich domain split into Domain / Application / Infrastructure / Api. Services talk through RabbitMQ (MassTransit with
+an outbox); Traefik sits in front of everything. The reasons are written down as
+[architecture decision records](docs/adr/README.md).
+
+## Documentation
+
+#### Running it
+- [Deployment](docs/deployment.md): first start, settings, backups, updates, Cloudflare Tunnel
+- [Development](docs/development.md) and [working with the repo](docs/working-with-the-repo.md): local setup, build, tests, CI, releases
+- [Changelog](CHANGELOG.md)
+
+#### How it is built
+- [How a service is built](docs/how-a-service-is-built.md): the backend recipe, step by step
+- [Architecture decisions](docs/adr/README.md)
+- Services: [Auth](docs/auth.md), [Accounts](docs/accounts.md), [Households](docs/households.md), [Notifications](docs/notifications.md), [Devices](docs/devices.md), [Web](docs/web.md)
+
+#### Extending it
+- [JARVIS](docs/jarvis.md) and [MCP tools](docs/mcp.md)
+- [HomeMix add-ons](docs/homemix.md) and [writing one](docs/homemix-authoring.md)
+- [Plugins](docs/plugins.md): [Todo](docs/plugin-todo.md), [Chat](docs/plugin-chat.md)
+- [Device capabilities](docs/device-capabilities.md) and [device protocol](docs/devices-protocol.md)
+- [Listening to household events](docs/events-external.md)
+
+The full map is in [docs/README.md](docs/README.md).
+
+## Contributing
+
+HomeApps is a personal project, but issues and ideas are welcome.
+
+- Build: `dotnet build HomeApps.slnx` (warnings are errors). Tests: `dotnet test HomeApps.slnx` (API tests need Docker
+  for Testcontainers). Web: `npm run type-check`, `npm run test:run`, `npx eslint .` in `src/Web`.
+- Follow the recipe in [how-a-service-is-built.md](docs/how-a-service-is-built.md): one type per file, one folder per
+  command or query, no new abstractions without a real need.
+- Keep commits small and topical; open a pull request against `master`.
+- A new app is usually a [HomeMix add-on](docs/homemix.md#plugin-or-homemix), not a new service.
+
+## AI / Transparency
+
+HomeApps is built with the help of AI. A large part of the code, tests and documentation is written by
+[Claude Code](https://claude.com/claude-code) (Anthropic) working as a tool under my direction. I design the
+architecture, decide the scope and the trade-offs, and review every change before it is merged; the
+[architecture decisions](docs/adr/README.md) and specs are mine. The project's rules for the agents are in
+[`.claude/CLAUDE.md`](.claude/CLAUDE.md), so the process is open to inspection.
+
+## Support
+
+If HomeApps is useful to you, you can buy me a coffee:
+
+<a href="https://buymeacoffee.com/qwerex56"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=qwerex56&button_colour=BD5FFF&font_colour=ffffff&font_family=Lato&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" height="48"></a>
