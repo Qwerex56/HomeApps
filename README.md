@@ -7,11 +7,12 @@ Accounts, households, devices and a JARVIS assistant that acts through MCP tools
 
 [![CI](https://github.com/Qwerex56/HomeApps/actions/workflows/ci.yml/badge.svg)](https://github.com/Qwerex56/HomeApps/actions/workflows/ci.yml)
 [![Release tag](https://img.shields.io/github/v/tag/Qwerex56/HomeApps?sort=semver&label=release)](https://github.com/Qwerex56/HomeApps/tags)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](global.json)
 [![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](src/Web)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-BD5FFF?logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/qwerex56)
 
-[Features](#features) · [Quick start](#quick-start) · [Architecture](#architecture) · [Documentation](#documentation) · [Contributing](#contributing) · [AI / Transparency](#ai--transparency) · [Support](#support)
+[Features](#features) · [Quick start](#quick-start) · [Architecture](#architecture) · [Documentation](#documentation) · [Contributing](#contributing) · [AI / Transparency](#ai--transparency) · [Support](#support) · [License](#license)
 
 </div>
 
@@ -147,3 +148,7 @@ architecture, decide the scope and the trade-offs, and review every change befor
 If HomeApps is useful to you, you can buy me a coffee:
 
 <a href="https://buymeacoffee.com/qwerex56"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=qwerex56&button_colour=BD5FFF&font_colour=ffffff&font_family=Lato&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" height="48"></a>
+
+## License
+
+HomeApps is released under the [MIT License](LICENSE).
