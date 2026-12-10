@@ -76,8 +76,7 @@ internal sealed class AutomationsTool(Caller caller, ISender sender, AutomationE
             return ToolResult.Error(ToolResult.Describe(found.Errors));
         }
 
-        if (found.Value.HouseholdId is { } household && (await ceilings.GetAsync(household, cancellationToken)).ReadOnly
-            && (caller.RunId is not null || caller.HouseholdClaim is not null))
+        if (found.Value.HouseholdId is { } household && (await ceilings.GetAsync(household, cancellationToken)).ReadOnly)
         {
             return ToolResult.Error("The household's JARVIS is read-only in this household: it can look, not change.");
         }

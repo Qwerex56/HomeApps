@@ -39,7 +39,8 @@ public sealed partial class AutomationExecutor(IServiceScopeFactory scopes, ILog
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, cancellationToken);
+            // Past the gate the run is carried out and saved even if the caller goes away.
+            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, CancellationToken.None);
         }
         finally
         {

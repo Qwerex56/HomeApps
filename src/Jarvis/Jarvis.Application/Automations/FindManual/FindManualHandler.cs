@@ -28,7 +28,7 @@ internal sealed class FindManualHandler(IAutomationRepository automations, Autom
             && (query.OnlyHouseholdId is null || a.HouseholdId == query.OnlyHouseholdId) && a.Graph.Manual is not null))
         {
             // Someone outside learns nothing, not even that it exists.
-            var found = await access.ViewAsync(candidate.Id, query.UserId, cancellationToken);
+            var found = await access.ViewAsync(candidate, query.UserId, cancellationToken);
             if (found.IsFailed)
             {
                 continue;

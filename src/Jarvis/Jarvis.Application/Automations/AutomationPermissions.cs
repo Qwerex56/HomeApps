@@ -24,6 +24,11 @@ internal static class AutomationPermissions
             return automation.AuthorUserId == userId;
         }
 
+        if (automation.AuthorOnlyRun)
+        {
+            return automation.AuthorUserId == userId && role >= HouseholdRole.Member;
+        }
+
         return role switch
         {
             null => false,

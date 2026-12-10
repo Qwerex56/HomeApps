@@ -111,9 +111,33 @@ public sealed class AutomationTriggerUnitTests : IDisposable
         Assert.Equal(AutomationErrors.AutomationDisabled.Message, off.Errors[0].Message);
     }
 
+    [Fact]
+    public async Task An_author_only_automation_is_run_by_its_author_alone()
+    {
+        var automation = Add(GraphNode.TriggerManual, new ManualTriggerConfig("Household"), true, true, authorOnly: true);
+
+        Assert.False(automation.AllowMembersToRun || automation.AllowGuests);
+        Assert.True((await RunAsync(_world.Member, automation)).IsFailed);
+        Assert.True((await RunAsync(_guest, automation)).IsFailed);
+        Assert.True((await RunAsync(_world.Admin, automation)).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("""{"sub":"automation:1"}""", true)]
+    [InlineData("""{"sub":"scene:1"}""", true)]
+    [InlineData("""{"sub":"jarvis","note":"automation:1"}""", false)]
+    [InlineData("automation:1", false)]
+    public void Only_the_actors_subject_names_an_automation(string act, bool expected)
+    {
+        var principal = new System.Security.Claims.ClaimsPrincipal(
+            new System.Security.Claims.ClaimsIdentity([new System.Security.Claims.Claim("act", act)]));
+
+        Assert.Equal(expected, Jarvis.Api.Gateway.Caller.ActsForAutomation(principal));
+    }
+
     private static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture);
 
-    private Automation Add<T>(string type, T config, bool members = true, bool guests = false)
+    private Automation Add<T>(string type, T config, bool members = true, bool guests = false, bool authorOnly = false)
     {
         var graph = new AutomationGraph(
             AutomationGraph.CurrentVersion,
@@ -125,7 +149,7 @@ public sealed class AutomationTriggerUnitTests : IDisposable
             [new GraphEdge("e", "t", GraphEdge.Out, "n")]);
         Assert.Empty(GraphValidator.Validate(graph));
         var automation = Automation.Create(EventScope.Household, _world.Home, _world.Admin, AutomationWorld.Now);
-        automation.DefineGraph("Wieczór", AutomationKind.Automation, graph, members, guests, _world.Admin, false, true, AutomationWorld.Now);
+        automation.DefineGraph("Wieczór", AutomationKind.Automation, graph, members, guests, _world.Admin, false, true, AutomationWorld.Now, authorOnly);
         _world.Automations.Add(automation);
         return automation;
     }

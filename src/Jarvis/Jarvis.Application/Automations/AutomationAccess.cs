@@ -40,11 +40,13 @@ internal sealed class AutomationAccess(IAutomationRepository automations, IHouse
     public async Task<Result<(Automation Automation, HouseholdRole? Role)>> ViewAsync(Guid id, Guid userId, CancellationToken cancellationToken)
     {
         var automation = await automations.FindAsync(id, cancellationToken);
-        if (automation is null)
-        {
-            return Result.Fail(AutomationErrors.NotFound);
-        }
+        return automation is null ? Result.Fail(AutomationErrors.NotFound) : await ViewAsync(automation, userId, cancellationToken);
+    }
 
+    /// <summary>The same for an automation already loaded.</summary>
+    public async Task<Result<(Automation Automation, HouseholdRole? Role)>> ViewAsync(
+        Automation automation, Guid userId, CancellationToken cancellationToken)
+    {
         if (automation.HouseholdId is not { } household)
         {
             return automation.AuthorUserId == userId ? (automation, null) : Result.Fail(AutomationErrors.NotFound);

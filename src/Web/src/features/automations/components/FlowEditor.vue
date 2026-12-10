@@ -31,6 +31,8 @@ const props = defineProps<{
   householdId: string | null
   people: { userId: string; name: string }[]
   me: string
+  /** Only an admin of the household says who else may run a manual automation. */
+  isAdmin?: boolean
 }>()
 const emit = defineEmits<{ saved: []; cancel: [] }>()
 const { t } = useI18n()
@@ -171,7 +173,7 @@ function newAction(): FlowAction {
       <ScheduleFields v-if="kind === 'schedule'" v-model="schedule" />
       <template v-if="kind === 'manual'">
         <ManualTriggerFields v-model="inputs" />
-        <template v-if="householdId">
+        <template v-if="householdId && isAdmin">
           <label class="flex items-center gap-2 text-sm"><Checkbox v-model="adminOnlyRun" binary />{{ t('automations.adminOnlyRun') }}</label>
           <label class="flex items-center gap-2 text-sm"><Checkbox v-model="allowGuests" binary />{{ t('automations.allowGuests') }}</label>
         </template>

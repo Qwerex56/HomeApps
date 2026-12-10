@@ -34,8 +34,27 @@ internal sealed class Caller(IHttpContextAccessor accessor, IDelegation delegati
     public bool Delegated => User.HasClaim(c => c.Type == ClaimNames.Actor);
 
     /// <summary>A token acting for an automation or a scene (<c>act.sub</c> = <c>automation:*</c> / <c>scene:*</c>).</summary>
-    public bool IsAutomationActor => User.FindAll(ClaimNames.Actor).Any(c =>
-        c.Value.Contains("\"automation:", StringComparison.Ordinal) || c.Value.Contains("\"scene:", StringComparison.Ordinal));
+    public bool IsAutomationActor => ActsForAutomation(User);
+
+    internal static bool ActsForAutomation(System.Security.Claims.ClaimsPrincipal principal) =>
+        principal.FindAll(ClaimNames.Actor).Any(c => ActorSubject(c.Value) is { } sub
+            && (sub.StartsWith("automation:", StringComparison.Ordinal) || sub.StartsWith("scene:", StringComparison.Ordinal)));
+
+    private static string? ActorSubject(string actor)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(actor);
+            return json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && json.RootElement.TryGetProperty("sub", out var sub) && sub.ValueKind == System.Text.Json.JsonValueKind.String
+                ? sub.GetString()
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 
     public System.Security.Claims.ClaimsPrincipal Principal => User;
 

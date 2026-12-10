@@ -156,6 +156,7 @@ async function saved() {
         :household-id="householdId"
         :people="people"
         :me="me"
+        :is-admin="canDecide"
         @saved="saved"
         @cancel="editing = undefined"
       />

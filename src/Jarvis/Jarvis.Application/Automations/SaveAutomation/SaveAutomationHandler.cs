@@ -145,9 +145,17 @@ internal sealed class SaveAutomationHandler(
 
         var waited = command.Id is not null && automation.ApprovalStatus == ApprovalStatus.Pending;
         var now = time.GetUtcNow();
+        var needsApproval = !selfOnly && !admin;
+        var shared = automation.HouseholdId is not null;
+        var authorOnly = shared
+            && ((!admin && !needsApproval) || actions.All.Any(a => FlowDefinition.IsOwnAccountTool(a, IsAddonTool)));
+
+        // Who else may run it is an admin's choice. Another's save keeps what an admin chose, or starts from the defaults.
+        var (members, guests) = admin || !shared ? (command.AllowMembersToRun, command.AllowGuests)
+            : command.Id is not null && !automation.AuthorOnlyRun ? (automation.AllowMembersToRun, automation.AllowGuests)
+            : (true, false);
         automation.DefineGraph(
-            command.Name, kind, graph, command.AllowMembersToRun, command.AllowGuests, effective, needsApproval: !selfOnly && !admin,
-            command.ConfirmActions, now);
+            command.Name, kind, graph, members, guests, effective, needsApproval, command.ConfirmActions, now, authorOnly);
         await schedules.RescheduleAsync(automation, cancellationToken);
         if (command.Id is null)
         {

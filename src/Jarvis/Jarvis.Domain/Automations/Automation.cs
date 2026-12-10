@@ -45,6 +45,12 @@ public sealed class Automation
 
     public bool AllowGuests { get; private set; }
 
+    /// <summary>
+    /// A household flow that only its author may run: one no admin has seen (a Member's, concerning only them) or one that
+    /// acts on the author's own account.
+    /// </summary>
+    public bool AuthorOnlyRun { get; private set; }
+
     public DateTimeOffset? NextRunAt { get; private set; }
 
     /// <summary>The first version's flow, kept only for what was saved before graphs; read by the migration, never written.</summary>
@@ -99,7 +105,7 @@ public sealed class Automation
     /// <summary>Saves the flow. One that needs an admin is switched off and waits; another runs at once.</summary>
     public void DefineGraph(
         string name, AutomationKind kind, AutomationGraph graph, bool allowMembersToRun, bool allowGuests, Guid effectiveUserId,
-        bool needsApproval, bool confirmed, DateTimeOffset now)
+        bool needsApproval, bool confirmed, DateTimeOffset now, bool authorOnlyRun = false)
     {
         ArgumentNullException.ThrowIfNull(graph);
         var graphJson = JsonSerializer.Serialize(graph, FlowDefinition.Json);
@@ -112,8 +118,9 @@ public sealed class Automation
         Kind = kind;
         GraphVersion = AutomationGraph.CurrentVersion;
         GraphJson = graphJson;
-        AllowMembersToRun = allowMembersToRun;
-        AllowGuests = allowGuests;
+        AuthorOnlyRun = authorOnlyRun;
+        AllowMembersToRun = !authorOnlyRun && allowMembersToRun;
+        AllowGuests = !authorOnlyRun && allowGuests;
         // A confirmation covers the actions it was given for: other ones drop it (2.24). By hash, since the database
         // may give the stored JSON back in another shape.
         var hash = FlowDefinition.Hash(JsonSerializer.Serialize(graph.Actions(), FlowDefinition.Json));

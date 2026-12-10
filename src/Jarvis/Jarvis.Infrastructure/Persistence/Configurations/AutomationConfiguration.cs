@@ -20,6 +20,7 @@ internal sealed class AutomationConfiguration : IEntityTypeConfiguration<Automat
         builder.Property(a => a.GraphJson).HasColumnType("jsonb");
         builder.Property(a => a.AllowMembersToRun).HasDefaultValue(true);
         builder.Property(a => a.AllowGuests).HasDefaultValue(false);
+        builder.Property(a => a.AuthorOnlyRun).HasDefaultValue(false);
         builder.Property(a => a.NextRunAt).HasColumnType("timestamp with time zone");
         builder.Property(a => a.TriggerJson).HasColumnType("jsonb");
         builder.Property(a => a.ConditionJson).HasColumnType("jsonb");

@@ -7,6 +7,7 @@ import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
+import Skeleton from 'primevue/skeleton'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
@@ -24,7 +25,7 @@ const values = reactive<Record<string, unknown>>(
 )
 const numberOf = (name: string) => values[name] as number | null
 const textOf = (name: string) => (values[name] ?? '') as string
-const busy = ref(false)
+const busy = ref(inputs.length === 0)
 const result = ref<RunResult | null>(null)
 const failure = ref('')
 
@@ -58,6 +59,7 @@ onMounted(() => {
       </Message>
       <Button v-if="canHistory" :label="t('automations.history')" icon="pi pi-history" text class="self-start" @click="emit('history')" />
     </div>
+    <Skeleton v-else-if="!inputs.length && busy" height="3rem" />
     <form v-else class="flex flex-col gap-3" @submit.prevent="run">
       <label v-for="input in inputs" :key="input.name" class="flex flex-col gap-1 text-sm">
         <span>{{ input.label || input.name }}</span>
