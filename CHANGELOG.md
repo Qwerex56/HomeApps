@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`
 
 ## Unreleased
 
+- Automations: the catalog describes event data and tool results (nested, 3 levels), a sample can be taken from a
+  read-only tool (`POST /jarvis/api/v1/automations/catalog/sample`), and the list warns about fields that are gone.
+  Add-ons may declare `tools[].output` and nested `events.publishes[].data`; plugins may declare `events.schemas`.
+
 ### Changed
 
 - **Updating a server:** `scripts/build.sh --up` builds the core images one after another instead of all at once, and
