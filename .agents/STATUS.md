@@ -44,6 +44,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 | automations | AU-1 (manual and scheduled triggers) | done (PR pending; review 2 rounds, DA approved after 1 fix round, integration ready with migration AddAutomationAuthorOnlyRun; 4 baseline Jarvis.Api.Tests failures; docs and retro after last stage) | feat/automations-au1 | specs/automation/automations-adr.md | 2026-12-10 |
 | automations | AU-3 (schema discovery, HomeApps only) | done (PR pending; review 2 rounds, DA approved on Claude; integration ready; 5 baseline test failures; AU-2 not done yet; plugin repos Todo/Chat/Notes wait for a kit package release; docs and retro after last stage) | feat/automations-au3 | specs/automation/automations-adr.md | 2026-12-10 |
 | automations | AU-2 (expressions, node results, filter and output blocks) | done (PR pending; review 2 rounds, DA approved after 1 fix round; no infra changes; AU-4 next; docs and retro after last stage) | feat/automations-au2 | specs/automation/automations-adr.md | 2026-12-10 |
+| automations | AU-4 (node editor, phone card list, dry run) | done (PR pending; review 2 rounds, DA approved; dry-run read tool calls stay in the audit log marked 'Próba'; no real-browser visual check; AU-5 next; docs and retro after last stage) | feat/automations-au4 | specs/automation/automations-adr.md | 2026-12-10 |
 
 ## Decisions
 - 2026-11-21 (owner): agy roles run directly from the Coordinator, never through a Claude subagent. Devil's Advocate on agy uses `gemini-4-argon-<effort>`.
