@@ -1,7 +1,13 @@
 using System.Text.Json;
+using FluentResults;
+using HomeApps.BuildingBlocks.Domain.Errors;
+using HomeApps.Contracts.Notifications;
 using Jarvis.Application.Abstractions;
 using Jarvis.Application.Automations;
+using Jarvis.Application.Automations.DryRun;
 using Jarvis.Application.Automations.EvaluateGraph;
+using Jarvis.Application.Automations.ListRuns;
+using Jarvis.Application.Automations.RunManual;
 using Jarvis.Application.Automations.SaveAutomation;
 using Jarvis.Application.Gateway;
 using Jarvis.Domain.Automations;
@@ -136,13 +142,13 @@ public sealed class AutomationJarvisUnitTests : IDisposable
     }
 
     [Fact]
-    public async Task A_members_flow_where_jarvis_may_change_something_waits_for_an_admin_and_needs_no_confirmation()
+    public async Task A_members_household_flow_with_jarvis_waits_for_an_admin_and_needs_no_confirmation()
     {
         var reading = await SaveAsync(new FlowJarvis("a"));
         var changing = await SaveAsync(new FlowJarvis("a", [AutomationWorld.Thermostat]));
         var running = await SaveAsync(new FlowJarvis("a", [FlowJarvis.RunTool]));
 
-        Assert.Equal("Approved", reading.Value.ApprovalStatus);
+        Assert.Equal("Pending", reading.Value.ApprovalStatus);
         Assert.Equal("Pending", changing.Value.ApprovalStatus);
         Assert.True(running.IsFailed);
     }
@@ -156,6 +162,108 @@ public sealed class AutomationJarvisUnitTests : IDisposable
         Assert.False(automation.IsConfirmed(Graph(new FlowJarvis("a", [Sensor])).Actions()));
     }
 
+    [Fact]
+    public async Task A_block_below_reads_jarvis_text_and_fields()
+    {
+        _world.Brain.Answer = (_, _) => Task.FromResult(new BrainFinished("""{"reason":"zimno"}""", "test", null, "Server"));
+        var jarvis = new FlowJarvis("oceń", null, new Dictionary<string, string> { ["reason"] = "string" });
+        var graph = new AutomationGraph(
+            AutomationGraph.CurrentVersion,
+            [
+                Graph(jarvis).Nodes[0],
+                new GraphNode("ask", FlowAction.AskJarvis, null, new GraphPosition(1, 0), JsonSerializer.SerializeToElement(jarvis, FlowDefinition.Json)),
+                new GraphNode("tell", FlowAction.Notification, null, new GraphPosition(2, 0), JsonSerializer.SerializeToElement(
+                    new FlowNotify([_world.Admin], "{{nodes.ask.json.reason}}", "{{nodes.ask.text}}"), FlowDefinition.Json)),
+            ],
+            [new GraphEdge("e1", "trigger", GraphEdge.Out, "ask"), new GraphEdge("e2", "ask", GraphEdge.Out, "tell")]);
+
+        var result = await RunAsync(graph);
+
+        Assert.Equal(AutomationRunStatus.Succeeded, result.Status);
+        var sent = Assert.Single(_world.Bus.Published.OfType<NotificationRequested>());
+        Assert.Equal("zimno", sent.Title);
+        Assert.Equal("""{"reason":"zimno"}""", sent.Body);
+    }
+
+    [Fact]
+    public async Task A_household_that_forbids_changes_offers_only_reading_tools()
+    {
+        _world.Ceilings.Set[_world.Home] = _world.Ceilings.Set[_world.Home] with { AutomationsCanChange = false };
+
+        await RunAsync(new FlowJarvis("ustaw", [AutomationWorld.Thermostat]));
+
+        Assert.Equal([Sensor], _world.Brain.Requests.Single().Tools.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task A_source_the_household_switched_off_offers_nothing()
+    {
+        _world.Ceilings.Set[_world.Home] = _world.Ceilings.Set[_world.Home] with { Devices = false };
+
+        await RunAsync(new FlowJarvis("ustaw", [AutomationWorld.Thermostat]));
+
+        Assert.Empty(_world.Brain.Requests.Single().Tools);
+    }
+
+    [Fact]
+    public async Task With_the_limit_used_up_a_manual_run_and_a_trial_are_refused_and_the_trial_takes_no_slot()
+    {
+        _world.Usage.Limits = new AutomationJarvisLimits(0, 0, 30, null);
+        var graph = ManualGraph();
+        var automation = Automation.Create(EventScope.Household, _world.Home, _world.Admin, AutomationWorld.Now);
+        automation.DefineGraph("a", AutomationKind.Automation, graph, true, false, _world.Admin, false, true, AutomationWorld.Now);
+        _world.Automations.Add(automation);
+        var throttle = new AutomationThrottle(_cache, _time);
+        var manual = new RunManualHandler(
+            _world.Access, _world.Ceilings, _world.Runner(throttle, _time), throttle, _world.Jarvis(throttle, _time), _time);
+        var trial = new DryRunHandler(
+            _world.Access, _world.Ceilings, _world.Runner(throttle, _time), _world.Executor(throttle, _time), _world.Schedules(_time),
+            throttle, _world.Sender, _world.Jarvis(throttle, _time), _time);
+
+        var run = await manual.Handle(new RunManualCommand(_world.Admin, automation.Id, null), CancellationToken.None);
+        for (var i = 0; i < 20; i++)
+        {
+            var tried = await trial.Handle(
+                new DryRunCommand(_world.Admin, null, _world.Home, "Household", null, graph, null, null), CancellationToken.None);
+            Assert.Equal("jarvis.jarvis_daily_limit", Code(tried));
+        }
+
+        Assert.Equal("jarvis.jarvis_daily_limit", Code(run));
+        Assert.Empty(_world.Brain.Requests);
+    }
+
+    [Fact]
+    public async Task Jarvis_answer_stays_in_its_step_which_only_an_editor_reads()
+    {
+        var result = await RunAsync(new FlowJarvis("a"));
+        var automation = Automation.Create(EventScope.Household, _world.Home, _world.Admin, AutomationWorld.Now);
+        automation.DefineGraph("a", AutomationKind.Automation, ManualGraph(), true, false, _world.Admin, false, true, AutomationWorld.Now);
+        _world.Automations.Add(automation);
+        _world.Automations.Runs.Add(AutomationRun.Record(
+            automation.Id, Guid.NewGuid(), result.Status, result.Summary, result.Error, AutomationWorld.Now, AutomationWorld.Now,
+            result.Steps, _world.Admin, "app"));
+        var handler = new ListRunsHandler(_world.Access, _world.Automations);
+
+        var member = Assert.Single((await handler.Handle(new ListRunsQuery(_world.Member, automation.Id, null), CancellationToken.None)).Value);
+        var admin = Assert.Single((await handler.Handle(new ListRunsQuery(_world.Admin, automation.Id, null), CancellationToken.None)).Value);
+
+        Assert.Equal("Zapytano Jarvisa", result.Summary);
+        Assert.All(member.Steps, s => Assert.Null(s.Summary));
+        Assert.Contains(admin.Steps, s => s.Summary == "gotowe");
+    }
+
+    private static string Code<T>(Result<T> result) => Assert.IsType<AppError>(Assert.Single(result.Errors)).Code;
+
+    private static AutomationGraph ManualGraph() => new(
+        AutomationGraph.CurrentVersion,
+        [
+            new GraphNode("t", GraphNode.TriggerManual, null, new GraphPosition(0, 0), JsonSerializer.SerializeToElement(
+                new ManualTriggerConfig("Household"), FlowDefinition.Json)),
+            new GraphNode("ask", FlowAction.AskJarvis, null, new GraphPosition(1, 0), JsonSerializer.SerializeToElement(
+                new FlowJarvis("a"), FlowDefinition.Json)),
+        ],
+        [new GraphEdge("e", "t", GraphEdge.Out, "ask")]);
+
     private static AutomationGraph Graph(FlowJarvis jarvis) => AutomationGraph.FromFlow(
         AutomationWorld.Temperature(), null, new FlowActions([new FlowAction(FlowAction.AskJarvis, Jarvis: jarvis)], []));
 
@@ -164,9 +272,10 @@ public sealed class AutomationJarvisUnitTests : IDisposable
             new SaveAutomationCommand(_world.Member, null, "Household", _world.Home, "Jarvis", Graph(jarvis), false),
             CancellationToken.None);
 
-    private async Task<GraphRunResult> RunAsync(FlowJarvis jarvis, bool dryRun = false)
+    private Task<GraphRunResult> RunAsync(FlowJarvis jarvis, bool dryRun = false) => RunAsync(Graph(jarvis), dryRun);
+
+    private async Task<GraphRunResult> RunAsync(AutomationGraph graph, bool dryRun = false)
     {
-        var graph = Graph(jarvis);
         var automation = Automation.Create(EventScope.Household, _world.Home, _world.Admin, AutomationWorld.Now);
         automation.DefineGraph("a", AutomationKind.Automation, graph, true, false, _world.Admin, false, false, AutomationWorld.Now);
         var signal = _world.Signal();

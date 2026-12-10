@@ -107,8 +107,9 @@ public static class FlowDefinition
 
     /// <summary>
     /// household-events 2.26: every action concerns only <paramref name="userId"/>: a notification to them alone, a tool of
-    /// their account's add-on, or their own webhook. Jarvis in a household's flow is self only while it may change
-    /// nothing; in an account's flow (<paramref name="household"/> false) with add-on tools of that account.
+    /// their account's add-on, or their own webhook. Jarvis in a household's flow is never self only (it reads the
+    /// household and spends its daily calls); in an account's flow (<paramref name="household"/> false) he is while he
+    /// may change only through add-on tools of that account.
     /// </summary>
     public static bool IsSelfOnly(FlowActions actions, Guid userId, Func<string, bool> isAddonTool, bool household = true)
     {
@@ -118,7 +119,7 @@ public static class FlowDefinition
         {
             FlowAction.Notification => a.Notify is { } n && n.UserIds.Count == 1 && n.UserIds[0] == userId,
             FlowAction.McpTool => IsOwnAccountTool(a, isAddonTool),
-            FlowAction.AskJarvis => household ? a.Jarvis!.Tools.Count == 0 : a.Jarvis!.Tools.All(isAddonTool),
+            FlowAction.AskJarvis => !household && a.Jarvis!.Tools.All(isAddonTool),
             _ => true,
         });
     }

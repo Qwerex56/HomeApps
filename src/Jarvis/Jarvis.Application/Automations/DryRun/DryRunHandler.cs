@@ -74,17 +74,17 @@ internal sealed class DryRunHandler(
             return signal.ToResult();
         }
 
-        // A flow not yet saved is braked by who tries it.
-        if (!throttle.TryRun(command.AutomationId ?? command.UserId))
-        {
-            return Result.Fail(AutomationErrors.RateLimited);
-        }
-
         var now = time.GetUtcNow();
         var trial = Automation.Trial(saved, scope, command.HouseholdId, command.UserId, graph, now);
         if (graph.StartsOnlyWithJarvis() && await jarvis.IsUsedUpAsync(trial, cancellationToken))
         {
             return Result.Fail(AutomationErrors.JarvisDailyLimit);
+        }
+
+        // A flow not yet saved is braked by who tries it.
+        if (!throttle.TryRun(command.AutomationId ?? command.UserId))
+        {
+            return Result.Fail(AutomationErrors.RateLimited);
         }
 
         var ceiling = command.HouseholdId is { } household ? await ceilings.GetAsync(household, cancellationToken) : null;
