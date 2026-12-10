@@ -48,6 +48,8 @@ public sealed class ResultHttpMapperTests
     [InlineData(ErrorKind.NotFound, StatusCodes.Status404NotFound)]
     [InlineData(ErrorKind.Conflict, StatusCodes.Status409Conflict)]
     [InlineData(ErrorKind.Locked, StatusCodes.Status423Locked)]
+    [InlineData(ErrorKind.TooManyRequests, StatusCodes.Status429TooManyRequests)]
+    [InlineData(ErrorKind.BadGateway, StatusCodes.Status502BadGateway)]
     public void App_error_kind_picks_the_status_and_code_goes_into_the_problem(ErrorKind kind, int status)
     {
         var httpResult = Result.Fail(new AppError("thing.broken", "Thing is broken.", kind)).ToHttpResult();
