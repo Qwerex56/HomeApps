@@ -16,12 +16,7 @@ internal static class AutomationSummary
     public static string Of(Automation automation)
     {
         var graph = automation.Graph;
-        var trigger = automation.Trigger;
-        var text = $"gdy {trigger.Source}: {trigger.EventType}{(trigger.Field is null ? null : $" ({trigger.Field})")}";
-        if (trigger.TimeWindow is { } window)
-        {
-            text += $" w godz. {window.From}–{window.To}";
-        }
+        var text = When(automation, graph);
 
         foreach (var (_, condition) in graph.Conditions())
         {
@@ -38,6 +33,29 @@ internal static class AutomationSummary
 
         text = new string([.. text.Where(c => !char.IsControl(c))]);
         return text.Length <= MaxLength ? text : text[..(MaxLength - More.Length)] + More;
+    }
+
+    private static string When(Automation automation, AutomationGraph graph)
+    {
+        if (graph.Manual is not null)
+        {
+            var who = automation.AllowGuests ? "domownicy i goście" : automation.AllowMembersToRun ? "domownicy" : "tylko admini";
+            return $"ręcznie (uruchamiają: {who})";
+        }
+
+        if (graph.Schedule is { } schedule)
+        {
+            return schedule.Mode switch
+            {
+                ScheduleConfig.Interval => $"co {schedule.EveryMinutes} min",
+                ScheduleConfig.Weekly => $"w dni {string.Join(", ", schedule.Days!)} o {schedule.Time}",
+                _ => $"codziennie o {schedule.Time}",
+            };
+        }
+
+        var trigger = graph.Trigger!;
+        var window = trigger.TimeWindow is { } hours ? $" w godz. {hours.From}–{hours.To}" : null;
+        return $"gdy {trigger.Source}: {trigger.EventType}{(trigger.Field is null ? null : $" ({trigger.Field})")}{window}";
     }
 
     private static string Describe(FlowAction action) => action.Kind switch

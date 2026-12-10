@@ -30,6 +30,7 @@ internal static class GatewayExtensions
         services.AddScoped<Caller>();
         services.AddScoped<McpGateway>();
         services.AddScoped<EventsTool>();
+        services.AddScoped<AutomationsTool>();
 
         services.AddMcpServer(options => options.ServerInfo = new Implementation
             {

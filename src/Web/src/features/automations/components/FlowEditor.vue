@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
@@ -14,11 +15,15 @@ import {
   type Comparison,
   type Edge,
   type FlowAction,
+  type ManualInputParam,
   type SaveAutomation,
+  type ScheduleSettings,
 } from '../api'
-import { describeAction, flowOf, graphOf, isComplete, MY_ACCOUNT, needsConfirmation, parseValue, type FlowForm } from '../flow'
+import { describeAction, flowOf, graphOf, isComplete, MY_ACCOUNT, needsConfirmation, parseValue, type FlowForm, type TriggerKind } from '../flow'
 import ActionEditor from './ActionEditor.vue'
 import ApprovalConfirmDialog from './ApprovalConfirmDialog.vue'
+import ManualTriggerFields from './ManualTriggerFields.vue'
+import ScheduleFields from './ScheduleFields.vue'
 
 const props = defineProps<{
   catalog: AutomationCatalog
@@ -26,6 +31,8 @@ const props = defineProps<{
   householdId: string | null
   people: { userId: string; name: string }[]
   me: string
+  /** Only an admin of the household says who else may run a manual automation. */
+  isAdmin?: boolean
 }>()
 const emit = defineEmits<{ saved: []; cancel: [] }>()
 const { t } = useI18n()
@@ -36,7 +43,13 @@ const start: FlowForm | null = props.automation ? (JSON.parse(JSON.stringify(flo
 const name = ref(start?.name ?? '')
 const key = (trigger: { source: string; eventType: string; deviceId?: string | null }) =>
   `${trigger.source}|${trigger.eventType}|${trigger.deviceId ?? ''}`
-const triggerKey = ref(start ? key(start.trigger) : '')
+const kind = ref<TriggerKind>(start?.manual ? 'manual' : start?.schedule ? 'schedule' : 'event')
+const kinds = computed(() => (['event', 'manual', 'schedule'] as const).map((value) => ({ value, label: t(`automations.triggerKind.${value}`) })))
+const inputs = ref<ManualInputParam[]>(start?.manual?.inputs ?? [])
+const schedule = ref<ScheduleSettings>(start?.schedule ?? { mode: 'daily', time: '08:00' })
+const adminOnlyRun = ref(props.automation ? !props.automation.allowMembersToRun : false)
+const allowGuests = ref(props.automation?.allowGuests ?? false)
+const triggerKey = ref(start && kind.value === 'event' ? key(start.trigger) : '')
 const triggers = computed(() => props.catalog.triggers.map((c) => ({ value: key(c), label: `${c.sourceName} → ${c.title}` })))
 const picked = computed(() => props.catalog.triggers.find((c) => key(c) === triggerKey.value))
 
@@ -49,7 +62,13 @@ const rules = ref((start?.condition?.rules ?? []).map((r) => ({ field: r.field, 
 const actions = ref<FlowAction[]>(start?.actions ?? [{ kind: 'notify', notify: { userIds: [props.me], title: '', body: '' } }])
 const elseActions = ref<FlowAction[]>(start?.elseActions ?? [])
 
-const fields = computed(() => (picked.value?.fields ?? []).map((f) => ({ value: f.name, label: f.title })))
+const fields = computed(() =>
+  kind.value === 'manual'
+    ? inputs.value.filter((i) => i.name).map((i) => ({ value: i.name, label: i.label || i.name }))
+    : kind.value === 'event'
+      ? (picked.value?.fields ?? []).map((f) => ({ value: f.name, label: f.title }))
+      : [],
+)
 const edges = computed(() => (['any', 'changed', 'roseTo', 'fellTo'] as const).map((value) => ({ value, label: t(`automations.edge.${value}`) })))
 const comparisons: { value: Comparison; label: string }[] = [
   { value: 'lt', label: '<' },
@@ -67,6 +86,8 @@ function current(): FlowForm {
   const trigger = picked.value ?? start?.trigger
   return {
     name: name.value.trim(),
+    manual: kind.value === 'manual' ? { inputs: inputs.value } : null,
+    schedule: kind.value === 'schedule' ? schedule.value : null,
     trigger: {
       scope,
       source: trigger?.source ?? '',
@@ -91,10 +112,9 @@ function body(confirmActions: boolean): SaveAutomation {
     householdId: props.householdId,
     name: flow.name,
     graph: graphOf(flow),
-    // The manual-run options belong to the editor of AU-1; a save keeps what the automation has.
     kind: props.automation?.kind,
-    allowMembersToRun: props.automation?.allowMembersToRun,
-    allowGuests: props.automation?.allowGuests,
+    allowMembersToRun: !adminOnlyRun.value,
+    allowGuests: allowGuests.value,
     confirmActions,
     expectedUpdatedAt: props.automation?.updatedAt,
   }
@@ -149,7 +169,17 @@ function newAction(): FlowAction {
 
     <fieldset class="flex flex-col gap-2">
       <legend class="mb-1 font-semibold">{{ t('automations.when') }}</legend>
+      <Select v-model="kind" :options="kinds" option-label="label" option-value="value" :aria-label="t('automations.triggerKind.label')" />
+      <ScheduleFields v-if="kind === 'schedule'" v-model="schedule" />
+      <template v-if="kind === 'manual'">
+        <ManualTriggerFields v-model="inputs" />
+        <template v-if="householdId && isAdmin">
+          <label class="flex items-center gap-2 text-sm"><Checkbox v-model="adminOnlyRun" binary />{{ t('automations.adminOnlyRun') }}</label>
+          <label class="flex items-center gap-2 text-sm"><Checkbox v-model="allowGuests" binary />{{ t('automations.allowGuests') }}</label>
+        </template>
+      </template>
       <Select
+        v-if="kind === 'event'"
         v-model="triggerKey"
         :options="triggers"
         option-label="label"
@@ -157,11 +187,11 @@ function newAction(): FlowAction {
         filter
         :placeholder="t('automations.trigger')"
       />
-      <div v-if="fields.length || field" class="flex flex-wrap gap-2">
+      <div v-if="kind === 'event' && (fields.length || field)" class="flex flex-wrap gap-2">
         <Select v-model="field" :options="fields" option-label="label" option-value="value" show-clear :placeholder="t('automations.field')" class="flex-1" />
         <Select v-if="field" v-model="edge" :options="edges" option-label="label" option-value="value" :aria-label="t('automations.edgeLabel')" />
       </div>
-      <div class="flex flex-wrap items-center gap-2 text-sm">
+      <div v-if="kind === 'event'" class="flex flex-wrap items-center gap-2 text-sm">
         <span>{{ t('automations.hours') }}</span>
         <InputText v-model="from" type="time" :aria-label="t('automations.from')" />
         <InputText v-model="to" type="time" :aria-label="t('automations.to')" />

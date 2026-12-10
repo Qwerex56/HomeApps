@@ -29,6 +29,15 @@ internal sealed class AutomationRepository(JarvisDbContext db) : IAutomationRepo
         return await enabled.Select(a => a.Id).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Automation>> ListDueScheduledAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.Automations.AsNoTracking().Where(a => a.Enabled && a.NextRunAt != null && a.NextRunAt <= now).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Automation>> ListByNameAsync(string name, CancellationToken cancellationToken)
+    {
+        var pattern = name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+        return await db.Automations.AsNoTracking().Where(a => EF.Functions.ILike(a.Name, pattern, "\\")).ToListAsync(cancellationToken);
+    }
+
     public Task<bool> HasRunAsync(Guid automationId, Guid triggerEventId, CancellationToken cancellationToken) =>
         db.AutomationRuns.AnyAsync(r => r.AutomationId == automationId && r.TriggerEventId == triggerEventId, cancellationToken);
 

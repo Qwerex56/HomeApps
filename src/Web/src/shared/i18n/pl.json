@@ -262,7 +262,10 @@
       "confirmation_required": "Ta akcja wymaga zatwierdzenia przy zapisie",
       "awaiting_approval": "Czeka na zgodę admina",
       "automation_not_found": "Nie ma takiej automatyzacji.",
-      "not_pending_approval": "Ta automatyzacja nie czeka już na zgodę."
+      "not_pending_approval": "Ta automatyzacja nie czeka już na zgodę.",
+      "invalid_inputs": "Nieprawidłowe parametry uruchomienia.",
+      "automation_disabled": "Ta automatyzacja jest wyłączona.",
+      "rate_limited": "Za dużo uruchomień. Spróbuj za minutę."
     },
     "devices": {
       "name_taken": "W tym domu jest już urządzenie o tej nazwie.",
@@ -1369,6 +1372,51 @@
     "myAccountForbidden": "Akcje na „Moim koncie” działają tylko w automatyzacjach „dla siebie” zapisanych przez ich autora. Usuń je albo pozostałe akcje dotyczące domu.",
     "approve": "Zatwierdź",
     "reject": "Odrzuć",
-    "reason": "Powód odrzucenia (opcjonalnie)"
+    "reason": "Powód odrzucenia (opcjonalnie)",
+    "execute": "Wykonaj",
+    "adminOnlyRun": "Uruchamiają tylko admini",
+    "allowGuests": "Dla gości",
+    "yes": "Tak",
+    "no": "Nie",
+    "triggerKind": {
+      "label": "Rodzaj wyzwalacza",
+      "event": "Zdarzenie",
+      "manual": "Ręczny",
+      "schedule": "Czasowy"
+    },
+    "schedule": {
+      "mode": "Tryb",
+      "daily": "Codziennie",
+      "weekly": "W wybrane dni",
+      "interval": "Co jakiś czas",
+      "minutes": "minut",
+      "days": "Dni tygodnia",
+      "time": "Godzina"
+    },
+    "days": {
+      "mon": "pon.",
+      "tue": "wt.",
+      "wed": "śr.",
+      "thu": "czw.",
+      "fri": "pt.",
+      "sat": "sob.",
+      "sun": "niedz."
+    },
+    "input": {
+      "add": "Dodaj parametr",
+      "name": "Nazwa parametru",
+      "type": "Typ",
+      "default": "Wartość domyślna",
+      "options": "Opcje po przecinku",
+      "text": "tekst",
+      "number": "liczba",
+      "boolean": "tak/nie",
+      "choice": "wybór z listy"
+    },
+    "via": {
+      "app": "Uruchomiono w aplikacji",
+      "jarvis": "Uruchomiono przez Jarvisa",
+      "schedule": "Uruchomiono o czasie"
+    }
   }
 }

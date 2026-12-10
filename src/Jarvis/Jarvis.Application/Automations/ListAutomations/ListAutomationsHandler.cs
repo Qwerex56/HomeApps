@@ -12,19 +12,18 @@ internal sealed class ListAutomationsHandler(IAutomationRepository automations, 
     public async Task<Result<IReadOnlyList<AutomationView>>> Handle(ListAutomationsQuery query, CancellationToken cancellationToken)
     {
         IReadOnlyList<Automation> found;
+        HouseholdRole? role = null;
         if (query.HouseholdId is { } household)
         {
-            var role = await access.MemberAsync(household, query.UserId, cancellationToken);
-            if (role.IsFailed)
+            var member = await access.MemberOrGuestAsync(household, query.UserId, cancellationToken);
+            if (member.IsFailed)
             {
-                return role.ToResult();
+                return member.ToResult();
             }
 
+            role = member.Value;
             found = await automations.ListForHouseholdAsync(household, cancellationToken);
-            if (role.Value < HouseholdRole.Admin)
-            {
-                found = [.. found.Where(a => a.AuthorUserId == query.UserId)];
-            }
+            found = [.. found.Where(a => AutomationPermissions.IsListed(a, query.UserId, role))];
         }
         else
         {
@@ -33,6 +32,6 @@ internal sealed class ListAutomationsHandler(IAutomationRepository automations, 
 
         var last = (await automations.ListLastRunsAsync([.. found.Select(a => a.Id)], cancellationToken))
             .GroupBy(r => r.AutomationId).ToDictionary(g => g.Key, g => g.First());
-        return found.Select(a => AutomationView.Of(a, last.GetValueOrDefault(a.Id))).ToList();
+        return found.Select(a => AutomationView.Of(a, query.UserId, role, last.GetValueOrDefault(a.Id))).ToList();
     }
 }

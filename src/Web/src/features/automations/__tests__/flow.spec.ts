@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogAction } from '../api'
-import { flowOf, graphOf, needsConfirmation, parseValue } from '../flow'
+import { flowOf, graphOf, needsConfirmation, parseValue, isComplete } from '../flow'
 
 const tool: CatalogAction = {
   tool: 'device_therm_set',
@@ -41,5 +41,28 @@ describe('flow', () => {
     expect(graph.nodes.map((n) => n.id)).toEqual(['trigger', 'condition', 'then_1', 'then_2', 'else_1'])
     expect(graph.edges.map((e) => e.fromPort)).toEqual(['out', 'true', 'true', 'false'])
     expect(flowOf({ name: 'Heating', graph })).toEqual(form)
+  })
+})
+
+describe('manual and scheduled flows (automations 2.6, 2.10)', () => {
+  const base = {
+    name: 'a',
+    trigger: { scope: 'Account' as const, source: '', eventType: '' },
+    condition: null,
+    actions: [{ kind: 'notify' as const, notify: { userIds: ['u'], title: 't', body: '' } }],
+    elseActions: [],
+  }
+
+  it('round-trips the trigger and its settings', () => {
+    const schedule = { mode: 'interval' as const, everyMinutes: 10 }
+    const manual = { inputs: [{ name: 'room', type: 'text' as const }] }
+
+    expect(flowOf({ name: 'a', graph: graphOf({ ...base, schedule }) }).schedule).toEqual(schedule)
+    expect(flowOf({ name: 'a', graph: graphOf({ ...base, manual }) }).manual).toEqual(manual)
+  })
+
+  it('refuses an interval under 5 minutes', () => {
+    expect(isComplete({ ...base, schedule: { mode: 'interval', everyMinutes: 4 } })).toBe(false)
+    expect(isComplete({ ...base, schedule: { mode: 'interval', everyMinutes: 5 } })).toBe(true)
   })
 })

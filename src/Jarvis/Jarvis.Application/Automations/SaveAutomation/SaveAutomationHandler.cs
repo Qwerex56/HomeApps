@@ -11,7 +11,7 @@ namespace Jarvis.Application.Automations.SaveAutomation;
 
 internal sealed class SaveAutomationHandler(
     IAutomationRepository automations, AutomationAccess access, IAutomationTools tools, IHouseholdRoles roles, ISsrfGuard ssrf,
-    IEventBus bus, TimeProvider time) : ICommandHandler<SaveAutomationCommand, AutomationView>
+    IEventBus bus, AutomationSchedules schedules, TimeProvider time) : ICommandHandler<SaveAutomationCommand, AutomationView>
 {
     public async Task<Result<AutomationView>> Handle(SaveAutomationCommand command, CancellationToken cancellationToken)
     {
@@ -67,9 +67,8 @@ internal sealed class SaveAutomationHandler(
             return Result.Fail(problems.Select(p => AutomationErrors.InvalidNode(p.NodeId, p.Message)));
         }
 
-        var trigger = graph.Trigger!;
         var actions = graph.Actions();
-        if (!string.Equals(trigger.Scope, automation.Scope.ToString(), StringComparison.Ordinal))
+        if (!string.Equals(graph.TriggerScope, automation.Scope.ToString(), StringComparison.Ordinal))
         {
             return Result.Fail(AutomationErrors.Invalid);
         }
@@ -146,9 +145,18 @@ internal sealed class SaveAutomationHandler(
 
         var waited = command.Id is not null && automation.ApprovalStatus == ApprovalStatus.Pending;
         var now = time.GetUtcNow();
+        var needsApproval = !selfOnly && !admin;
+        var shared = automation.HouseholdId is not null;
+        var authorOnly = shared
+            && ((!admin && !needsApproval) || actions.All.Any(a => FlowDefinition.IsOwnAccountTool(a, IsAddonTool)));
+
+        // Who else may run it is an admin's choice. Another's save keeps what an admin chose, or starts from the defaults.
+        var (members, guests) = admin || !shared ? (command.AllowMembersToRun, command.AllowGuests)
+            : command.Id is not null && !automation.AuthorOnlyRun ? (automation.AllowMembersToRun, automation.AllowGuests)
+            : (true, false);
         automation.DefineGraph(
-            command.Name, kind, graph, command.AllowMembersToRun, command.AllowGuests, effective, needsApproval: !selfOnly && !admin,
-            command.ConfirmActions, now);
+            command.Name, kind, graph, members, guests, effective, needsApproval, command.ConfirmActions, now, authorOnly);
+        await schedules.RescheduleAsync(automation, cancellationToken);
         if (command.Id is null)
         {
             automations.Add(automation);
@@ -166,6 +174,6 @@ internal sealed class SaveAutomationHandler(
                 cancellationToken);
         }
 
-        return AutomationView.Of(automation);
+        return AutomationView.Of(automation, command.UserId, role);
     }
 }

@@ -46,7 +46,7 @@ public sealed class GatewayTests(JarvisFactory factory)
         var tools = (await mcp.ListToolsAsync()).Select(t => t.Name).Order(StringComparer.Ordinal).ToList();
         var who = await mcp.CallTextAsync("households_my_households", new Dictionary<string, object?>());
 
-        Assert.Equal(["households_my_households", "jarvis_action_result", "jarvis_events", "pomodoro_add_session", "todo_add_task", "todo_delete_task", "todo_my_tasks"], tools);
+        Assert.Equal(["automations_run", "households_my_households", "jarvis_action_result", "jarvis_events", "pomodoro_add_session", "todo_add_task", "todo_delete_task", "todo_my_tasks"], tools);
         Assert.Equal(($"sub={_person} act=jarvis-service", false), who);
         Assert.Contains((_person, "app_claude"), factory.Delegation.Calls);
     }

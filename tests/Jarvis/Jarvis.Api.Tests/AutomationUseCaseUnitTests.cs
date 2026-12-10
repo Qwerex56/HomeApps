@@ -74,7 +74,7 @@ public sealed class AutomationUseCaseUnitTests : IDisposable
         var id = (await Save(_world.Member, null, AutomationWorld.Set(), true)).Value.Id;
         var other = Guid.NewGuid();
         _world.Roles.Set[(_world.Home, other)] = HouseholdRole.Member;
-        var handler = new ToggleAutomationHandler(_world.Access, new FixedTime(AutomationWorld.Now));
+        var handler = new ToggleAutomationHandler(_world.Access, _world.Schedules(), new FixedTime(AutomationWorld.Now));
 
         Assert.Equal("jarvis.awaiting_approval", Code(await handler.Handle(new ToggleAutomationCommand(_world.Member, id, true), CancellationToken.None)));
         Assert.Equal("jarvis.forbidden", Code(await handler.Handle(new ToggleAutomationCommand(other, id, false), CancellationToken.None)));

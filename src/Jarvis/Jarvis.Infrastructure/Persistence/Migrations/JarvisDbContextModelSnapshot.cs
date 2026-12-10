@@ -64,6 +64,11 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
 
+                    b.Property<bool>("AuthorOnlyRun")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid>("AuthorUserId")
                         .HasColumnType("uuid");
 

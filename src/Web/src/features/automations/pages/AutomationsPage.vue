@@ -15,6 +15,7 @@ import { householdKeys, householdsApi, type Household, type HouseholdPermissions
 import { automationKeys, automationsApi, type Automation } from '../api'
 import AutomationCard from '../components/AutomationCard.vue'
 import FlowEditor from '../components/FlowEditor.vue'
+import RunInputsDialog from '../components/RunInputsDialog.vue'
 import RunHistoryDialog from '../components/RunHistoryDialog.vue'
 
 // household-events 2.18–2.29: the automations of a household (a tab of its page) or, without one, of my account.
@@ -26,7 +27,10 @@ const queryClient = useQueryClient()
 const session = useSessionStore()
 
 const householdId = computed(() => props.household?.id ?? null)
-const allowed = computed(() => !props.household || (!!props.household.myRole && props.household.myRole !== 'Guest'))
+const allowed = computed(() => !props.household || !!props.household.myRole)
+// automations 2.32: a Guest only sees and runs what is for guests.
+const guest = computed(() => props.household?.myRole === 'Guest')
+const manages = computed(() => allowed.value && !guest.value)
 const canDecide = computed(() => props.household?.myRole === 'Owner' || props.household?.myRole === 'Admin')
 const me = computed(() => session.claims?.sub ?? '')
 
@@ -38,12 +42,12 @@ const { data: automations, error, isPending } = useQuery({
 const catalog = useQuery({
   queryKey: computed(() => automationKeys.catalog(householdId.value)),
   queryFn: () => automationsApi.catalog(householdId.value),
-  enabled: allowed,
+  enabled: manages,
 })
 const members = useQuery({
   queryKey: computed(() => householdKeys.names(householdId.value ?? '')),
   queryFn: () => householdsApi.names(householdId.value!),
-  enabled: computed(() => allowed.value && !!householdId.value),
+  enabled: computed(() => manages.value && !!householdId.value),
 })
 const people = computed(() =>
   householdId.value
@@ -54,6 +58,13 @@ const people = computed(() =>
 /** `undefined`: closed; `null`: a new one. */
 const editing = ref<Automation | null | undefined>(undefined)
 const history = ref<Automation | null>(null)
+const running = ref<Automation | null>(null)
+const canHistory = (automation: Automation) => !guest.value && (automation.canEdit || automation.canRun)
+
+function openHistory() {
+  history.value = running.value
+  running.value = null
+}
 
 function refresh() {
   return queryClient.invalidateQueries({ queryKey: automationKeys.all })
@@ -104,9 +115,9 @@ async function saved() {
   <div v-else class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-xl font-semibold">{{ t('automations.title') }}</h2>
-      <Button :label="t('automations.new')" icon="pi pi-plus" :disabled="!catalog.data.value" @click="editing = null" />
+      <Button v-if="!guest" :label="t('automations.new')" icon="pi pi-plus" :disabled="!catalog.data.value" @click="editing = null" />
     </div>
-    <p v-if="household && !can?.edit" class="text-sm text-muted-color">{{ t('automations.memberHint') }}</p>
+    <p v-if="household && !guest && !can?.edit" class="text-sm text-muted-color">{{ t('automations.memberHint') }}</p>
     <Message v-if="catalog.error.value" severity="error" :closable="false">{{ errorMessage(toProblem(catalog.error.value)) }}</Message>
 
     <Message v-if="error" severity="error" :closable="false">{{ errorMessage(toProblem(error)) }}</Message>
@@ -117,6 +128,8 @@ async function saved() {
         v-for="automation in automations"
         :key="automation.id"
         :automation="automation"
+        :can-history="canHistory(automation)"
+        @run="running = automation"
         :can-decide="canDecide"
         :catalog="catalog.data.value?.actions"
         :deciding="deciding === automation.id"
@@ -143,10 +156,20 @@ async function saved() {
         :household-id="householdId"
         :people="people"
         :me="me"
+        :is-admin="canDecide"
         @saved="saved"
         @cancel="editing = undefined"
       />
     </Dialog>
-    <RunHistoryDialog v-if="history" :automation="history" @close="history = null" />
+    <RunHistoryDialog v-if="history" :automation="history" :people="people" @close="history = null" />
+    <RunInputsDialog
+      v-if="running"
+      :key="running.id"
+      :automation="running"
+      :can-history="canHistory(running)"
+      @ran="refresh"
+      @history="openHistory"
+      @close="running = null"
+    />
   </div>
 </template>

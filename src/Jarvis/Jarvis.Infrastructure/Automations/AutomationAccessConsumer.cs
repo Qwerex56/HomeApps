@@ -4,17 +4,21 @@ using HomeApps.Contracts.HomeMix;
 using HomeApps.Contracts.Households;
 using Jarvis.Application.Automations.DisableAutomations;
 using Jarvis.Application.Automations.RememberTimeZone;
+using Jarvis.Application.Automations.RescheduleAutomations;
+using Jarvis.Infrastructure.Gateway;
 using MassTransit;
 using MediatR;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Jarvis.Infrastructure.Automations;
 
 /// <summary>household-events §4: when a device, an add-on, a household or a person goes, the automations that need it stop.</summary>
-public sealed class AutomationAccessConsumer(ISender sender) :
+public sealed class AutomationAccessConsumer(ISender sender, IMemoryCache cache) :
     IConsumer<DeviceRemoved>,
     IConsumer<HouseholdArchived>,
     IConsumer<UserDisabled>,
     IConsumer<UserProfileUpdated>,
+    IConsumer<HouseholdTimeZoneChanged>,
     IConsumer<AddonInstallationRemoved>
 {
     public Task Consume(ConsumeContext<DeviceRemoved> context)
@@ -43,6 +47,15 @@ public sealed class AutomationAccessConsumer(ISender sender) :
     {
         ArgumentNullException.ThrowIfNull(context);
         return sender.Send(new RememberTimeZoneCommand(context.Message.UserId, context.Message.TimeZone), context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<HouseholdTimeZoneChanged> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        // Otherwise the next save or tick would still read the old zone.
+        HouseholdsCeilings.Forget(cache, context.Message.HouseholdId);
+        return sender.Send(
+            new RescheduleHouseholdCommand(context.Message.HouseholdId, context.Message.TimeZone), context.CancellationToken);
     }
 
     public Task Consume(ConsumeContext<AddonInstallationRemoved> context)

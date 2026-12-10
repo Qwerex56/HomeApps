@@ -10,7 +10,7 @@ import { toProblem } from '@/api/problem'
 import { automationKeys, automationsApi, type Automation } from '../api'
 
 // household-events 2.23, 2.29: the last runs with their outcome, and the tools this automation called.
-const props = defineProps<{ automation: Automation }>()
+const props = defineProps<{ automation: Automation; people?: { userId: string; name: string }[] }>()
 const emit = defineEmits<{ close: [] }>()
 const { t, d } = useI18n()
 
@@ -21,7 +21,9 @@ const runs = useQuery({
 const log = useQuery({
   queryKey: computed(() => automationKeys.log(props.automation.householdId)),
   queryFn: () => automationsApi.actionLog(props.automation.householdId),
+  enabled: computed(() => props.automation.canEdit),
 })
+const who = (userId: string) => props.people?.find((p) => p.userId === userId)?.name
 const calls = computed(() => (log.data.value ?? []).filter((c) => c.automationId === props.automation.id))
 const error = computed(() => runs.error.value ?? log.error.value)
 </script>
@@ -34,6 +36,9 @@ const error = computed(() => runs.error.value ?? log.error.value)
     <ul v-else class="flex flex-col divide-y divide-surface-200 dark:divide-surface-700">
       <li v-for="run in runs.data.value" :key="run.id" class="py-2 text-sm">
         <p class="font-medium">{{ d(new Date(run.startedAt), 'long') }} · {{ t(`automations.run.${run.status}`) }}</p>
+        <p v-if="run.triggeredVia" class="text-muted-color">
+          {{ t(`automations.via.${run.triggeredVia}`) }}<template v-if="run.triggeredByUserId && who(run.triggeredByUserId)">: {{ who(run.triggeredByUserId) }}</template>
+        </p>
         <p v-if="run.summary" class="break-words text-muted-color">{{ run.summary }}</p>
         <p v-if="run.error" class="break-words text-red-600 dark:text-red-400">{{ run.error }}</p>
       </li>

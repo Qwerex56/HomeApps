@@ -13,9 +13,19 @@ public sealed record AutomationGraph(int Version, IReadOnlyList<GraphNode> Nodes
     private const double ColumnWidth = 280;
     private const double RowHeight = 120;
 
-    public GraphNode? TriggerNode => Nodes.FirstOrDefault(n => n.Type == GraphNode.TriggerEvent);
+    public GraphNode? TriggerNode => Nodes.FirstOrDefault(n => GraphNode.IsTrigger(n.Type));
 
-    public FlowTrigger? Trigger => TriggerNode is { Config: { } config } ? config.Deserialize<FlowTrigger>(FlowDefinition.Json) : null;
+    /// <summary>The event waited for; <c>null</c> for a manual or scheduled flow.</summary>
+    public FlowTrigger? Trigger => TriggerConfig<FlowTrigger>(GraphNode.TriggerEvent);
+
+    public ManualTriggerConfig? Manual => TriggerConfig<ManualTriggerConfig>(GraphNode.TriggerManual);
+
+    public ScheduleConfig? Schedule => TriggerConfig<ScheduleConfig>(GraphNode.TriggerSchedule);
+
+    /// <summary><c>Household</c> or <c>Account</c>, whatever the kind of trigger.</summary>
+    public string? TriggerScope =>
+        TriggerNode?.Config is { ValueKind: JsonValueKind.Object } config && config.TryGetProperty("scope", out var scope)
+        && scope.ValueKind == JsonValueKind.String ? scope.GetString() : null;
 
     /// <summary>The graph a flow of the first version stands for: <c>trigger → condition? → then / else</c>.</summary>
     public static AutomationGraph FromFlow(FlowTrigger trigger, FlowCondition? condition, FlowActions actions)
@@ -125,6 +135,10 @@ public sealed record AutomationGraph(int Version, IReadOnlyList<GraphNode> Nodes
 
         return new FlowActions(then, rest);
     }
+
+    private T? TriggerConfig<T>(string type)
+        where T : class =>
+        TriggerNode is { Config: { } config } node && node.Type == type ? config.Deserialize<T>(FlowDefinition.Json) : null;
 
     private static void Branch(
         List<GraphNode> nodes, List<GraphEdge> edges, string parent, string port, string prefix, IReadOnlyList<FlowAction> actions, int firstRow)

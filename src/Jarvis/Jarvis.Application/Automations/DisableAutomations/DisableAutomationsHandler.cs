@@ -45,6 +45,6 @@ internal sealed class DisableAutomationsHandler(IAutomationRepository automation
                 && automation.Actions.All.Any(a => Uses(a) && a.ArgumentHousehold() == FlowAction.MyAccount);
         }
 
-        return automation.Trigger.Source == addon || automation.Actions.All.Any(Uses);
+        return automation.Trigger?.Source == addon || automation.Actions.All.Any(Uses);
     }
 }

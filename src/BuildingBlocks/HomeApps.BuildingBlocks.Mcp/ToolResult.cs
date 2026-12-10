@@ -61,6 +61,7 @@ public static class ToolResult
         ErrorKind.NotFound => "Not found",
         ErrorKind.Conflict => "Conflict",
         ErrorKind.Locked => "Locked",
+        ErrorKind.TooManyRequests => "Too many requests",
         _ => "Invalid",
     };
 }

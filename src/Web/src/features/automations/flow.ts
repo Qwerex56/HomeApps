@@ -7,6 +7,8 @@ import type {
   FlowTrigger,
   GraphEdge,
   GraphNode,
+  ManualInputParam,
+  ScheduleSettings,
 } from './api'
 
 /** How a person's own account is named in an add-on tool's `household` argument. */
@@ -59,6 +61,45 @@ export interface FlowForm {
   condition: FlowCondition | null
   actions: FlowAction[]
   elseActions: FlowAction[]
+  /** Set for a manual flow; of `trigger` only the scope counts then. */
+  manual?: { inputs: ManualInputParam[] } | null
+  /** Set for a scheduled flow, likewise. */
+  schedule?: ScheduleSettings | null
+}
+
+export type TriggerKind = 'event' | 'manual' | 'schedule'
+
+export function triggerKindOf(automation: Pick<Automation, 'graph'>): TriggerKind {
+  const types = automation.graph.nodes.map((n) => n.type)
+  return types.includes('trigger_manual') ? 'manual' : types.includes('trigger_schedule') ? 'schedule' : 'event'
+}
+
+/** The parameters a manual automation asks for. */
+export function inputsOf(automation: Pick<Automation, 'graph'>): ManualInputParam[] {
+  const node = automation.graph.nodes.find((n) => n.type === 'trigger_manual')
+  return (node?.config.inputs as ManualInputParam[] | undefined) ?? []
+}
+
+function triggerNode(form: Omit<FlowForm, 'name'>): GraphNode {
+  const at = { id: 'trigger', position: { x: 80, y: 80 } }
+  const scope = form.trigger.scope
+  if (form.manual) return { ...at, type: 'trigger_manual', config: { scope, inputs: form.manual.inputs } }
+  if (form.schedule) return { ...at, type: 'trigger_schedule', config: { scope, ...form.schedule } }
+  return { ...at, type: 'trigger_event', config: { ...form.trigger } }
+}
+
+function isScheduleComplete(schedule: ScheduleSettings) {
+  if (schedule.mode === 'interval') return Number.isInteger(schedule.everyMinutes) && schedule.everyMinutes! >= 5
+  return !!schedule.time && (schedule.mode !== 'weekly' || !!schedule.days?.length)
+}
+
+function areInputsComplete(inputs: ManualInputParam[]) {
+  const names = inputs.map((i) => i.name.trim())
+  return (
+    names.every((n) => !!n) &&
+    new Set(names).size === names.length &&
+    inputs.every((i) => i.type !== 'choice' || (!!i.options?.length && (i.default == null || i.options.includes(String(i.default)))))
+  )
 }
 
 const COLUMN = 280
@@ -81,9 +122,7 @@ function actionOf(node: GraphNode): FlowAction {
 
 /** `trigger → condition? → then / else`, with the ids and places the server gives a migrated flow of the first version. */
 export function graphOf(form: Omit<FlowForm, 'name'>): AutomationGraph {
-  const nodes: GraphNode[] = [
-    { id: 'trigger', type: 'trigger_event', position: { x: 80, y: 80 }, config: { ...form.trigger } },
-  ]
+  const nodes: GraphNode[] = [triggerNode(form)]
   const edges: GraphEdge[] = []
   let parent = 'trigger'
   if (form.condition) {
@@ -105,7 +144,7 @@ export function graphOf(form: Omit<FlowForm, 'name'>): AutomationGraph {
 /** The form a graph shows as: its trigger, its first condition, and its actions in running order, split by the way out of a condition. */
 export function flowOf(automation: Pick<Automation, 'name' | 'graph'>): FlowForm {
   const { nodes, edges } = automation.graph
-  const trigger = nodes.find((n) => n.type === 'trigger_event')
+  const trigger = nodes.find((n) => n.type.startsWith('trigger_'))
   const condition = nodes.find((n) => n.type === 'condition')
   const otherwise = new Set<string>()
   const then: FlowAction[] = []
@@ -126,9 +165,13 @@ export function flowOf(automation: Pick<Automation, 'name' | 'graph'>): FlowForm
     })
     level = next.map((x) => x.node)
   }
+  const kind = triggerKindOf(automation)
+  const { scope, ...settings } = (trigger?.config ?? {}) as Record<string, unknown>
   return {
     name: automation.name,
-    trigger: (trigger?.config ?? {}) as unknown as FlowTrigger,
+    trigger: (kind === 'event' ? (trigger?.config ?? {}) : { scope, source: '', eventType: '' }) as unknown as FlowTrigger,
+    ...(kind === 'manual' ? { manual: { inputs: inputsOf(automation) } } : {}),
+    ...(kind === 'schedule' ? { schedule: settings as unknown as ScheduleSettings } : {}),
     condition: condition ? (condition.config as unknown as FlowCondition) : null,
     actions: then,
     elseActions: rest,
@@ -144,7 +187,11 @@ export function isComplete(form: FlowForm) {
         : !!a.tool
   return (
     !!form.name.trim() &&
-    !!form.trigger.eventType &&
+    (form.manual
+      ? areInputsComplete(form.manual.inputs)
+      : form.schedule
+        ? isScheduleComplete(form.schedule)
+        : !!form.trigger.eventType) &&
     form.actions.length > 0 &&
     [...form.actions, ...form.elseActions].every(done) &&
     (!form.condition || form.condition.rules.every((r) => !!r.field && r.value !== ''))

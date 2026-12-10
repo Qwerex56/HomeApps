@@ -5,7 +5,7 @@ using Jarvis.Domain.Events;
 
 namespace Jarvis.Application.Automations.ToggleAutomation;
 
-internal sealed class ToggleAutomationHandler(AutomationAccess access, TimeProvider time)
+internal sealed class ToggleAutomationHandler(AutomationAccess access, AutomationSchedules schedules, TimeProvider time)
     : ICommandHandler<ToggleAutomationCommand, AutomationView>
 {
     public async Task<Result<AutomationView>> Handle(ToggleAutomationCommand command, CancellationToken cancellationToken)
@@ -25,6 +25,12 @@ internal sealed class ToggleAutomationHandler(AutomationAccess access, TimeProvi
         }
 
         var set = automation.SetEnabled(command.Enabled, time.GetUtcNow());
-        return set.IsFailed ? set : AutomationView.Of(automation);
+        if (set.IsFailed)
+        {
+            return set;
+        }
+
+        await schedules.RescheduleAsync(automation, cancellationToken);
+        return AutomationView.Of(automation, command.UserId, role);
     }
 }

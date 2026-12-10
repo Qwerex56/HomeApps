@@ -42,7 +42,7 @@ internal sealed class ActionExecutor(
                         break;
                     default:
                         listed ??= await tools.ListAsync(automation.EffectiveUserId, Reference(automation), linked.Token);
-                        await ToolAsync(automation, action, listed, ceiling, done, skipped, errors, linked.Token);
+                        await ToolAsync(automation, action, listed, ceiling, signal.Satellite, done, skipped, errors, linked.Token);
                         break;
                 }
             }
@@ -126,7 +126,7 @@ internal sealed class ActionExecutor(
     }
 
     private async Task ToolAsync(
-        Automation automation, FlowAction action, IReadOnlyList<AutomationTool> listed, HouseholdCeiling? ceiling,
+        Automation automation, FlowAction action, IReadOnlyList<AutomationTool> listed, HouseholdCeiling? ceiling, bool satellite,
         List<string> done, List<string> skipped, List<string> errors, CancellationToken cancellationToken)
     {
         var tool = listed.FirstOrDefault(t => t.Name == action.Tool);
@@ -139,6 +139,12 @@ internal sealed class ActionExecutor(
         if (tool is { Kind: ToolSourceKind.Core, ReadOnly: false } || !ToolScope.Fits(automation.HouseholdId, tool, action))
         {
             errors.Add($"Narzędzia {tool.Name} automatyzacja nie może użyć.");
+            return;
+        }
+
+        if (satellite && tool.OnComputer)
+        {
+            errors.Add($"Narzędzie {tool.Name} działa na komputerze osoby i nie jest dostępne z satelity.");
             return;
         }
 

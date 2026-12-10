@@ -45,6 +45,12 @@ public sealed class Automation
 
     public bool AllowGuests { get; private set; }
 
+    /// <summary>
+    /// A household flow that only its author may run: one no admin has seen (a Member's, concerning only them) or one that
+    /// acts on the author's own account.
+    /// </summary>
+    public bool AuthorOnlyRun { get; private set; }
+
     public DateTimeOffset? NextRunAt { get; private set; }
 
     /// <summary>The first version's flow, kept only for what was saved before graphs; read by the migration, never written.</summary>
@@ -72,7 +78,8 @@ public sealed class Automation
 
     public AutomationGraph Graph => JsonSerializer.Deserialize<AutomationGraph>(GraphJson, FlowDefinition.Json)!;
 
-    public FlowTrigger Trigger => Graph.Trigger!;
+    /// <summary>The event waited for; <c>null</c> for a manual or scheduled flow.</summary>
+    public FlowTrigger? Trigger => Graph.Trigger;
 
     /// <summary>Every action of the flow; what a confirmation and an approval are about.</summary>
     public FlowActions Actions => Graph.Actions();
@@ -98,11 +105,11 @@ public sealed class Automation
     /// <summary>Saves the flow. One that needs an admin is switched off and waits; another runs at once.</summary>
     public void DefineGraph(
         string name, AutomationKind kind, AutomationGraph graph, bool allowMembersToRun, bool allowGuests, Guid effectiveUserId,
-        bool needsApproval, bool confirmed, DateTimeOffset now)
+        bool needsApproval, bool confirmed, DateTimeOffset now, bool authorOnlyRun = false)
     {
         ArgumentNullException.ThrowIfNull(graph);
         var graphJson = JsonSerializer.Serialize(graph, FlowDefinition.Json);
-        if (GraphJson.Length == 0 || JsonSerializer.Serialize(Trigger, FlowDefinition.Json) != JsonSerializer.Serialize(graph.Trigger, FlowDefinition.Json))
+        if (GraphJson.Length == 0 || JsonSerializer.Serialize(Graph.Trigger, FlowDefinition.Json) != JsonSerializer.Serialize(graph.Trigger, FlowDefinition.Json))
         {
             LastTriggerStateJson = null;
         }
@@ -111,8 +118,9 @@ public sealed class Automation
         Kind = kind;
         GraphVersion = AutomationGraph.CurrentVersion;
         GraphJson = graphJson;
-        AllowMembersToRun = allowMembersToRun;
-        AllowGuests = allowGuests;
+        AuthorOnlyRun = authorOnlyRun;
+        AllowMembersToRun = !authorOnlyRun && allowMembersToRun;
+        AllowGuests = !authorOnlyRun && allowGuests;
         // A confirmation covers the actions it was given for: other ones drop it (2.24). By hash, since the database
         // may give the stored JSON back in another shape.
         var hash = FlowDefinition.Hash(JsonSerializer.Serialize(graph.Actions(), FlowDefinition.Json));
@@ -127,6 +135,13 @@ public sealed class Automation
         LastError = null;
         UpdatedAt = Stamp(now);
     }
+
+    /// <summary>
+    /// automations 2.10: sets <see cref="NextRunAt"/> to the first slot after <paramref name="now"/>, or clears it when
+    /// there is nothing to wait for. Does not count as a change of the flow.
+    /// </summary>
+    public void Reschedule(TimeZoneInfo zone, DateTimeOffset now) =>
+        NextRunAt = Enabled && ApprovalStatus == ApprovalStatus.Approved ? Graph.Schedule?.NextAfter(now, zone) : null;
 
     public bool IsConfirmed(FlowActions actions) =>
         ConfirmedActionsHash == FlowDefinition.Hash(JsonSerializer.Serialize(actions, FlowDefinition.Json));
@@ -147,6 +162,7 @@ public sealed class Automation
         }
 
         Enabled = enabled;
+        NextRunAt = enabled ? NextRunAt : null;
         // While a request waits the time of the last save names what the admin sees: switching off keeps it.
         if (ApprovalStatus != ApprovalStatus.Pending)
         {
@@ -196,6 +212,7 @@ public sealed class Automation
     public void Disable(string reason, DateTimeOffset now)
     {
         Enabled = false;
+        NextRunAt = null;
         LastError = Cut(reason);
         UpdatedAt = now;
     }
@@ -214,11 +231,13 @@ public sealed class Automation
         else if (status == AutomationRunStatus.Rejected)
         {
             Enabled = false;
+            NextRunAt = null;
         }
         else if (status is AutomationRunStatus.Failed or AutomationRunStatus.PartialFailure && ++ConsecutiveFailures >= FailureLimit)
         {
             Enabled = false;
             DisabledByFailures = true;
+            NextRunAt = null;
             return true;
         }
 
