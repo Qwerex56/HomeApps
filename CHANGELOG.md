@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`
 
 ## Unreleased
 
+- **Automations 2.0 and scenes:** a graph editor (triggers by event, schedule or manual start with parameters; conditions,
+  filters, tools, notifications, webhooks, "Ask Jarvis" with daily limits set by the server Owner, outputs), dry runs, and
+  scenes that run saved manual automations with their own rights and a two-level run history. New endpoints under
+  `/jarvis/api/v1/automations` (`/{id}/run`, `/dry-run`, `/catalog/sample`, `/{id}/decide`), the `automations_run` MCP tool
+  and the Owner's `automation-limits` setting. See `docs/automations.md` and `docs/automations-developer.md`.
 - Automations: the catalog describes event data and tool results (nested, 3 levels), a sample can be taken from a
   read-only tool (`POST /jarvis/api/v1/automations/catalog/sample`), and the list warns about fields that are gone.
   Add-ons may declare `tools[].output` and nested `events.publishes[].data`; plugins may declare `events.schemas`.

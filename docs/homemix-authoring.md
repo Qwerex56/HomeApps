@@ -91,7 +91,7 @@ capability and every origin is shown to the installer, and adding one later make
 - **`requires.homeApps`** is the oldest HomeApps your add-on works with. Raise it when you use something newer.
 - **`targets`** (`Household`, `User`) is both by default. Leave it out unless the add-on makes no sense on a personal
   account, or in a household.
-- **`events`**: `publishes` and `listens`, each with the type and what its data holds (`{ "publishes": [{ "type": "...", "summary": {...}, "data": {...} }], "listens": [...] }`). An add-on may only announce (`POST /homemix/api/v1/installations/{id}/events`, 60 a minute per installation) the types it declares; an undeclared type gets `400 homemix.undeclared_event`. A new type in an update asks the installer again. The installer sees both lists on the consent screen.
+- **`events`**: `publishes` and `listens`, each with the type and what its data holds (`{ "publishes": [{ "type": "...", "summary": {...}, "data": {...} }], "listens": [...] }`; `data` may nest up to 3 levels, see [automations-developer.md](automations-developer.md#5-outputschema)). An add-on may only announce (`POST /homemix/api/v1/installations/{id}/events`, 60 a minute per installation) the types it declares; an undeclared type gets `400 homemix.undeclared_event`. A new type in an update asks the installer again. The installer sees both lists on the consent screen.
 - **`icon`** is a [PrimeIcons](https://primevue.org/icons/) name.
 - **`pages`** and **`widgets`**: see [step 3](#3-pages-widgets-and-the-look).
 - **`capabilities`**: `storage.household`, `storage.user`, `household.members`, `notify`.
@@ -328,6 +328,11 @@ click opens. At most 30 an hour per installation, and people can mute your add-o
   ```
 
   JARVIS sees them as `chores_add_chore`, `chores_chores` and `chores_summary`. It asks the person before a `delete`.
+- **Output of a tool** (`tools[].output`, optional): the shape of the answer, in the same form as the data of an event
+  (`type` `string`, `integer`, `number`, `boolean`, `object` with `properties`, or `array` with `items`; at most 3 levels
+  deep). With it JARVIS gets an `outputSchema` and the answer as structured content, and automations can use the fields
+  in their editor. A declared `list` answers with an object whose `items` hold the entries (each with its `key`).
+  Event data (`events.publishes[].data`) may be nested the same way, up to 3 levels.
 - **Tool scripts** for anything with logic or a `fetch`: `"action": "script"` runs `public/tools/{name}.js` on the
   HomeMix server with a `ctx` that is the bridge again (`ctx.data`, `ctx.members()`, `ctx.fetch()` to your
   `network` only, `ctx.context()`, `ctx.can()`), within 5 s and 10 MB. Mark scripts that only read

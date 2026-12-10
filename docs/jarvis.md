@@ -223,22 +223,30 @@ and is read with the reader's own rights.
   `POST /jarvis/events` answers `403 jarvis.external_publish_forbidden`. Webhooks are signed with HMAC-SHA256, retried
   5 times (10 s to 30 min) and switched off after 10 failed deliveries, with a notification to the owner. Private
   addresses (the instance's own services, Docker, localhost, cloud metadata) are refused.
-- **Automations** (`/jarvis/api/v1/automations`) run on the server without an open page: a trigger (an event from the
-  catalog), an optional condition (comparisons, `AND`/`OR`, `if`/`else`, a time window in the household's time zone),
-  and actions (device control, add-on or plugin tool, notification, webhook). Actions go through the same checks as
-  JARVIS's tools and show up in the action log with the automation's name. A run times out after 15 s; a loop guard,
-  a rate limit and 5 failures in a row disable the automation.
-- **Who may create them.** Admin and Owner: for the household or for themselves. Member: only "for self" automations
-  (their own notifications, data and account add-ons), which run at once. Guest: none. Any Member automation that
-  touches the household (a device, a plugin, a household add-on) waits as `Pending` until an Admin approves or rejects
-  it on the Automations panel (`POST /jarvis/api/v1/automations/{id}/decide`, `409 jarvis.not_pending_approval` when
-  it was already decided or the request is older than the last save). Admins are notified; with the Chat plugin on
-  they get an Approve/Reject card in "Dom" too (see [plugin-chat.md](plugin-chat.md#automation-approvals)).
-- **Household switch.** "Automatyzacje mogą zmieniać" on the household's JARVIS card (Admin) lets automations change
+- **Automations and scenes** (`/jarvis/api/v1/automations`) run on the server without an open page. An automation starts
+  from one trigger (a catalog event, a manual start with up to 5 parameters, or a schedule), checks conditions and
+  filters, and runs blocks: device and plugin tools, notifications, webhooks and "Ask Jarvis" (a question to the server's
+  model with daily limits). A scene chains saved manual automations, each with its own rights. Actions go through the
+  same checks as JARVIS's tools and show up in the action log with the automation's name. A block times out after 15 s
+  (Ask Jarvis: the Owner's setting, 30 s by default), a whole automation after 60 s and a scene after 120 s. A loop guard,
+  a rate limit of 5 runs a minute and 5 failures in a row switch or stop an automation.
+- **Who may create them.** Admin and Owner: for the household or for themselves. Member: "for me" automations
+  (their own notifications, data and account add-ons), which run at once, and household automations; a Member's household
+  automation that touches the home (a device, a plugin or a household add-on) waits as `Pending` until an Admin approves
+  or rejects it on the Automations panel
+  (`POST /jarvis/api/v1/automations/{id}/decide`, `409 jarvis.not_pending_approval` when already decided or the request
+  is older than the last save). Guest: no automations, but may run the manual ones marked "for guests". Admins are
+  notified; with the Chat plugin on they get an Approve/Reject card in "Dom" too (see
+  [plugin-chat.md](plugin-chat.md#automation-approvals)).
+- **Household switch.** "Automatyzacje mogą wprowadzać zmiany" on the household's JARVIS card (Admin) lets automations change
   things; when it is off, only read actions and notifications run and the rest is skipped with a history entry.
-- **Whose account runs it.** A flow runs as its author; a Member's approved flow that an Admin approves runs as the
-  effective user, so JARVIS refuses "my account" actions in it when the effective user is not the author (the editor
-  says so).
+- **Whose account runs it.** An automation runs with its author's rights (for a scene's blocks, each called automation
+  runs with its own). A Member's approved automation runs as the effective user, so JARVIS refuses "my account" actions
+  in it when the effective user is not the author.
+- **Ask Jarvis limits.** The server Owner sets the daily number of Ask Jarvis questions per household (default 50) and per
+  account (default 20), the timeout and an optional USD budget for the server's model; the day is the UTC day.
+- **Guides.** For people: [automations.md](automations.md) (blocks, scenes, limits, who may do what). For developers:
+  [automations-developer.md](automations-developer.md) (graph JSON, wire shapes, endpoints, `outputSchema`, HomeApps + n8n).
 
 ## Production
 
