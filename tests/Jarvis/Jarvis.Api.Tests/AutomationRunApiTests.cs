@@ -1,0 +1,159 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using HomeApps.BuildingBlocks.Testing;
+using HomeApps.Contracts.Households;
+using Jarvis.Application.Abstractions;
+using Jarvis.Application.Gateway;
+using Jarvis.Domain.Automations;
+using MassTransit;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Jarvis.Api.Tests;
+
+/// <summary>automations 2.5–2.12, 2.32 over HTTP: POST /automations/{id}/run, the Member/Guest rules, the schedule and the time zone.</summary>
+[Collection(nameof(JarvisCollection))]
+public sealed class AutomationRunApiTests(JarvisFactory factory)
+{
+    private const string Url = "/jarvis/api/v1/automations";
+
+    private readonly Guid _admin = Guid.NewGuid();
+    private readonly Guid _member = Guid.NewGuid();
+    private readonly Guid _guest = Guid.NewGuid();
+    private readonly Guid _stranger = Guid.NewGuid();
+    private readonly Guid _home = Guid.NewGuid();
+
+    [Fact]
+    public async Task A_member_who_may_run_it_gets_the_result_and_a_guest_or_a_stranger_does_not()
+    {
+        Household();
+        var id = await Create(allowMembers: true, allowGuests: false);
+
+        var member = await Client(_member).PostAsJsonAsync($"{Url}/{id}/run", new { });
+        Assert.Equal(HttpStatusCode.OK, member.StatusCode);
+        var result = await member.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(string.IsNullOrEmpty(result.GetProperty("runId").GetString()));
+        Assert.Equal("Succeeded", result.GetProperty("status").GetString());
+
+        await Refused(await Client(_guest).PostAsJsonAsync($"{Url}/{id}/run", new { }), HttpStatusCode.Forbidden, "jarvis.forbidden");
+        Assert.False((await Client(_stranger).PostAsJsonAsync($"{Url}/{id}/run", new { })).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task Only_admins_run_it_when_the_admin_switched_members_off()
+    {
+        Household();
+        var id = await Create(allowMembers: false, allowGuests: false);
+
+        await Refused(await Client(_member).PostAsJsonAsync($"{Url}/{id}/run", new { }), HttpStatusCode.Forbidden, "jarvis.forbidden");
+        Assert.Equal(HttpStatusCode.OK, (await Client(_admin).PostAsJsonAsync($"{Url}/{id}/run", new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_guest_runs_it_only_when_it_is_marked_for_guests()
+    {
+        Household();
+        var id = await Create(allowMembers: true, allowGuests: true);
+
+        Assert.Equal(HttpStatusCode.OK, (await Client(_guest).PostAsJsonAsync($"{Url}/{id}/run", new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_unknown_automation_is_not_found()
+    {
+        Household();
+
+        await Refused(await Client(_admin).PostAsJsonAsync($"{Url}/{Guid.NewGuid()}/run", new { }), HttpStatusCode.NotFound, "jarvis.automation_not_found");
+    }
+
+    [Fact]
+    public async Task A_missing_required_parameter_is_refused_and_given_one_runs()
+    {
+        Household();
+        var id = await Create(allowMembers: true, allowGuests: false, inputs: [new { name = "room", type = "text" }]);
+
+        await Refused(await Client(_member).PostAsJsonAsync($"{Url}/{id}/run", new { }), HttpStatusCode.BadRequest, "jarvis.invalid_inputs");
+        Assert.Equal(HttpStatusCode.OK, (await Client(_member).PostAsJsonAsync($"{Url}/{id}/run", new { inputs = new { room = "kuchnia" } })).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_switched_off_automation_is_refused_with_a_conflict()
+    {
+        Household();
+        var id = await Create(allowMembers: true, allowGuests: false);
+        Assert.Equal(HttpStatusCode.OK, (await Client(_admin).PatchAsJsonAsync($"{Url}/{id}/enabled", new { enabled = false })).StatusCode);
+
+        await Refused(await Client(_member).PostAsJsonAsync($"{Url}/{id}/run", new { }), HttpStatusCode.Conflict, "jarvis.automation_disabled");
+    }
+
+    [Fact]
+    public async Task A_daily_time_moves_to_the_new_household_zone_when_the_zone_changes()
+    {
+        Household();
+        var id = await Create(allowMembers: true, allowGuests: false, schedule: new { scope = "Household", mode = "daily", time = "02:30" });
+        var newYork = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+
+        await factory.Services.GetRequiredService<IBus>().Publish(new HouseholdTimeZoneChanged(_home, "America/New_York"));
+
+        // The consumer works in the background: wait until the next slot is 02:30 in the new zone.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        DateTimeOffset? next = null;
+        while (next is not { } at || TimeZoneInfo.ConvertTime(at, newYork).TimeOfDay != TimeSpan.FromHours(2.5))
+        {
+            await Task.Delay(100, timeout.Token);
+            next = await NextRunAt(id);
+        }
+
+        Assert.Equal(TimeSpan.FromHours(2.5), TimeZoneInfo.ConvertTime(next!.Value, newYork).TimeOfDay);
+    }
+
+    private void Household()
+    {
+        factory.Roles.Set[(_home, _admin)] = HouseholdRole.Admin;
+        factory.Roles.Set[(_home, _member)] = HouseholdRole.Member;
+        factory.Roles.Set[(_home, _guest)] = HouseholdRole.Guest;
+        factory.Ceilings.Set[_home] = new HouseholdCeiling(true, false, true, true, true) { AutomationsCanChange = true };
+    }
+
+    private async Task<Guid> Create(bool allowMembers, bool allowGuests, object[]? inputs = null, object? schedule = null)
+    {
+        var triggerType = schedule is null ? "trigger_manual" : "trigger_schedule";
+        object triggerConfig = schedule ?? new { scope = "Household", inputs = inputs ?? [] };
+        var body = new
+        {
+            scope = "Household",
+            householdId = _home,
+            name = "Wieczór",
+            allowMembersToRun = allowMembers,
+            allowGuests,
+            confirmActions = false,
+            graph = new
+            {
+                version = 2,
+                nodes = new object[]
+                {
+                    new { id = "t", type = triggerType, position = new { x = 80, y = 80 }, config = triggerConfig },
+                    new { id = "a1", type = "notify", position = new { x = 640, y = 80 }, config = new { userIds = new[] { _admin }, title = "t", body = "b" } },
+                },
+                edges = new[] { new { id = "e1", from = "t", fromPort = "out", to = "a1" } },
+            },
+        };
+        var created = await Client(_admin).PostAsJsonAsync(Url, body);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        return (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    private async Task<DateTimeOffset?> NextRunAt(Guid id)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<IAutomationRepository>().FindAsync(id, CancellationToken.None))?.NextRunAt;
+    }
+
+    private HttpClient Client(Guid user) => factory.CreateClient(TestJwt.CreateTokenWithClient(user, "web"));
+
+    private static async Task Refused(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        Assert.Equal(status, response.StatusCode);
+        Assert.Contains(code, await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+}
