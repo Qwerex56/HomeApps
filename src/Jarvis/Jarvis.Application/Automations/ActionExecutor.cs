@@ -19,9 +19,12 @@ internal sealed class ActionExecutor(
 {
     private const string ReadOnlyHousehold = "Automatyzacje w tym domu nie mogą zmieniać (ustawienie domu).";
 
+    /// <summary>2.35: what a dry run says of a step that would change something.</summary>
+    public const string DrySkip = "pominięto (próba)";
+
     public async Task<(AutomationRunStatus Status, string? Summary, string? Error, JsonObject? Data)> RunAsync(
         Automation automation, IReadOnlyList<FlowAction> actions, AutomationSignal signal, HouseholdCeiling? ceiling,
-        TimeSpan timeout, CancellationToken cancellationToken)
+        TimeSpan timeout, CancellationToken cancellationToken, bool dryRun = false)
     {
         var done = new List<string>();
         var skipped = new List<string>();
@@ -34,6 +37,12 @@ internal sealed class ActionExecutor(
         {
             foreach (var action in actions)
             {
+                if (dryRun && action.Kind != FlowAction.McpTool)
+                {
+                    skipped.Add(DrySkip);
+                    continue;
+                }
+
                 switch (action.Kind)
                 {
                     case FlowAction.Notification:
@@ -44,7 +53,7 @@ internal sealed class ActionExecutor(
                         break;
                     default:
                         listed ??= await tools.ListAsync(automation.EffectiveUserId, Reference(automation), linked.Token);
-                        data = await ToolAsync(automation, action, listed, ceiling, signal.Satellite, done, skipped, errors, linked.Token);
+                        data = await ToolAsync(automation, action, listed, ceiling, signal.Satellite, dryRun, done, skipped, errors, linked.Token);
                         break;
                 }
             }
@@ -130,7 +139,7 @@ internal sealed class ActionExecutor(
     }
 
     private async Task<JsonObject?> ToolAsync(
-        Automation automation, FlowAction action, IReadOnlyList<AutomationTool> listed, HouseholdCeiling? ceiling, bool satellite,
+        Automation automation, FlowAction action, IReadOnlyList<AutomationTool> listed, HouseholdCeiling? ceiling, bool satellite, bool dryRun,
         List<string> done, List<string> skipped, List<string> errors, CancellationToken cancellationToken)
     {
         var tool = listed.FirstOrDefault(t => t.Name == action.Tool);
@@ -149,6 +158,12 @@ internal sealed class ActionExecutor(
         if (satellite && tool.OnComputer)
         {
             errors.Add($"Narzędzie {tool.Name} działa na komputerze osoby i nie jest dostępne z satelity.");
+            return null;
+        }
+
+        if (dryRun && !tool.ReadOnly)
+        {
+            skipped.Add(DrySkip);
             return null;
         }
 

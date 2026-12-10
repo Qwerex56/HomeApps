@@ -5,6 +5,7 @@ using Jarvis.Api.Requests;
 using Jarvis.Application.Automations;
 using Jarvis.Application.Automations.DecideApproval;
 using Jarvis.Application.Automations.DeleteAutomation;
+using Jarvis.Application.Automations.DryRun;
 using Jarvis.Application.Automations.GetCatalog;
 using Jarvis.Application.Automations.ListAutomations;
 using Jarvis.Application.Automations.ListRuns;
@@ -42,6 +43,13 @@ internal sealed class AutomationEndpoints : IEndpoint
 
         api.MapPost("/{id:guid}/run", async (Guid id, RunAutomationRequest? body, ICurrentUser user, AutomationExecutor executor, CancellationToken ct) =>
             (await executor.RunManualAsync(new RunManualCommand(user.RequiredUserId, id, body?.Inputs), ct)).ToHttpResult())
+            .Produces<AutomationRunResultView>();
+
+        api.MapPost("/dry-run", async (DryRunAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(
+                new DryRunCommand(
+                    user.RequiredUserId, body.AutomationId, body.HouseholdId, body.Scope, body.Kind, body.Graph, body.SampleEventId, body.Inputs),
+                ct)).ToHttpResult())
             .Produces<AutomationRunResultView>();
 
         api.MapPut("/{id:guid}", async (Guid id, SaveAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
