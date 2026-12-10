@@ -6,6 +6,8 @@ public interface IAutomationRepository
 {
     Task<Automation?> FindAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Automation>> ListByIdAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     /// <summary>The household's automations, newest first.</summary>
     Task<IReadOnlyList<Automation>> ListForHouseholdAsync(Guid householdId, CancellationToken cancellationToken);
 

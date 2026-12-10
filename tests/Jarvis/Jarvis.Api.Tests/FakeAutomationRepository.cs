@@ -27,6 +27,9 @@ internal sealed class FakeAutomationRepository : IAutomationRepository
 
     public Task<Automation?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(Items.FirstOrDefault(a => a.Id == id));
 
+    public Task<IReadOnlyList<Automation>> ListByIdAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Automation>>([.. Items.Where(a => ids.Contains(a.Id))]);
+
     public Task<IReadOnlyList<Automation>> ListForHouseholdAsync(Guid householdId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Automation>>([.. Items.Where(a => a.HouseholdId == householdId)]);
 

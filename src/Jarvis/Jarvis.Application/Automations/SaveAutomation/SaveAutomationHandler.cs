@@ -140,9 +140,13 @@ internal sealed class SaveAutomationHandler(
 
         var called = new Dictionary<Guid, string>();
         var authorOnlyCalls = false;
-        foreach (var (node, call) in graph.Calls())
+        var calls = graph.Calls();
+        var children = calls.Count == 0
+            ? []
+            : (await automations.ListByIdAsync([.. calls.Select(c => c.Call.AutomationId).Distinct()], cancellationToken)).ToDictionary(a => a.Id);
+        foreach (var (node, call) in calls)
         {
-            var child = await automations.FindAsync(call.AutomationId, cancellationToken);
+            var child = children.GetValueOrDefault(call.AutomationId);
 
             // 2.41 and 2.40: one of this person's list, in the same household or account, started by hand and never a scene.
             if (child is not { Kind: AutomationKind.Automation } || child.Graph.Manual is not { } manual || child.Scope != automation.Scope

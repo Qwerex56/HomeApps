@@ -33,11 +33,11 @@ internal sealed class ListRunsHandler(AutomationAccess access, IAutomationReposi
         var scenes = new Dictionary<Guid, Automation>();
         var parents = await automations.ListRunsByIdAsync(
             [.. runs.Where(r => r.ParentRunId is not null).Select(r => r.ParentRunId!.Value).Distinct()], cancellationToken);
-        foreach (var id in parents.Select(p => p.AutomationId).Distinct())
+        foreach (var scene in await automations.ListByIdAsync([.. parents.Select(p => p.AutomationId).Distinct()], cancellationToken))
         {
-            if (await automations.FindAsync(id, cancellationToken) is { } scene && AutomationPermissions.IsListed(scene, query.UserId, role))
+            if (AutomationPermissions.IsListed(scene, query.UserId, role))
             {
-                scenes[id] = scene;
+                scenes[scene.Id] = scene;
             }
         }
 

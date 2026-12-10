@@ -45,6 +45,9 @@ internal sealed class AutomationRepository(JarvisDbContext db) : IAutomationRepo
         await db.AutomationRuns.AsNoTracking().Where(r => r.AutomationId == automationId)
             .OrderByDescending(r => r.StartedAt).Take(limit).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Automation>> ListByIdAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        ids.Count == 0 ? [] : await db.Automations.AsNoTracking().Where(a => ids.Contains(a.Id)).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<AutomationRun>> ListRunsByIdAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken) =>
         runIds.Count == 0
             ? []

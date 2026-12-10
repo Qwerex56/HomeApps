@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Jarvis.Application.Abstractions;
 using Jarvis.Application.Automations;
+using Jarvis.Application.Automations.ListAutomations;
 using Jarvis.Application.Automations.EvaluateEvent;
 using Jarvis.Application.Automations.RunChild;
 using Jarvis.Application.Automations.RunManual;
@@ -101,6 +103,70 @@ public sealed class AutomationSceneUnitTests : IDisposable
         Assert.Equal(result.RunId, called.ParentRunId);
         Assert.Equal("scene", called.TriggeredVia);
         Assert.Equal(called.Id, Assert.Single(result.Steps).ChildRunId);
+    }
+
+    [Fact]
+    public async Task A_called_automations_answer_feeds_a_condition_and_the_next_calls_parameters()
+    {
+        var first = Child();
+        var second = Add(
+            _world.Admin, AutomationKind.Automation,
+            Graph(
+                Node("t", GraphNode.TriggerManual, """{"scope":"Household","inputs":[{"name":"n","type":"number"}]}"""),
+                Node("o", GraphNode.Output, """{"values":{"got":"{{input.n}}"}}""")));
+        var scene = Add(_world.Admin, AutomationKind.Scene, new AutomationGraph(
+            2,
+            [
+                Manual(), Call(first.Id),
+                Node("if", GraphNode.Condition, """{"op":"and","rules":[{"field":"{{nodes.c.result.answer}}","cmp":"eq","value":42}]}"""),
+                Node("d", GraphNode.AutomationCall, $$$"""{"automationId":"{{{second.Id}}}","inputs":{"n":"{{nodes.c.result.answer}}"}}"""),
+            ],
+            [new("1", "t", GraphEdge.Out, "c"), new("2", "c", GraphEdge.Out, "if"), new("3", "if", GraphEdge.True, "d")]));
+
+        var result = await RunAsync(scene);
+
+        Assert.Equal(nameof(AutomationRunStatus.Succeeded), result.Status);
+        var run = Assert.Single(_world.Automations.Runs, r => r.AutomationId == second.Id);
+        Assert.Equal("""{"got":42}""", run.OutputsJson);
+    }
+
+    [Fact]
+    public async Task The_list_warns_of_a_deleted_child_and_of_changed_parameters()
+    {
+        var gone = Child();
+        var changed = Child();
+        var scene = Add(_world.Admin, AutomationKind.Scene, Graph(Manual(), Call(gone.Id), Call(changed.Id, "d")));
+        _world.Automations.Remove(gone);
+        changed.DefineGraph(
+            "Child", AutomationKind.Automation,
+            Graph(
+                Node("t", GraphNode.TriggerManual, """{"scope":"Household","inputs":[{"name":"n","type":"number"}]}"""),
+                Node("o", GraphNode.Output, """{"values":{"answer":1}}""")),
+            true, false, _world.Admin, false, true, AutomationWorld.Now);
+
+        var listed = await new ListAutomationsHandler(_world.Automations, _world.Access, new FakeKnownTriggers())
+            .Handle(new ListAutomationsQuery(_world.Admin, _world.Home), CancellationToken.None);
+
+        var warnings = listed.Value.Single(v => v.Id == scene.Id).Warnings;
+        Assert.Contains(warnings, w => w is { NodeId: "c", Kind: "missing_automation" });
+        Assert.Contains(warnings, w => w is { NodeId: "d", Kind: "parameter", Field: "n" });
+    }
+
+    [Fact]
+    public void Each_event_trigger_of_a_scene_is_checked_for_missing_fields()
+    {
+        var graph = new AutomationGraph(
+            2,
+            [
+                Manual(),
+                Node("e", GraphNode.TriggerEvent, """{"scope":"Household","source":"devices","eventType":"device.state","field":"humidity"}"""),
+                Call(Guid.NewGuid()), Call(Guid.NewGuid(), "d"),
+            ],
+            [new("1", "t", GraphEdge.Out, "c"), new("2", "e", GraphEdge.Out, "d")]);
+        KnownTrigger[] known = [new("devices", "device.state", null, "Sensor", null, [new EventField("temperature", "T", "number")])];
+
+        var warning = Assert.Single(AutomationWarnings.Of(graph, known));
+        Assert.Equal(("e", "humidity"), (warning.NodeId, warning.Field));
     }
 
     [Fact]
