@@ -43,8 +43,17 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("ActionsJson")
-                        .IsRequired()
                         .HasColumnType("jsonb");
+
+                    b.Property<bool>("AllowGuests")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("AllowMembersToRun")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
 
                     b.Property<string>("ApprovalReason")
                         .HasMaxLength(300)
@@ -80,8 +89,24 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("GraphJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("GraphVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(2);
+
                     b.Property<Guid?>("HouseholdId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Automation");
 
                     b.Property<string>("LastError")
                         .HasMaxLength(500)
@@ -98,13 +123,15 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<DateTimeOffset?>("NextRunAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Scope")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
                     b.Property<string>("TriggerJson")
-                        .IsRequired()
                         .HasColumnType("jsonb");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -121,6 +148,9 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                     b.HasIndex("AuthorUserId");
 
                     b.HasIndex("HouseholdId");
+
+                    b.HasIndex("NextRunAt")
+                        .HasFilter("\"Enabled\" = true AND \"NextRunAt\" IS NOT NULL");
 
                     b.ToTable("Automations", (string)null);
                 });
@@ -140,6 +170,12 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("FinishedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("OutputsJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("ParentRunId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -148,6 +184,9 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
 
+                    b.Property<string>("StepsJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Summary")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -155,7 +194,17 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TriggerEventId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("TriggeredByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TriggeredVia")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ParentRunId")
+                        .HasFilter("\"ParentRunId\" IS NOT NULL");
 
                     b.HasIndex("StartedAt");
 
@@ -817,6 +866,11 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                         .HasForeignKey("AutomationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Jarvis.Domain.Automations.AutomationRun", null)
+                        .WithMany()
+                        .HasForeignKey("ParentRunId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Jarvis.Domain.Conversations.ConversationMessage", b =>

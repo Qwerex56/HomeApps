@@ -34,11 +34,25 @@ public sealed class Automation
 
     public string? ApprovalReason { get; private set; }
 
-    public string TriggerJson { get; private set; } = string.Empty;
+    public AutomationKind Kind { get; private set; }
+
+    public int GraphVersion { get; private set; } = AutomationGraph.CurrentVersion;
+
+    /// <summary>The flow as an <see cref="AutomationGraph"/>.</summary>
+    public string GraphJson { get; private set; } = string.Empty;
+
+    public bool AllowMembersToRun { get; private set; } = true;
+
+    public bool AllowGuests { get; private set; }
+
+    public DateTimeOffset? NextRunAt { get; private set; }
+
+    /// <summary>The first version's flow, kept only for what was saved before graphs; read by the migration, never written.</summary>
+    public string? TriggerJson { get; private set; }
 
     public string? ConditionJson { get; private set; }
 
-    public string ActionsJson { get; private set; } = string.Empty;
+    public string? ActionsJson { get; private set; }
 
     public string? LastTriggerStateJson { get; private set; }
 
@@ -56,12 +70,12 @@ public sealed class Automation
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    public FlowTrigger Trigger => JsonSerializer.Deserialize<FlowTrigger>(TriggerJson, FlowDefinition.Json)!;
+    public AutomationGraph Graph => JsonSerializer.Deserialize<AutomationGraph>(GraphJson, FlowDefinition.Json)!;
 
-    public FlowCondition? Condition =>
-        ConditionJson is null ? null : JsonSerializer.Deserialize<FlowCondition>(ConditionJson, FlowDefinition.Json);
+    public FlowTrigger Trigger => Graph.Trigger!;
 
-    public FlowActions Actions => JsonSerializer.Deserialize<FlowActions>(ActionsJson, FlowDefinition.Json)!;
+    /// <summary>Every action of the flow; what a confirmation and an approval are about.</summary>
+    public FlowActions Actions => Graph.Actions();
 
     public static Automation Create(EventScope scope, Guid? householdId, Guid authorUserId, DateTimeOffset now) => new()
     {
@@ -73,24 +87,35 @@ public sealed class Automation
         CreatedAt = now,
     };
 
-    /// <summary>Saves the flow. One that needs an admin is switched off and waits; another runs at once.</summary>
+    /// <summary>Saves a flow of the first shape (<c>trigger → condition? → then / else</c>) as a graph.</summary>
     public void Define(
         string name, FlowTrigger trigger, FlowCondition? condition, FlowActions actions, Guid effectiveUserId, bool needsApproval,
-        bool confirmed, DateTimeOffset now)
+        bool confirmed, DateTimeOffset now) =>
+        DefineGraph(
+            name, AutomationKind.Automation, AutomationGraph.FromFlow(trigger, condition, actions), true, false, effectiveUserId,
+            needsApproval, confirmed, now);
+
+    /// <summary>Saves the flow. One that needs an admin is switched off and waits; another runs at once.</summary>
+    public void DefineGraph(
+        string name, AutomationKind kind, AutomationGraph graph, bool allowMembersToRun, bool allowGuests, Guid effectiveUserId,
+        bool needsApproval, bool confirmed, DateTimeOffset now)
     {
-        var triggerJson = JsonSerializer.Serialize(trigger, FlowDefinition.Json);
-        if (triggerJson != TriggerJson)
+        ArgumentNullException.ThrowIfNull(graph);
+        var graphJson = JsonSerializer.Serialize(graph, FlowDefinition.Json);
+        if (GraphJson.Length == 0 || JsonSerializer.Serialize(Trigger, FlowDefinition.Json) != JsonSerializer.Serialize(graph.Trigger, FlowDefinition.Json))
         {
             LastTriggerStateJson = null;
         }
 
         Name = name.Trim();
-        TriggerJson = triggerJson;
-        ConditionJson = condition is null ? null : JsonSerializer.Serialize(condition, FlowDefinition.Json);
-        ActionsJson = JsonSerializer.Serialize(actions, FlowDefinition.Json);
+        Kind = kind;
+        GraphVersion = AutomationGraph.CurrentVersion;
+        GraphJson = graphJson;
+        AllowMembersToRun = allowMembersToRun;
+        AllowGuests = allowGuests;
         // A confirmation covers the actions it was given for: other ones drop it (2.24). By hash, since the database
         // may give the stored JSON back in another shape.
-        var hash = FlowDefinition.Hash(ActionsJson);
+        var hash = FlowDefinition.Hash(JsonSerializer.Serialize(graph.Actions(), FlowDefinition.Json));
         ConfirmedActionsHash = confirmed || ConfirmedActionsHash == hash ? hash : null;
 
         EffectiveUserId = effectiveUserId;
@@ -190,7 +215,7 @@ public sealed class Automation
         {
             Enabled = false;
         }
-        else if (status == AutomationRunStatus.Failed && ++ConsecutiveFailures >= FailureLimit)
+        else if (status is AutomationRunStatus.Failed or AutomationRunStatus.PartialFailure && ++ConsecutiveFailures >= FailureLimit)
         {
             Enabled = false;
             DisabledByFailures = true;

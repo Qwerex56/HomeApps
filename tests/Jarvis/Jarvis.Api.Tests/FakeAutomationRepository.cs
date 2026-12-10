@@ -17,6 +17,8 @@ internal sealed class FakeAutomationRepository : IAutomationRepository
 
     public void AddTimeZone(AccountTimeZone timeZone) => Zones.Add(timeZone);
 
+    public Task ForgetRunsOfUserAsync(Guid userId, CancellationToken cancellationToken) => Task.CompletedTask;
+
     public Task ForgetTimeZoneAsync(Guid userId, CancellationToken cancellationToken)
     {
         Zones.RemoveAll(z => z.UserId == userId);
@@ -52,5 +54,5 @@ internal sealed class FakeAutomationRepository : IAutomationRepository
 
     public void Remove(Automation automation) => Items.Remove(automation);
 
-    public Task DeleteRunsBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task DeleteExcessRunsAsync(DateTimeOffset before, int keep, CancellationToken cancellationToken) => Task.CompletedTask;
 }

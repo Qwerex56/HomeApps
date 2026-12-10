@@ -56,6 +56,6 @@ public sealed class AutomationHandlerUnitTests
     private static FlowAction Notify(params Guid[] users) => new(FlowAction.Notification, Notify: new FlowNotify(users, "t", "b"));
 
     private static SaveAutomationCommand Save(Guid user, Guid? id, FlowAction action) => new(
-        user, id, nameof(EventScope.Household), Home, "a", new FlowTrigger("Household", "households", "member.joined"), null,
-        [action], [], false);
+        user, id, nameof(EventScope.Household), Home, "a",
+        AutomationGraph.FromFlow(new FlowTrigger("Household", "households", "member.joined"), null, new FlowActions([action], [])), false);
 }

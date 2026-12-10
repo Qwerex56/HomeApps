@@ -15,6 +15,7 @@ internal static class AutomationSummary
 
     public static string Of(Automation automation)
     {
+        var graph = automation.Graph;
         var trigger = automation.Trigger;
         var text = $"gdy {trigger.Source}: {trigger.EventType}{(trigger.Field is null ? null : $" ({trigger.Field})")}";
         if (trigger.TimeWindow is { } window)
@@ -22,13 +23,13 @@ internal static class AutomationSummary
             text += $" w godz. {window.From}–{window.To}";
         }
 
-        if (automation.Condition is { } condition)
+        foreach (var (_, condition) in graph.Conditions())
         {
             var rules = condition.Rules.Select(r => $"{r.Field} {r.Cmp} {r.Value.GetRawText()}");
             text += $", jeśli {string.Join(condition.Op == "or" ? " LUB " : " I ", rules)}";
         }
 
-        var flow = automation.Actions;
+        var flow = graph.Actions();
         text += $" → {string.Join("; ", flow.Then.Select(Describe))}";
         if (flow.Else.Count > 0)
         {

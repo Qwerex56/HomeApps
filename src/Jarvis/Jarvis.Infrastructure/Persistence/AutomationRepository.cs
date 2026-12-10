@@ -52,12 +52,20 @@ internal sealed class AutomationRepository(JarvisDbContext db) : IAutomationRepo
     public Task ForgetTimeZoneAsync(Guid userId, CancellationToken cancellationToken) =>
         db.AccountTimeZones.Where(z => z.UserId == userId).ExecuteDeleteAsync(cancellationToken);
 
+    public Task ForgetRunsOfUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.AutomationRuns.Where(r => r.TriggeredByUserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.TriggeredByUserId, (Guid?)null), cancellationToken);
+
     public void Add(Automation automation) => db.Automations.Add(automation);
 
     public void AddRun(AutomationRun run) => db.AutomationRuns.Add(run);
 
     public void Remove(Automation automation) => db.Automations.Remove(automation);
 
-    public Task DeleteRunsBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken) =>
-        db.AutomationRuns.Where(r => r.StartedAt < before).ExecuteDeleteAsync(cancellationToken);
+    public Task DeleteExcessRunsAsync(DateTimeOffset before, int keep, CancellationToken cancellationToken) =>
+        db.AutomationRuns
+            .Where(r => r.StartedAt < before
+                && db.AutomationRuns.Count(n => n.AutomationId == r.AutomationId
+                    && (n.StartedAt > r.StartedAt || (n.StartedAt == r.StartedAt && n.Id.CompareTo(r.Id) > 0))) >= keep)
+            .ExecuteDeleteAsync(cancellationToken);
 }

@@ -170,7 +170,7 @@ public sealed class AutomationApiTests(JarvisFactory factory)
     public async Task Retention_and_forget_me_clean_the_database()
     {
         Household();
-        var own = new { scope = "Account", name = "mine", trigger = new { scope = "Account", source = "accounts", eventType = "account.profile_updated" }, actions = new[] { Notify(_admin) } };
+        var own = new { scope = "Account", name = "mine", graph = Graph(new { scope = "Account", source = "accounts", eventType = "account.profile_updated" }, Notify(_admin)) };
         var created = await Client(_admin).PostAsJsonAsync(Url, own);
         var id = (await created.Content.ReadFromJsonAsync<Row>())!.Id;
         var old = DateTimeOffset.UtcNow.AddDays(-400);
@@ -185,12 +185,59 @@ public sealed class AutomationApiTests(JarvisFactory factory)
         Assert.Equal(AutomationRunStatus.Failed, Assert.Single(await repository.ListLastRunsAsync([id], CancellationToken.None)).Status);
 
         Assert.True((await sender.Send(new ApplyRetentionCommand())).IsSuccess);
-        Assert.Equal(1, await db.AutomationRuns.CountAsync(r => r.AutomationId == id));
+        // Old but within the newest 50: kept (2.36).
+        Assert.Equal(2, await db.AutomationRuns.CountAsync(r => r.AutomationId == id));
 
         Assert.True((await sender.Send(new ForgetUserCommand(_admin))).IsSuccess);
         Assert.False(await db.Automations.AnyAsync(a => a.Id == id));
         Assert.False(await db.AutomationRuns.AnyAsync(r => r.AutomationId == id));
         Assert.False(await db.AccountTimeZones.AnyAsync(z => z.UserId == _admin));
+    }
+
+    [Fact]
+    public async Task Runs_go_only_when_older_than_a_week_and_beyond_the_newest_fifty()
+    {
+        Household();
+        var own = new { scope = "Account", name = "mine", graph = Graph(new { scope = "Account", source = "accounts", eventType = "account.profile_updated" }, Notify(_admin)) };
+        var id = (await (await Client(_admin).PostAsJsonAsync(Url, own)).Content.ReadFromJsonAsync<Row>())!.Id;
+        var now = DateTimeOffset.UtcNow;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<JarvisDbContext>();
+        for (var i = 0; i < 55; i++)
+        {
+            var at = now.AddDays(-10).AddMinutes(i);
+            db.AutomationRuns.Add(AutomationRun.Record(id, Guid.NewGuid(), AutomationRunStatus.Succeeded, null, null, at, at));
+        }
+
+        db.AutomationRuns.Add(AutomationRun.Record(id, Guid.NewGuid(), AutomationRunStatus.Failed, null, null, now, now));
+        await db.SaveChangesAsync();
+
+        Assert.True((await scope.ServiceProvider.GetRequiredService<ISender>().Send(new ApplyRetentionCommand())).IsSuccess);
+
+        Assert.Equal(50, await db.AutomationRuns.CountAsync(r => r.AutomationId == id));
+        Assert.Equal(AutomationRunStatus.Failed, Assert.Single(await db.AutomationRuns.Where(r => r.AutomationId == id && r.StartedAt > now.AddDays(-1)).ToListAsync()).Status);
+    }
+
+    [Fact]
+    public async Task A_bad_block_is_named_in_the_errors_and_a_stale_save_conflicts()
+    {
+        Household();
+        var created = await (await Client(_admin).PostAsJsonAsync(Url, Body(Notify(_admin), false))).Content.ReadFromJsonAsync<JsonElement>();
+        var id = created.GetProperty("id").GetGuid();
+        var bad = new { kind = "notify", notify = new { userIds = new[] { _admin }, title = "", body = "b" } };
+
+        var refused = await Client(_admin).PutAsJsonAsync($"{Url}/{id}", Body(bad, false));
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("jarvis.invalid_automation", problem.GetProperty("code").GetString());
+        Assert.Equal("a1", problem.GetProperty("errors")[0].GetProperty("nodeId").GetString());
+
+        var stale = DateTimeOffset.Parse(created.GetProperty("updatedAt").GetString()!, System.Globalization.CultureInfo.InvariantCulture).AddMinutes(-5);
+        var body = JsonSerializer.SerializeToElement(Body(Notify(_admin), false));
+        var withStamp = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(body.GetRawText())!;
+        withStamp["expectedUpdatedAt"] = JsonSerializer.SerializeToElement(stale);
+        await Refused(await Client(_admin).PutAsJsonAsync($"{Url}/{id}", withStamp), HttpStatusCode.Conflict, "concurrency.conflict");
     }
 
     private void Household()
@@ -207,10 +254,27 @@ public sealed class AutomationApiTests(JarvisFactory factory)
         scope = "Household",
         householdId = _home,
         name = "a",
-        trigger = new { scope = "Household", source, eventType = "device.state", deviceId },
-        actions = new[] { action },
+        graph = Graph(new { scope = "Household", source, eventType = "device.state", deviceId }, action),
         confirmActions = confirm,
     };
+
+    /// <summary>A trigger with one action below it, the shape of the graph the editor saves.</summary>
+    private static object Graph(object trigger, object action)
+    {
+        var element = JsonSerializer.SerializeToElement(action);
+        var kind = element.GetProperty("kind").GetString();
+        object config = kind switch { "notify" => element.GetProperty("notify"), "webhook" => element.GetProperty("webhook"), _ => element };
+        return new
+        {
+            version = 2,
+            nodes = new object[]
+            {
+                new { id = "t", type = "trigger_event", position = new { x = 80, y = 80 }, config = trigger },
+                new { id = "a1", type = kind, position = new { x = 640, y = 80 }, config },
+            },
+            edges = new[] { new { id = "e1", from = "t", fromPort = "out", to = "a1" } },
+        };
+    }
 
     private static object Notify(Guid user) => new { kind = "notify", notify = new { userIds = new[] { user }, title = "t", body = "b" } };
 

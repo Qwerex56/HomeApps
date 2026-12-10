@@ -40,6 +40,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 | jarvis-model-per-scope | Stage 2 (scoped settings API, consent) | done (PR pending; review 2 rounds, DA approved; 38 baseline Api test failures (identical on master; first noted as 5); key-reuse test on POST test missing: no HTTP fake; docs and retro after last stage) | feat/jarvis-model-per-scope-s2 | specs/jarvis-model-per-scope-adr.md | 2026-12-07 |
 | jarvis-model-per-scope | Stage 3 (/jarvis/model-link tunnel) | done (PR pending; review 2 rounds, DA approved; 38 baseline Api failures identical on master; consent_request householdName empty, no name source in Jarvis; docs and retro after last stage) | feat/jarvis-model-per-scope-s3 | specs/jarvis-model-per-scope-adr.md | 2026-12-07 |
 | jarvis-model-per-scope | Stage 4 (Web UI) | done (PR pending; review 2 rounds, DA approved; 249 Vitest pass; api types hand-written in scopedModelApi.ts, run `npm run api:types` after merge; docs and retro after stage 5) | feat/jarvis-model-per-scope-s4 | specs/jarvis-model-per-scope-adr.md | 2026-12-08 |
+| automations | AU-0 (graph v2 and lossless migration) | done (PR pending; review 2 rounds, DA approved after 1 fix round; integration fixed migration Down; 4 baseline Jarvis.Api.Tests failures identical on master; 64 KB run-data cap deferred to AU-2; docs and retro after last stage) | feat/automations-au0 | specs/automation/automations-adr.md | 2026-12-08 |
 
 ## Decisions
 - 2026-11-21 (owner): agy roles run directly from the Coordinator, never through a Claude subagent. Devil's Advocate on agy uses `gemini-4-argon-<effort>`.
@@ -53,6 +54,8 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 
 - 2026-11-29 (owner): devboard: no HomeMix core changes (GitHub refresh and push only from the open board; authorName from settings); tool `summary` ships as `devboard_overview`.
 - 2026-12-02 (owner): household-events S1: add new DeviceRemoved (Devices) and InviteCreated (Households) messages. S2 must use the real route /admin/households/v1/settings (ADR path is wrong).
+
+- 2026-12-08 (owner): automations AU-0: a branchless condition that says no records a Skipped run only for a type mismatch (number vs text), not for a missing field.
 
 ## Blockers
 - Argon quality as a gate, Haiku as developer and agy token measurement are not measured yet (pilots).

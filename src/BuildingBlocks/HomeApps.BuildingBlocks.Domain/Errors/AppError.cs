@@ -34,6 +34,9 @@ public sealed class AppError : Error
     /// <summary>Metadata key holding <see cref="Code"/>, so plain FluentResults code can read it too.</summary>
     public const string CodeKey = "Code";
 
+    /// <summary>Metadata key naming the block (e.g. a graph node) an error is about; listed as <c>nodeId</c> in <c>errors</c>.</summary>
+    public const string NodeIdKey = "NodeId";
+
     public AppError(string code, string message, ErrorKind kind)
         : base(message)
     {

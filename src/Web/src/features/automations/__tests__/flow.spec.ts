@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogAction } from '../api'
-import { needsConfirmation, parseValue } from '../flow'
+import { flowOf, graphOf, needsConfirmation, parseValue } from '../flow'
 
 const tool: CatalogAction = {
   tool: 'device_therm_set',
@@ -25,5 +25,21 @@ describe('flow', () => {
     expect(needsConfirmation([{ kind: 'notify' }], [tool])).toBe(false)
     expect(needsConfirmation([{ kind: 'webhook' }], [tool])).toBe(true)
     expect(needsConfirmation([{ kind: 'mcp_tool', tool: tool.tool }], [tool])).toBe(true)
+  })
+
+  it('keeps a flow of the first shape when it becomes a graph and back', () => {
+    const form = {
+      name: 'Heating',
+      trigger: { scope: 'Household' as const, source: 'devices', eventType: 'device.state' },
+      condition: { op: 'and' as const, rules: [{ field: 'temperature', cmp: 'lt' as const, value: 19 }] },
+      actions: [{ kind: 'mcp_tool' as const, tool: 'device_therm_set', args: { value: 'heat' } }, { kind: 'webhook' as const, webhook: { url: 'https://example.com/h' } }],
+      elseActions: [{ kind: 'notify' as const, notify: { userIds: ['u1'], title: 't', body: 'b' } }],
+    }
+
+    const graph = graphOf(form)
+
+    expect(graph.nodes.map((n) => n.id)).toEqual(['trigger', 'condition', 'then_1', 'then_2', 'else_1'])
+    expect(graph.edges.map((e) => e.fromPort)).toEqual(['out', 'true', 'true', 'false'])
+    expect(flowOf({ name: 'Heating', graph })).toEqual(form)
   })
 })

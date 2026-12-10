@@ -33,6 +33,30 @@ export interface FlowAction {
   webhook?: { url: string } | null
 }
 
+export type AutomationKind = 'Automation' | 'Scene'
+
+export interface GraphNode {
+  id: string
+  type: 'trigger_event' | 'condition' | 'mcp_tool' | 'notify' | 'webhook'
+  label?: string | null
+  position: { x: number; y: number }
+  config: Record<string, unknown>
+}
+
+export interface GraphEdge {
+  id: string
+  from: string
+  fromPort: 'out' | 'true' | 'false'
+  to: string
+}
+
+/** automations 2.1: a flow as a tree of nodes, run level by level from the trigger. */
+export interface AutomationGraph {
+  version: 2
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+}
+
 export interface Automation {
   id: string
   scope: AutomationScope
@@ -43,10 +67,10 @@ export interface Automation {
   enabled: boolean
   approvalStatus: 'Approved' | 'Pending' | 'Rejected'
   approvalReason: string | null
-  trigger: FlowTrigger
-  condition: FlowCondition | null
-  actions: FlowAction[]
-  elseActions: FlowAction[]
+  kind: AutomationKind
+  graph: AutomationGraph
+  allowMembersToRun: boolean
+  allowGuests: boolean
   disabledByFailures: boolean
   lastRunAt: string | null
   lastRunStatus: RunStatus | null
@@ -54,7 +78,15 @@ export interface Automation {
   updatedAt: string
 }
 
-export type RunStatus = 'Succeeded' | 'Failed' | 'Skipped' | 'Rejected'
+export type RunStatus = 'Succeeded' | 'Failed' | 'Skipped' | 'Rejected' | 'PartialFailure'
+
+export interface RunStep {
+  nodeId: string
+  status: RunStatus
+  durationMs: number
+  summary?: string | null
+  error?: string | null
+}
 
 export interface AutomationRun {
   id: string
@@ -63,6 +95,7 @@ export interface AutomationRun {
   error: string | null
   startedAt: string
   finishedAt: string
+  steps: RunStep[]
 }
 
 export interface EventField {
@@ -122,11 +155,13 @@ export interface SaveAutomation {
   scope: AutomationScope
   householdId: string | null
   name: string
-  trigger: FlowTrigger
-  condition: FlowCondition | null
-  actions: FlowAction[]
-  elseActions: FlowAction[]
+  graph: AutomationGraph
+  kind?: AutomationKind
+  allowMembersToRun?: boolean
+  allowGuests?: boolean
   confirmActions: boolean
+  /** The `updatedAt` the editor was loaded with: a later save is not overwritten (409 `concurrency.conflict`). */
+  expectedUpdatedAt?: string
 }
 
 const base = '/jarvis/api/v1/automations'

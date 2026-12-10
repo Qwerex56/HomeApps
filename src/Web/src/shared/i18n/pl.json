@@ -72,6 +72,9 @@
   "errors": {
     "unknown": "Coś poszło nie tak. Spróbuj ponownie.",
     "network": "Brak połączenia z serwerem.",
+    "concurrency": {
+      "conflict": "Dane zostały zmienione w międzyczasie. Odśwież stronę i spróbuj ponownie."
+    },
     "rate_limited": "Za dużo prób. Spróbuj ponownie za {seconds} s.",
     "auth": {
       "invalid_credentials": "Nieprawidłowy email lub hasło.",
@@ -1306,7 +1309,8 @@
       "Succeeded": "udany",
       "Failed": "nieudany",
       "Skipped": "pominięty",
-      "Rejected": "odrzucony"
+      "Rejected": "odrzucony",
+      "PartialFailure": "częściowo nieudany"
     },
     "name": "Nazwa",
     "when": "Gdy",
@@ -1361,6 +1365,7 @@
     "confirmTitle": "Zatwierdź akcje",
     "confirmText": "Ta automatyzacja będzie wykonywać bez pytania:",
     "confirmSave": "Zatwierdzam i zapisuję",
+    "conflict": "Ktoś zmienił tę automatyzację w międzyczasie. Zamknij edytor i otwórz ją ponownie, aby zobaczyć aktualną wersję.",
     "myAccountForbidden": "Akcje na „Moim koncie” działają tylko w automatyzacjach „dla siebie” zapisanych przez ich autora. Usuń je albo pozostałe akcje dotyczące domu.",
     "approve": "Zatwierdź",
     "reject": "Odrzuć",

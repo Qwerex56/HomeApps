@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<OwnConversation>();
         services.AddScoped<AutomationAccess>();
         services.AddScoped<ActionExecutor>();
+        services.AddScoped<Jarvis.Application.Automations.EvaluateGraph.GraphExecutor>();
         return services;
     }
 }

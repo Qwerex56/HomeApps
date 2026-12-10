@@ -54,6 +54,6 @@ internal sealed class AutomationEndpoints : IEndpoint
     }
 
     private static SaveAutomationCommand Save(Guid userId, Guid? id, SaveAutomationRequest body) => new(
-        userId, id, body.Scope, body.HouseholdId, body.Name, body.Trigger, body.Condition, body.Actions, body.ElseActions,
-        body.ConfirmActions);
+        userId, id, body.Scope, body.HouseholdId, body.Name, body.Graph, body.ConfirmActions, body.Kind, body.AllowMembersToRun,
+        body.AllowGuests, body.ExpectedUpdatedAt);
 }

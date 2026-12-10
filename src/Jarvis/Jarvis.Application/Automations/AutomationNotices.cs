@@ -28,4 +28,9 @@ internal static class AutomationNotices
     }
 
     public const int FlowDepthLimit = 3;
+
+    /// <summary>2.38: the events an automation announces when a run ends.</summary>
+    public const string RunSource = "automations";
+    public const string RunCompleted = "automation.run.completed";
+    public const string RunFailed = "automation.run.failed";
 }

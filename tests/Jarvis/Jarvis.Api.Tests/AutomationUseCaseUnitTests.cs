@@ -167,7 +167,7 @@ public sealed class AutomationUseCaseUnitTests : IDisposable
 
     private Task<Result<Jarvis.Application.Automations.AutomationView>> Save(Guid user, Guid? id, FlowAction action, bool confirm = false) =>
         _world.Saver().Handle(
-            new SaveAutomationCommand(user, id, "Household", _world.Home, "a", AutomationWorld.Temperature(), null, [action], [], confirm),
+            new SaveAutomationCommand(user, id, "Household", _world.Home, "a", AutomationGraph.FromFlow(AutomationWorld.Temperature(), null, new FlowActions([action], [])), confirm),
             CancellationToken.None);
 
     private Task<Result> Disable(DisableAutomationsCommand command) =>
