@@ -18,13 +18,14 @@ internal sealed class RunScheduledHandler(
         var automation = await automations.FindAsync(command.AutomationId, cancellationToken);
         var now = time.GetUtcNow();
         if (automation is not { Enabled: true, ApprovalStatus: ApprovalStatus.Approved, NextRunAt: { } due } || due > now
-            || automation.Graph.Schedule is not { } schedule)
+            || automation.Graph.Schedules() is not { Count: > 0 } triggers)
         {
             return Result.Ok();
         }
 
         var zone = await schedules.ZoneAsync(automation, cancellationToken);
-        var slot = schedule.LatestDue(due, now, zone);
+        var slots = triggers.Select(t => (t.Node.Id, At: t.Schedule.LatestDue(due, now, zone))).Where(s => s.At is not null).ToList();
+        var slot = slots.Max(s => s.At);
         automation.Reschedule(zone, now);
 
         // The slot is taken before anything is done: a restart in the middle of a run does not run it again (2.11).
@@ -44,7 +45,10 @@ internal sealed class RunScheduledHandler(
         var signal = new AutomationSignal(
             eventId, automation.Scope.ToString(), automation.HouseholdId,
             automation.Scope == EventScope.Account ? automation.AuthorUserId : null, AutomationNotices.RunSource, "schedule",
-            "Uruchomienie czasowe", nameof(EventVisibility.Member), false, at, null);
+            "Uruchomienie czasowe", nameof(EventVisibility.Member), false, at, null)
+        {
+            From = [.. slots.Select(s => s.Id)],
+        };
         var people = await runner.PeopleAsync(automation, graph, null, "schedule", cancellationToken);
         if (!GraphExecutor.HasWork(graph, signal, RunContext.Start(signal, zone, now, people).Scope))
         {

@@ -10,10 +10,11 @@ namespace Jarvis.Application.Automations.EvaluateGraph;
 /// another. A node that fails stops its own branch only; the rest goes on. Work goes through <see cref="ActionExecutor"/>,
 /// so every rule of the first version (gateway checks, ceilings, throttle, log) holds for each node.
 /// </summary>
-internal sealed class GraphExecutor(ActionExecutor actions, JarvisNode jarvis, TimeProvider time)
+internal sealed class GraphExecutor(ActionExecutor actions, JarvisNode jarvis, CallNode calls, TimeProvider time)
 {
     internal static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(15);
     internal static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(60);
+    internal static readonly TimeSpan SceneTimeout = TimeSpan.FromSeconds(120);
 
     private const string TooMuchData = "dane przebiegu przekraczają 64 KB.";
 
@@ -25,7 +26,7 @@ internal sealed class GraphExecutor(ActionExecutor actions, JarvisNode jarvis, T
     {
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(signal);
-        var taken = new HashSet<(string, string)> { (graph.TriggerNode?.Id ?? string.Empty, GraphEdge.Out) };
+        var taken = Start(graph, signal);
         foreach (var node in graph.Levels().SelectMany(l => l))
         {
             if (!graph.Edges.Any(e => e.To == node.Id && taken.Contains((e.From, e.FromPort))))
@@ -64,16 +65,19 @@ internal sealed class GraphExecutor(ActionExecutor actions, JarvisNode jarvis, T
 
     public async Task<GraphRunResult> RunAsync(
         Automation automation, AutomationGraph graph, AutomationSignal signal, HouseholdCeiling? ceiling, RunContext context,
-        CancellationToken cancellationToken, bool dryRun = false)
+        CancellationToken cancellationToken, bool dryRun = false,
+        Guid? runId = null, Guid? by = null, TimeSpan? atMost = null)
     {
         ArgumentNullException.ThrowIfNull(automation);
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(signal);
         ArgumentNullException.ThrowIfNull(context);
         var started = time.GetTimestamp();
+        var total = automation.Kind == AutomationKind.Scene ? SceneTimeout : TotalTimeout;
+        total = atMost < total ? atMost.Value : total;
         var results = new List<NodeExecutionResult>();
         var outputs = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        var taken = new HashSet<(string, string)> { (graph.TriggerNode?.Id ?? string.Empty, GraphEdge.Out) };
+        var taken = Start(graph, signal);
         foreach (var node in graph.Levels().SelectMany(l => l))
         {
             if (!graph.Edges.Any(e => e.To == node.Id && taken.Contains((e.From, e.FromPort))))
@@ -82,7 +86,7 @@ internal sealed class GraphExecutor(ActionExecutor actions, JarvisNode jarvis, T
             }
 
             var at = time.GetTimestamp();
-            var left = TotalTimeout - time.GetElapsedTime(started);
+            var left = total - time.GetElapsedTime(started);
             NodeExecutionResult result;
             try
             {
@@ -92,7 +96,7 @@ internal sealed class GraphExecutor(ActionExecutor actions, JarvisNode jarvis, T
                 }
                 else if (left <= TimeSpan.Zero)
                 {
-                    result = Failed(node, $"przekroczono limit czasu ({TotalTimeout.TotalSeconds:0} s).");
+                    result = Failed(node, $"przekroczono limit czasu ({total.TotalSeconds:0} s).");
                 }
                 else if (node.Type == GraphNode.Filter)
                 {
@@ -101,6 +105,12 @@ internal sealed class GraphExecutor(ActionExecutor actions, JarvisNode jarvis, T
                 else if (node.Type == GraphNode.Output)
                 {
                     result = Output(node, context, outputs);
+                }
+                else if (node.Type == GraphNode.AutomationCall)
+                {
+                    result = dryRun
+                        ? new NodeExecutionResult(node, AutomationRunStatus.Succeeded, ActionExecutor.DrySkip, null, TimeSpan.Zero, GraphEdge.Out, true)
+                        : await calls.RunAsync(automation, node, signal, context, runId!.Value, by, left, cancellationToken);
                 }
                 else if (node.Type == FlowAction.AskJarvis)
                 {
@@ -142,6 +152,10 @@ internal sealed class GraphExecutor(ActionExecutor actions, JarvisNode jarvis, T
 
         return Conclude(results, outputs);
     }
+
+    /// <summary>The ways out of the triggers that fired.</summary>
+    private static HashSet<(string, string)> Start(AutomationGraph graph, AutomationSignal signal) =>
+        [.. (signal.From ?? [graph.TriggerNode?.Id ?? string.Empty]).Select(id => (id, GraphEdge.Out))];
 
     private static Func<FlowRule, (JsonElement? Left, JsonElement Right)> Reader(AutomationSignal signal, ExpressionScope scope) =>
         rule => (

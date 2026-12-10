@@ -14,7 +14,7 @@ namespace Jarvis.Application.Automations;
 /// <summary>What every run does, whichever trigger started it: the rights of now, the nodes, the history and the news.</summary>
 internal sealed class AutomationRunner(
     IAutomationRepository automations, IHouseholdRoles roles, IAutomationTools tools, GraphExecutor executor, IEventBus bus,
-    ISender sender, AutomationSchedules schedules, TimeProvider time)
+    ISender sender, AutomationSchedules schedules, IUnitOfWork unitOfWork, TimeProvider time)
 {
     private const string RightsLost = "Osoba, z której prawami działa automatyzacja, nie ma już wymaganej roli w domu.";
 
@@ -24,6 +24,13 @@ internal sealed class AutomationRunner(
         if (automation.HouseholdId is not { } home)
         {
             return (null, true);
+        }
+
+        // 2.40: a household's scene was saved or approved by an admin, and stays one only while they are.
+        if (automation.Kind == AutomationKind.Scene)
+        {
+            var held = await roles.GetRoleAsync(home, automation.EffectiveUserId, cancellationToken);
+            return (held, held >= HouseholdRole.Admin);
         }
 
         var flow = automation.Actions;
@@ -40,10 +47,11 @@ internal sealed class AutomationRunner(
 
     /// <summary>The run is refused: the flow goes off and the admins hear why.</summary>
     public async Task<AutomationRun> RejectAsync(
-        Automation automation, AutomationSignal signal, Guid? by, string? via, CancellationToken cancellationToken)
+        Automation automation, AutomationSignal signal, Guid? by, string? via, CancellationToken cancellationToken,
+        Guid? parentRunId = null)
     {
         var (run, _) = await FinishAsync(
-            automation, signal, AutomationRunStatus.Rejected, null, RightsLost, time.GetUtcNow(), [], by, via, cancellationToken);
+            automation, signal, AutomationRunStatus.Rejected, null, RightsLost, time.GetUtcNow(), [], by, via, cancellationToken, parentRunId: parentRunId);
         await AutomationNotices.TellAsync(
             automation, "Automatyzacja wyłączona", $"{automation.Name}: {RightsLost}", roles, bus, cancellationToken);
         return run;
@@ -51,15 +59,28 @@ internal sealed class AutomationRunner(
 
     public async Task<(AutomationRun Run, GraphRunResult Result)> ExecuteAsync(
         Automation automation, AutomationGraph graph, AutomationSignal signal, HouseholdCeiling? ceiling, Guid? by, string? via,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid? parentRunId = null, TimeSpan? atMost = null)
     {
         var started = time.GetUtcNow();
         var people = await PeopleAsync(automation, graph, by, via, cancellationToken);
         var context = RunContext.Start(signal, await schedules.ZoneAsync(automation, cancellationToken), started, people);
-        var result = await executor.RunAsync(automation, graph, signal, ceiling, context, cancellationToken);
+        
+        // A scene's run is written down first, so that the runs it calls can point to it; cut off, it stays as failed.
+        AutomationRun? pending = null;
+        if (automation.Kind == AutomationKind.Scene)
+        {
+            pending = AutomationRun.Record(
+                automation.Id, signal.EventId, AutomationRunStatus.Failed, null, "Przebieg przerwany.", started, started,
+                triggeredByUserId: by, triggeredVia: via);
+            automations.AddRun(pending);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        var result = await executor.RunAsync(
+            automation, graph, signal, ceiling, context, cancellationToken, runId: pending?.Id, by: by, atMost: atMost);
         var (run, disabled) = await FinishAsync(
             automation, signal, result.Status, result.Summary, result.Error, started, result.Steps, by, via, cancellationToken, result.Outputs,
-            result.OnlyDailyLimit);
+            result.OnlyDailyLimit, parentRunId, pending);
         if (disabled)
         {
             await AutomationNotices.TellAsync(
@@ -72,12 +93,23 @@ internal sealed class AutomationRunner(
     private async Task<(AutomationRun Run, bool Disabled)> FinishAsync(
         Automation automation, AutomationSignal signal, AutomationRunStatus status, string? summary, string? error,
         DateTimeOffset started, IReadOnlyList<RunStepRecord> steps, Guid? by, string? via, CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, bool onlyDailyLimit = false)
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, bool onlyDailyLimit = false, Guid? parentRunId = null,
+        AutomationRun? pending = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var now = time.GetUtcNow();
-        var run = AutomationRun.Record(automation.Id, signal.EventId, status, summary, error, started, now, steps, by, via, outputs);
-        automations.AddRun(run);
+        var run = pending;
+        if (run is null)
+        {
+            run = AutomationRun.Record(
+                automation.Id, signal.EventId, status, summary, error, started, now, steps, by, via, outputs, parentRunId);
+            automations.AddRun(run);
+        }
+        else
+        {
+            run.Finish(status, summary, error, now, steps, outputs);
+        }
+
         var disabled = automation.Ran(status, error, now, onlyDailyLimit);
         await AnnounceAsync(automation, signal, status, now, cancellationToken);
         return (run, disabled);

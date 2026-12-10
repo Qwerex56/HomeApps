@@ -14,10 +14,11 @@ internal static class AutomationSummary
     private const int MaxPromptShown = 300;
     private const string More = "… (całość w panelu Automatyzacje)";
 
-    public static string Of(Automation automation)
+    public static string Of(Automation automation, IReadOnlyDictionary<Guid, string>? called = null)
     {
         var graph = automation.Graph;
-        var text = When(automation, graph);
+        var text = string.Join(" LUB ", graph.TriggerNodes()
+            .Select(t => When(automation, new AutomationGraph(graph.Version, [t], []))));
 
         foreach (var (_, condition) in graph.Conditions())
         {
@@ -26,7 +27,19 @@ internal static class AutomationSummary
         }
 
         var flow = graph.Actions();
-        text += $" → {string.Join("; ", flow.Then.Select(Describe))}";
+        if (automation.Kind == AutomationKind.Scene)
+        {
+            // The called automations by their own names: a block's label is whatever the author typed.
+            var names = graph.Levels().SelectMany(l => l).Where(n => n.Type == GraphNode.AutomationCall)
+                .Select(n => n.Config!.Value.Deserialize<AutomationCallConfig>(FlowDefinition.Json)!)
+                .Select(c => $"„{called?.GetValueOrDefault(c.AutomationId) ?? "?"}”{(c.Inputs is { ValueKind: JsonValueKind.Object } i ? $" ({i.GetRawText()})" : null)}");
+            text += $" → uruchom: {string.Join("; ", names)}";
+        }
+        else
+        {
+            text += $" → {string.Join("; ", flow.Then.Select(Describe))}";
+        }
+
         if (flow.Else.Count > 0)
         {
             text += $"; w przeciwnym razie: {string.Join("; ", flow.Else.Select(Describe))}";

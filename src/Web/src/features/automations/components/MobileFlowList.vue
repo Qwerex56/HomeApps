@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Select from 'primevue/select'
 import type { AutomationGraph, AutomationWarning, CatalogAction, GraphNode, RunStep } from '../api'
-import { ACTION_TYPES, childrenOf, FLOW_TYPES, MAX_NODES, portsOf, triggerOf, type Port, type StepType } from '../graph'
+import { ACTION_TYPES, childrenOf, FLOW_TYPES, MAX_NODES, portsOf, SCENE_TYPES, triggerOf, triggersOf, type Port, type StepType } from '../graph'
 import { useNodeTitle } from '../useNodeTitle'
 
 // A16: the same graph as a column of cards; branches and siblings are indented under their block.
@@ -14,10 +14,11 @@ const props = defineProps<{
   warnings?: AutomationWarning[]
   steps?: RunStep[] | null
   readonly?: boolean
+  scene?: boolean
 }>()
 const emit = defineEmits<{ select: [id: string]; add: [parent: string, port: Port, type: StepType] }>()
 const { t } = useI18n()
-const { title, detail } = useNodeTitle()
+const { title, detail, warning } = useNodeTitle()
 
 type Row =
   | { key: string; kind: 'node'; depth: number; node: GraphNode }
@@ -37,14 +38,13 @@ const rows = computed(() => {
       if (!props.readonly) out.push({ key: `${node.id}:${port}:add`, kind: 'add', depth: depth + 1, parent: node.id, port })
     }
   }
-  const trigger = triggerOf(props.graph)
-  if (trigger) walk(trigger, 0)
+  triggersOf(props.graph).forEach((trigger) => walk(trigger, 0))
   return out
 })
 
 const manual = computed(() => triggerOf(props.graph)?.type === 'trigger_manual')
 const types = computed(() =>
-  [...FLOW_TYPES, ...ACTION_TYPES]
+  [...FLOW_TYPES, ...(props.scene ? SCENE_TYPES : ACTION_TYPES)]
     .filter((type) => type !== 'output' || manual.value)
     .map((value) => ({ value, label: t(`automations.node.${value}`) })),
 )
@@ -73,9 +73,7 @@ const warningTest = (node: GraphNode) =>
           </template>
         </button>
         <p v-for="w in warningsOf(row.node.id)" :key="w.field" class="text-sm break-words text-orange-600 dark:text-orange-400" :data-test="warningTest(row.node)">
-          <i class="pi pi-exclamation-triangle mr-1" />{{
-            t('automations.fieldGone', { field: w.field, source: [w.source, w.sourceVersion].filter(Boolean).join(' ') })
-          }}
+          <i class="pi pi-exclamation-triangle mr-1" />{{ warning(w) }}
         </p>
       </template>
       <p v-else-if="row.kind === 'port'" class="text-sm font-semibold">{{ t(`automations.port.${row.port}`) }}:</p>

@@ -80,7 +80,7 @@ export interface RunResult {
 
 export interface GraphNode {
   id: string
-  type: 'trigger_event' | 'trigger_manual' | 'trigger_schedule' | 'condition' | 'filter' | 'mcp_tool' | 'notify' | 'webhook' | 'output' | 'ask_jarvis'
+  type: 'trigger_event' | 'trigger_manual' | 'trigger_schedule' | 'condition' | 'filter' | 'mcp_tool' | 'notify' | 'webhook' | 'output' | 'ask_jarvis' | 'automation_call'
   label?: string | null
   position: { x: number; y: number }
   config: Record<string, unknown>
@@ -91,6 +91,20 @@ export interface GraphEdge {
   from: string
   fromPort: 'out' | 'true' | 'false'
   to: string
+}
+
+/** automations 2.39: what an `automation_call` block of a scene holds. */
+export interface CallSettings {
+  automationId: string
+  inputs?: Record<string, unknown> | null
+}
+
+/** A manual automation a scene may run. */
+export interface CallableAutomation {
+  id: string
+  name: string
+  inputs: ManualInputParam[]
+  outputs: string[]
 }
 
 /** automations 2.1: a flow as a tree of nodes, run level by level from the trigger. */
@@ -130,6 +144,8 @@ export interface AutomationWarning {
   field: string
   source: string
   sourceVersion: string | null
+  /** In a scene: the called automation is gone, or `field` no longer fits its parameters. */
+  kind?: 'missing_automation' | 'parameter' | null
 }
 
 export type RunStatus = 'Succeeded' | 'Failed' | 'Skipped' | 'Rejected' | 'PartialFailure'
@@ -141,6 +157,9 @@ export interface RunStep {
   durationMs: number
   summary?: string | null
   error?: string | null
+  /** The run a scene's block started. */
+  childRunId?: string | null
+  childAutomationId?: string | null
 }
 
 export interface AutomationRun {
@@ -152,7 +171,11 @@ export interface AutomationRun {
   finishedAt: string
   steps: RunStep[]
   triggeredByUserId?: string | null
-  triggeredVia?: 'app' | 'jarvis' | 'schedule' | null
+  triggeredVia?: 'app' | 'jarvis' | 'schedule' | 'scene' | null
+  /** The scene's run this one belongs to, and the scene when the person sees it (2.42). */
+  parentRunId?: string | null
+  parentAutomationId?: string | null
+  parentName?: string | null
 }
 
 export interface EventField {
@@ -198,6 +221,7 @@ export interface CatalogAction {
 export interface AutomationCatalog {
   triggers: CatalogTrigger[]
   actions: CatalogAction[]
+  callableAutomations?: CallableAutomation[] | null
 }
 
 export interface ActionLogEntry {
@@ -251,7 +275,7 @@ const scoped = (householdId: string | null) => (householdId ? { householdId } : 
 export const automationKeys = {
   all: ['automations'] as const,
   list: (householdId: string | null) => ['automations', 'list', householdId] as const,
-  catalog: (householdId: string | null) => ['automations', 'catalog', householdId] as const,
+  catalog: (householdId: string | null, kind: AutomationKind = 'Automation') => ['automations', 'catalog', householdId, kind] as const,
   runs: (id: string) => ['automations', 'runs', id] as const,
   log: (householdId: string | null) => ['automations', 'log', householdId] as const,
 }
@@ -260,8 +284,9 @@ export const automationsApi = {
   async list(householdId: string | null) {
     return (await http.get<Automation[]>(base, { params: scoped(householdId) })).data
   },
-  async catalog(householdId: string | null) {
-    return (await http.get<AutomationCatalog>(`${base}/catalog`, { params: scoped(householdId) })).data
+  async catalog(householdId: string | null, kind: AutomationKind = 'Automation') {
+    const params = { ...scoped(householdId), kind: kind.toLowerCase() }
+    return (await http.get<AutomationCatalog>(`${base}/catalog`, { params })).data
   },
   async create(body: SaveAutomation) {
     return (await http.post<Automation>(base, body)).data

@@ -10,24 +10,41 @@ namespace Jarvis.Application.Automations;
 /// </summary>
 internal static partial class AutomationWarnings
 {
-    public static IReadOnlyList<AutomationWarning> Of(AutomationGraph graph, IReadOnlyList<KnownTrigger> known)
+    public static IReadOnlyList<AutomationWarning> Of(AutomationGraph graph, IReadOnlyList<KnownTrigger> known) =>
+        [.. Branches(graph).SelectMany(branch =>
+        {
+            var trigger = branch.Trigger!;
+            var source = known.FirstOrDefault(k => k.Source == trigger.Source && k.EventType == trigger.EventType && k.DeviceId == trigger.DeviceId);
+            return source is null || source.Fields.Count == 0
+                ? []
+                : References(branch)
+                    .Where(r => !Has(source.Fields, r.Field))
+                    .Distinct()
+                    .Select(r => new AutomationWarning(r.NodeId, r.Field, source.SourceName, source.SourceVersion));
+        })];
+
+    /// <summary>Whether any block names a field of the event it hangs under.</summary>
+    public static bool NamesFields(AutomationGraph graph) => Branches(graph).Any(b => References(b).Any());
+
+    /// <summary>Each event trigger with what hangs under it: a scene may have several (2.39).</summary>
+    private static IEnumerable<AutomationGraph> Branches(AutomationGraph graph) => graph.EventTriggers().Select(t =>
     {
-        if (graph.Trigger is not { } trigger)
+        var reached = new HashSet<string>(StringComparer.Ordinal) { t.Node.Id };
+        var frontier = reached.ToList();
+        while (frontier.Count > 0)
         {
-            return [];
+            frontier = [.. graph.Edges.Where(e => frontier.Contains(e.From)).Select(e => e.To).Where(reached.Add)];
         }
 
-        var source = known.FirstOrDefault(k => k.Source == trigger.Source && k.EventType == trigger.EventType && k.DeviceId == trigger.DeviceId);
-        if (source is null || source.Fields.Count == 0)
-        {
-            return [];
-        }
+        return new AutomationGraph(
+            graph.Version, [.. graph.Nodes.Where(n => reached.Contains(n.Id))], [.. graph.Edges.Where(e => reached.Contains(e.From))]);
+    });
 
-        return [.. References(graph)
-            .Where(r => !Has(source.Fields, r.Field))
-            .Distinct()
-            .Select(r => new AutomationWarning(r.NodeId, r.Field, source.SourceName, source.SourceVersion))];
-    }
+    /// <summary>automations §4: what a scene calls was deleted or asks for other parameters now.</summary>
+    public static IReadOnlyList<AutomationWarning> OfScene(AutomationGraph graph, IReadOnlyDictionary<Guid, Automation> found) =>
+        [.. graph.Calls().SelectMany(c => found.GetValueOrDefault(c.Call.AutomationId) is { } child && child.Graph.Manual is { } manual
+            ? SceneParameters.Problems(manual, c.Call).Select(name => new AutomationWarning(c.Node.Id, name, child.Name, null, "parameter"))
+            : [new AutomationWarning(c.Node.Id, string.Empty, c.Node.Label ?? c.Node.Id, null, "missing_automation")])];
 
     public static IEnumerable<(string NodeId, string Field)> References(AutomationGraph graph)
     {

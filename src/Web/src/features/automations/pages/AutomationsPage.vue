@@ -7,12 +7,13 @@ import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
+import SelectButton from 'primevue/selectbutton'
 import Skeleton from 'primevue/skeleton'
 import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
 import { useSessionStore } from '@/features/auth/session'
 import { householdKeys, householdsApi, type Household, type HouseholdPermissions } from '@/features/households/api'
-import { automationKeys, automationsApi, type Automation, type AutomationGraph, type AutomationRun } from '../api'
+import { automationKeys, automationsApi, type Automation, type AutomationGraph, type AutomationKind, type AutomationRun } from '../api'
 import { TEMPLATES, templateGraph, type TemplateKey } from '../templates'
 import AutomationCard from '../components/AutomationCard.vue'
 import FlowEditor from '../components/FlowEditor.vue'
@@ -40,9 +41,19 @@ const { data: automations, error, isPending } = useQuery({
   queryFn: () => automationsApi.list(householdId.value),
   enabled: allowed,
 })
+const tab = ref<AutomationKind>('Automation')
+const tabs = computed(() => [
+  { value: 'Automation' as const, label: t('automations.title') },
+  { value: 'Scene' as const, label: t('automations.scenes') },
+])
+const kindOf = (automation: Automation) => automation.kind ?? 'Automation'
+const listed = computed(() => (automations.value ?? []).filter((a) => kindOf(a) === tab.value))
+const names = computed(() => Object.fromEntries((automations.value ?? []).map((a) => [a.id, a.name])))
+const reachable = computed(() => (automations.value ?? []).filter((a) => !guest.value && (a.canEdit || a.canRun)).map((a) => a.id))
+
 const catalog = useQuery({
-  queryKey: computed(() => automationKeys.catalog(householdId.value)),
-  queryFn: () => automationsApi.catalog(householdId.value),
+  queryKey: computed(() => automationKeys.catalog(householdId.value, tab.value)),
+  queryFn: () => automationsApi.catalog(householdId.value, tab.value),
   enabled: manages,
 })
 const members = useQuery({
@@ -150,6 +161,10 @@ async function reload() {
   else close()
 }
 
+function openOther(id: string) {
+  history.value = automations.value?.find((a) => a.id === id) ?? null
+}
+
 function showRun(run: AutomationRun) {
   const automation = history.value!
   history.value = null
@@ -167,24 +182,26 @@ async function saved() {
   <div v-else class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-xl font-semibold">{{ t('automations.title') }}</h2>
-      <Button v-if="!guest" :label="t('automations.new')" icon="pi pi-plus" :disabled="!catalog.data.value" @click="openNew()" />
+      <Button v-if="!guest" :label="t(tab === 'Scene' ? 'automations.newScene' : 'automations.new')" icon="pi pi-plus" :disabled="!catalog.data.value" @click="openNew()" />
     </div>
+    <SelectButton v-model="tab" :options="tabs" option-label="label" option-value="value" :allow-empty="false" class="self-start" data-test="tabs" />
     <p v-if="household && !guest && !can?.edit" class="text-sm text-muted-color">{{ t('automations.memberHint') }}</p>
     <Message v-if="catalog.error.value" severity="error" :closable="false">{{ errorMessage(toProblem(catalog.error.value)) }}</Message>
 
     <Message v-if="error" severity="error" :closable="false">{{ errorMessage(toProblem(error)) }}</Message>
     <Skeleton v-else-if="isPending" height="5rem" />
-    <div v-else-if="!automations?.length" class="flex flex-col gap-2">
-      <p class="text-muted-color">{{ t('automations.empty') }}</p>
-      <div v-if="!guest && catalog.data.value" class="flex flex-wrap gap-2">
+    <div v-else-if="!listed.length" class="flex flex-col gap-2">
+      <p class="text-muted-color">{{ t(tab === 'Scene' ? 'automations.emptyScenes' : 'automations.empty') }}</p>
+      <div v-if="!guest && tab === 'Automation' && catalog.data.value" class="flex flex-wrap gap-2">
         <Button v-for="key in TEMPLATES" :key="key" :label="t(`automations.template.${key}`)" :data-template="key" outlined size="small" @click="openNew(key)" />
       </div>
     </div>
     <template v-else>
       <AutomationCard
-        v-for="automation in automations"
+        v-for="automation in listed"
         :key="automation.id"
         :automation="automation"
+        :names="names"
         :can-history="canHistory(automation)"
         @run="running = automation"
         :can-decide="canDecide"
@@ -201,7 +218,7 @@ async function saved() {
     <Dialog
       :visible="editing !== undefined"
       modal
-      :header="shown ? t('automations.history') : editing ? t('automations.edit') : t('automations.new')"
+      :header="shown ? t('automations.history') : editing ? t('automations.edit') : t(tab === 'Scene' ? 'automations.newScene' : 'automations.new')"
       class="!m-0 h-dvh !max-h-dvh w-screen !rounded-none"
       content-class="h-full"
       @update:visible="askClose"
@@ -211,6 +228,7 @@ async function saved() {
         :key="opened"
         :catalog="catalog.data.value"
         :automation="editing"
+        :kind="tab"
         :template="template"
         :run="shown"
         :household-id="householdId"
@@ -226,7 +244,7 @@ async function saved() {
         @reload="reload"
       />
     </Dialog>
-    <RunHistoryDialog v-if="history" :automation="history" :people="people" @close="history = null" @show="showRun" />
+    <RunHistoryDialog v-if="history" :automation="history" :key="history.id" :people="people" :reachable="reachable" @close="history = null" @show="showRun" @open="openOther" />
     <RunInputsDialog
       v-if="running"
       :key="running.id"

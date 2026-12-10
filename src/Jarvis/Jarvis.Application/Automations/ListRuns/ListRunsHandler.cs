@@ -29,12 +29,27 @@ internal sealed class ListRunsHandler(AutomationAccess access, IAutomationReposi
         }
 
         var runs = await automations.ListRunsAsync(query.AutomationId, Math.Clamp(query.Limit ?? 50, 1, 200), cancellationToken);
+        // 2.42: which scene a run came from; named only to those whose list shows that scene.
+        var scenes = new Dictionary<Guid, Automation>();
+        var parents = await automations.ListRunsByIdAsync(
+            [.. runs.Where(r => r.ParentRunId is not null).Select(r => r.ParentRunId!.Value).Distinct()], cancellationToken);
+        foreach (var scene in await automations.ListByIdAsync([.. parents.Select(p => p.AutomationId).Distinct()], cancellationToken))
+        {
+            if (AutomationPermissions.IsListed(scene, query.UserId, role))
+            {
+                scenes[scene.Id] = scene;
+            }
+        }
+
+        var from = parents.ToDictionary(p => p.Id, p => scenes.GetValueOrDefault(p.AutomationId));
         return runs.Select(r =>
         {
             var steps = r.StepsJson is null ? [] : JsonSerializer.Deserialize<List<RunStepRecord>>(r.StepsJson, FlowDefinition.Json)!;
             return new AutomationRunView(
                 r.Id, r.Status.ToString(), canEdit ? r.Summary : null, r.Error, r.StartedAt, r.FinishedAt,
-                canEdit ? steps : [.. steps.Select(s => s with { Summary = null })], r.TriggeredByUserId, r.TriggeredVia);
+                canEdit ? steps : [.. steps.Select(s => s with { Summary = null })], r.TriggeredByUserId, r.TriggeredVia, r.ParentRunId,
+                r.ParentRunId is { } parent ? from.GetValueOrDefault(parent)?.Id : null,
+                r.ParentRunId is { } named ? from.GetValueOrDefault(named)?.Name : null);
         }).ToList();
     }
 }

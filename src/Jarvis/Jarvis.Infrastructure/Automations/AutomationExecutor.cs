@@ -1,9 +1,13 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using FluentResults;
+using Jarvis.Application.Abstractions;
 using Jarvis.Application.Automations;
+using Jarvis.Application.Automations.RunChild;
 using Jarvis.Application.Automations.EvaluateEvent;
 using Jarvis.Application.Automations.RunManual;
 using Jarvis.Application.Automations.RunScheduled;
+using Jarvis.Domain.Automations;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -14,7 +18,7 @@ namespace Jarvis.Infrastructure.Automations;
 /// Runs the automations an event concerns, each in a scope and transaction of its own and one event at a time per
 /// automation, so the compared value and the run are saved together before the next event is looked at.
 /// </summary>
-public sealed partial class AutomationExecutor(IServiceScopeFactory scopes, ILogger<AutomationExecutor> logger)
+public sealed partial class AutomationExecutor(IServiceScopeFactory scopes, ILogger<AutomationExecutor> logger) : IAutomationCalls
 {
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _gates = new();
 
@@ -41,6 +45,30 @@ public sealed partial class AutomationExecutor(IServiceScopeFactory scopes, ILog
             await using var scope = scopes.CreateAsyncScope();
             // Past the gate the run is carried out and saved even if the caller goes away.
             return await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, CancellationToken.None);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>A scene's call takes the called automation's turn like any other run of it.</summary>
+    public async Task<ChildRunResult> RunChildAsync(RunChildCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var gate = _gates.GetOrAdd(command.AutomationId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, CancellationToken.None);
+            return result.Value;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The scene goes on: its other branches have nothing to do with this one.
+            LogNotRun(command.AutomationId, command.ParentRunId, exception);
+            return new ChildRunResult(null, AutomationRunStatus.Failed, new Dictionary<string, JsonElement>(), "automatyzacja nie mogła się wykonać.");
         }
         finally
         {

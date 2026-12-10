@@ -10,6 +10,7 @@ import type {
   AutomationCatalog,
   AutomationGraph,
   AutomationWarning,
+  CallSettings,
   Edge,
   FlowAction,
   FlowCondition,
@@ -22,11 +23,13 @@ import type {
   ScheduleSettings,
 } from '../api'
 import { actionOf, COMPARISONS, configOf, ruleValue } from '../flow'
-import { catalogTrigger, isTrigger, triggerOf, typedRules } from '../graph'
+import { catalogTrigger, isTrigger, rootOf, triggersOf, typedRules } from '../graph'
+import { useNodeTitle } from '../useNodeTitle'
 import ActionEditor from './ActionEditor.vue'
 import DataTreePicker from './DataTreePicker.vue'
 import JarvisFields from './JarvisFields.vue'
 import ManualTriggerFields from './ManualTriggerFields.vue'
+import SceneCallFields from './SceneCallFields.vue'
 import ScheduleFields from './ScheduleFields.vue'
 
 // The settings of one block, with the data it may use below.
@@ -53,9 +56,13 @@ const emit = defineEmits<{
   'update:allowGuests': [value: boolean]
 }>()
 const { t } = useI18n()
+const { warning } = useNodeTitle()
+// A scene's trigger may go while another is left.
+const removable = computed(() => isTrigger(props.node) && triggersOf(props.graph).length > 1)
 
 const config = computed(() => props.node.config as Record<string, unknown>)
-const manual = computed(() => triggerOf(props.graph)?.type === 'trigger_manual')
+const root = computed(() => rootOf(props.graph, props.node.id))
+const manual = computed(() => root.value?.type === 'trigger_manual')
 const set = (patch: Record<string, unknown>) => emit('update', { ...props.node, config: { ...config.value, ...patch } })
 
 const key = (trigger: { source?: unknown; eventType?: unknown; deviceId?: unknown }) =>
@@ -63,11 +70,11 @@ const key = (trigger: { source?: unknown; eventType?: unknown; deviceId?: unknow
 const triggers = computed(() => props.catalog.triggers.map((c) => ({ value: key(c), label: `${c.sourceName} → ${c.title}` })))
 const event = computed(() => config.value as unknown as FlowTrigger)
 const fields = computed(() => {
-  const trigger = triggerOf(props.graph)
+  const trigger = root.value
   if (trigger?.type === 'trigger_manual') {
     return ((trigger.config.inputs as ManualInputParam[] | undefined) ?? []).filter((i) => i.name).map((i) => ({ value: i.name, label: i.label || i.name }))
   }
-  return (catalogTrigger(props.graph, props.catalog)?.fields ?? []).map((f) => ({ value: f.name, label: f.title }))
+  return (catalogTrigger(props.graph, props.catalog, trigger)?.fields ?? []).map((f) => ({ value: f.name, label: f.title }))
 })
 
 function pickTrigger(value: string) {
@@ -126,7 +133,7 @@ function insert(expression: string) {
   <div class="flex flex-col gap-3" data-test="inspector">
     <Message v-for="message in errors" :key="message" severity="error" :closable="false">{{ message }}</Message>
     <Message v-for="w in warnings" :key="w.field" severity="warn" :closable="false">
-      {{ t('automations.fieldGone', { field: w.field, source: [w.source, w.sourceVersion].filter(Boolean).join(' ') }) }}
+      {{ warning(w) }}
     </Message>
     <div class="flex flex-col gap-2" @focusin="remember">
       <InputText
@@ -228,6 +235,14 @@ function insert(expression: string) {
         <Button :label="t('automations.addRule')" icon="pi pi-plus" text class="self-start" @click="set({ rules: [...condition.rules, { field: '', cmp: 'eq', value: '' }] })" />
       </template>
 
+      <SceneCallFields
+        v-else-if="node.type === 'automation_call'"
+        :model-value="config as unknown as CallSettings"
+        :callable="catalog.callableAutomations ?? []"
+        @update:model-value="(call: CallSettings, name?: string) => emit('update', { ...node, label: name ?? node.label, config: { ...call } })"
+        @remove="emit('remove')"
+      />
+
       <JarvisFields
         v-else-if="node.type === 'ask_jarvis'"
         :key="node.id"
@@ -249,7 +264,7 @@ function insert(expression: string) {
         @update:model-value="setAction"
         @remove="emit('remove')"
       />
-      <Button v-if="node.type === 'condition'" :label="t('automations.removeBlock')" icon="pi pi-trash" text severity="danger" class="self-start" @click="emit('remove')" />
+      <Button v-if="node.type === 'condition' || removable" :label="t('automations.removeBlock')" icon="pi pi-trash" text severity="danger" class="self-start" @click="emit('remove')" />
     </div>
     <DataTreePicker
       v-if="!isTrigger(node)"

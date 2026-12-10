@@ -4,13 +4,14 @@ using HomeApps.BuildingBlocks.Application.Messaging;
 using HomeApps.Contracts.Households;
 using Jarvis.Application.Abstractions;
 using Jarvis.Application.Gateway;
+using Jarvis.Domain.Automations;
 using Jarvis.Domain.Events;
 
 namespace Jarvis.Application.Automations.GetCatalog;
 
 internal sealed class GetCatalogHandler(
     AutomationAccess access, IAutomationTools tools, ITriggerSources sources, IHouseholdCeilings ceilings,
-    ICatalogSampleRepository samples)
+    ICatalogSampleRepository samples, IAutomationRepository automations)
     : IQueryHandler<GetCatalogQuery, AutomationCatalogView>
 {
     private const string Household = "Household";
@@ -105,7 +106,28 @@ internal sealed class GetCatalogHandler(
                 tool.OutputSchema, tool.SourceVersion, sample));
         }
 
-        return new AutomationCatalogView(triggers, actions);
+        return new AutomationCatalogView(
+            triggers, actions,
+            string.Equals(query.Kind, nameof(AutomationKind.Scene), StringComparison.OrdinalIgnoreCase)
+                ? await CallableAsync(query, role, cancellationToken)
+                : null);
+    }
+
+    private async Task<IReadOnlyList<CallableAutomation>> CallableAsync(
+        GetCatalogQuery query, HouseholdRole? role, CancellationToken cancellationToken)
+    {
+        var found = query.HouseholdId is { } household
+            ? await automations.ListForHouseholdAsync(household, cancellationToken)
+            : await automations.ListForAccountAsync(query.UserId, cancellationToken);
+        return
+        [
+            .. found.Where(a => a.Kind == AutomationKind.Automation && a.Graph.Manual is not null
+                    && AutomationPermissions.IsListed(a, query.UserId, role) && (!a.AuthorOnlyRun || a.AuthorUserId == query.UserId))
+                .Select(a => new CallableAutomation(
+                    a.Id, a.Name, a.Graph.Manual!.Inputs ?? [],
+                    [.. a.Graph.Nodes.Where(n => n.Type == GraphNode.Output && n.Config is not null)
+                        .SelectMany(n => n.Config!.Value.Deserialize<OutputConfig>(FlowDefinition.Json)!.Values.Keys).Distinct()])),
+        ];
     }
 
     private static CatalogTrigger Core(string source, string name, string type, string title) =>

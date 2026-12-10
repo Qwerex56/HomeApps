@@ -6,6 +6,8 @@ public interface IAutomationRepository
 {
     Task<Automation?> FindAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Automation>> ListByIdAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     /// <summary>The household's automations, newest first.</summary>
     Task<IReadOnlyList<Automation>> ListForHouseholdAsync(Guid householdId, CancellationToken cancellationToken);
 
@@ -27,6 +29,8 @@ public interface IAutomationRepository
     Task<bool> HasRunAsync(Guid automationId, Guid triggerEventId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<AutomationRun>> ListRunsAsync(Guid automationId, int limit, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AutomationRun>> ListRunsByIdAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken);
 
     /// <summary>The newest run of each of the automations that has one.</summary>
     Task<IReadOnlyList<AutomationRun>> ListLastRunsAsync(IReadOnlyCollection<Guid> automationIds, CancellationToken cancellationToken);

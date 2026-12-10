@@ -50,7 +50,9 @@ public sealed class AutomationGraphUnitTests : IDisposable
         var big = graph with { Nodes = [.. graph.Nodes, .. Enumerable.Range(0, 30).Select(i => graph.Nodes[1] with { Id = $"n{i}" })] };
 
         Assert.Equal("second", Assert.Single(GraphValidator.Validate(two)).NodeId);
-        Assert.Empty(GraphValidator.Validate(two, AutomationKind.Scene));
+        // A scene runs automations rather than tools (2.39); several triggers are fine there.
+        var call = graph.Nodes[1] with { Type = GraphNode.AutomationCall, Config = System.Text.Json.JsonElement.Parse($$"""{"automationId":"{{Guid.NewGuid()}}"}""") };
+        Assert.Empty(GraphValidator.Validate(two with { Nodes = [two.Nodes[0], call, two.Nodes[2]] }, AutomationKind.Scene));
         Assert.Contains(GraphValidator.Validate(twice), e => e.NodeId == "then_1");
         Assert.Contains(GraphValidator.Validate(loop), e => e.NodeId is "a" or "b");
         Assert.Single(GraphValidator.Validate(big));

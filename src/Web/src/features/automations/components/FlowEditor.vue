@@ -14,13 +14,15 @@ import {
   type Automation,
   type AutomationCatalog,
   type AutomationGraph,
+  type AutomationKind,
+  type CallableAutomation,
   type AutomationRun,
   type GraphNode,
   type RunResult,
   type SaveAutomation,
 } from '../api'
 import { describeAction, MY_ACCOUNT, needsConfirmation } from '../flow'
-import { actionsOf, addNode, connect, emptyGraph, isGraphDone, MAX_NODES, removeNode, triggerOf, typedRules, updateNode, type Port, type StepType } from '../graph'
+import { actionsOf, addNode, addTrigger, connect, emptyGraph, emptyScene, isGraphDone, isTrigger, MAX_NODES, removeNode, triggerConfig, triggerOf, triggersOf, typedRules, updateNode, type Port, type StepType } from '../graph'
 import { useNodeTitle } from '../useNodeTitle'
 import { useWide } from '../useWide'
 import ApprovalConfirmDialog from './ApprovalConfirmDialog.vue'
@@ -39,6 +41,8 @@ const props = defineProps<{
   householdId: string | null
   people: { userId: string; name: string }[]
   me: string
+  /** What a new one is; a saved one keeps its own. */
+  kind?: AutomationKind
   /** Only an admin of the household says who else may run a manual automation. */
   isAdmin?: boolean
   /** A new automation started from a template. */
@@ -52,10 +56,12 @@ const { title } = useNodeTitle()
 const wide = useWide()
 
 const scope = props.householdId ? 'Household' : 'Account'
+const kind = props.automation?.kind ?? props.kind ?? 'Automation'
+const scene = kind === 'Scene'
 const copy = <T,>(value: T) => JSON.parse(JSON.stringify(value)) as T
 
 // The editor works on its own copy; it is created anew for every automation.
-const graph = ref<AutomationGraph>(copy(props.automation?.graph ?? props.template?.graph ?? emptyGraph(scope, props.me)))
+const graph = ref<AutomationGraph>(copy(props.automation?.graph ?? props.template?.graph ?? (scene ? emptyScene(scope) : emptyGraph(scope, props.me))))
 const name = ref(props.automation?.name ?? props.template?.name ?? '')
 const adminOnlyRun = ref(props.automation ? props.automation.allowMembersToRun === false : false)
 const allowGuests = ref(props.automation?.allowGuests ?? false)
@@ -104,12 +110,37 @@ function add(parent: string, port: Port, type: StepType) {
 const parent = computed(() => selected.value ?? trigger.value)
 
 function setTrigger(type: GraphNode['type']) {
-  const node = trigger.value
+  const node = selected.value && isTrigger(selected.value) ? selected.value : trigger.value
   selectedId.value = node.id
   if (node.type === type) return
-  const config =
-    type === 'trigger_manual' ? { scope, inputs: [] } : type === 'trigger_schedule' ? { scope, mode: 'daily', time: '08:00' } : { scope, source: '', eventType: '' }
-  change(updateNode(graph.value, { ...node, type, config }))
+  const other = scene && type === 'trigger_manual' ? triggersOf(graph.value).find((n) => n.type === type) : undefined
+  if (other) {
+    selectedId.value = other.id
+    return
+  }
+  change(updateNode(graph.value, { ...node, type, config: triggerConfig(type, scope) }))
+}
+
+/** The palette of a scene adds a trigger; of an automation it changes the one it has. A scene has one button at most. */
+function pickTrigger(type: GraphNode['type']) {
+  if (!scene) return setTrigger(type)
+  const manualOne = triggersOf(graph.value).find((n) => n.type === 'trigger_manual')
+  if (type === 'trigger_manual' && manualOne) {
+    selectedId.value = manualOne.id
+    return
+  }
+  if (graph.value.nodes.length >= MAX_NODES) return
+  const added = addTrigger(graph.value, type, scope)
+  change(added.graph)
+  selectedId.value = added.id
+}
+
+function addCall(automation: CallableAutomation, port: Port) {
+  if (graph.value.nodes.length >= MAX_NODES) return
+  const added = addNode(graph.value, parent.value.id, port, 'automation_call', props.me)
+  const node = added.graph.nodes.find((n) => n.id === added.id)!
+  change(updateNode(added.graph, { ...node, label: automation.name, config: { automationId: automation.id, inputs: {} } }))
+  selectedId.value = added.id
 }
 
 function move(id: string, position: { x: number; y: number }) {
@@ -130,7 +161,7 @@ function remove(id: string) {
 /** The graph as it is saved: the trigger says whose flow it is. */
 function current(): AutomationGraph {
   const typed = graph.value.nodes.reduce((next, node) => updateNode(next, typedRules(node)), graph.value)
-  return updateNode(typed, { ...trigger.value, config: { ...trigger.value.config, scope } })
+  return triggersOf(typed).reduce((next, node) => updateNode(next, { ...node, config: { ...node.config, scope } }), typed)
 }
 
 function body(confirmActions: boolean): SaveAutomation {
@@ -139,7 +170,7 @@ function body(confirmActions: boolean): SaveAutomation {
     householdId: props.householdId,
     name: name.value.trim(),
     graph: current(),
-    kind: props.automation?.kind,
+    kind,
     allowMembersToRun: !adminOnlyRun.value,
     allowGuests: allowGuests.value,
     confirmActions,
@@ -194,7 +225,7 @@ async function tryOut(request: { sampleEventId?: string; inputs?: Record<string,
       automationId: props.automation?.id,
       householdId: props.householdId,
       scope,
-      kind: props.automation?.kind,
+      kind,
       graph: current(),
       ...request,
     })
@@ -250,7 +281,7 @@ const runnable = computed(() => !!props.automation?.canRun && props.automation.e
     </template>
 
     <div v-if="wide" class="flex min-h-96 flex-1 gap-3">
-      <NodePalette v-if="!run" class="w-48 shrink-0 overflow-y-auto" :parent="parent" :manual="manual" :full="graph.nodes.length >= MAX_NODES" @add="(type, port) => add(parent.id, port, type)" @trigger="setTrigger" />
+      <NodePalette v-if="!run" class="w-48 shrink-0 overflow-y-auto" :parent="parent" :manual="manual" :full="graph.nodes.length >= MAX_NODES" :scene="scene" :callable="catalog.callableAutomations ?? []" @add="(type, port) => add(parent.id, port, type)" @call="addCall" @trigger="pickTrigger" />
       <div class="min-w-0 flex-1 rounded-md border border-surface-200 dark:border-surface-700">
         <FlowCanvas
           :graph="graph"
@@ -297,9 +328,22 @@ const runnable = computed(() => !!props.automation?.canRun && props.automation.e
         :warnings="automation?.warnings"
         :steps="steps"
         :readonly="!!run"
+        :scene="scene"
         @select="(id: string) => !run && (selectedId = id)"
         @add="add"
       />
+      <div v-if="scene && !run" class="mt-3 flex flex-wrap gap-2">
+        <Button
+          v-for="type in (['trigger_event', 'trigger_manual', 'trigger_schedule'] as const)"
+          :key="type"
+          :label="t(`automations.node.${type}`)"
+          :data-add-trigger="type"
+          icon="pi pi-plus"
+          size="small"
+          outlined
+          @click="pickTrigger(type)"
+        />
+      </div>
     </div>
 
     <ul v-if="problems.length" class="text-sm text-red-600 dark:text-red-400" data-test="problems">

@@ -92,7 +92,7 @@ public sealed class AutomationUseCaseUnitTests : IDisposable
         sources.Devices.Add(new DeviceTriggers(Guid.NewGuid(), "Station", [new EventField("temperature", "T", "number")], ["button"]));
         sources.Addons.Add(new AddonEventType("notes", "Notes", "Household", "added", "Added", []));
         sources.Addons.Add(new AddonEventType("diary", "Diary", "User", "written", "Written", []));
-        var handler = new GetCatalogHandler(_world.Access, _world.Tools, sources, _world.Ceilings, new FakeCatalogSampleRepository());
+        var handler = new GetCatalogHandler(_world.Access, _world.Tools, sources, _world.Ceilings, new FakeCatalogSampleRepository(), _world.Automations);
 
         var member = (await handler.Handle(new GetCatalogQuery(_world.Member, _world.Home), CancellationToken.None)).Value;
         var admin = (await handler.Handle(new GetCatalogQuery(_world.Admin, _world.Home), CancellationToken.None)).Value;

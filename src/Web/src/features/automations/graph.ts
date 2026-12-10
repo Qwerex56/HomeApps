@@ -4,10 +4,11 @@ import { actionOf, areInputsComplete, areRulesDone, graphOf, isActionDone, isSch
 // automations 2.1, 2.2: what the canvas and the card list do to a graph. Every change gives a new graph.
 
 export type Port = GraphEdge['fromPort']
-export type StepType = 'condition' | 'filter' | 'mcp_tool' | 'notify' | 'webhook' | 'output' | 'ask_jarvis'
+export type StepType = 'condition' | 'filter' | 'mcp_tool' | 'notify' | 'webhook' | 'output' | 'ask_jarvis' | 'automation_call'
 
 export const FLOW_TYPES: StepType[] = ['condition', 'filter']
 export const ACTION_TYPES: StepType[] = ['mcp_tool', 'ask_jarvis', 'notify', 'webhook', 'output']
+export const SCENE_TYPES: StepType[] = ['automation_call']
 export const MAX_NODES = 30
 
 const COLUMN = 280
@@ -15,6 +16,12 @@ const ROW = 120
 
 export const isTrigger = (node: Pick<GraphNode, 'type'>) => node.type.startsWith('trigger_')
 export const triggerOf = (graph: AutomationGraph) => graph.nodes.find(isTrigger)
+export const triggersOf = (graph: AutomationGraph) => graph.nodes.filter(isTrigger)
+/** The trigger a block hangs under: a scene may have several. */
+export const rootOf = (graph: AutomationGraph, id: string) => {
+  const top = ancestorsOf(graph, id)[0] ?? graph.nodes.find((n) => n.id === id)
+  return top && isTrigger(top) ? top : triggerOf(graph)
+}
 export const groupOf = (type: GraphNode['type']) =>
   type.startsWith('trigger_') ? 'trigger' : type === 'condition' || type === 'filter' ? 'flow' : 'action'
 
@@ -28,7 +35,33 @@ export function emptyGraph(scope: 'Household' | 'Account', me: string): Automati
   })
 }
 
+/** A scene to start from: a button and one automation to run. */
+export function emptyScene(scope: 'Household' | 'Account'): AutomationGraph {
+  return {
+    version: 2,
+    nodes: [
+      { id: 'trigger', type: 'trigger_manual', position: { x: 80, y: 80 }, config: { scope, inputs: [] } },
+      { id: 'call_1', type: 'automation_call', position: { x: 80 + COLUMN, y: 80 }, config: { automationId: '', inputs: {} } },
+    ],
+    edges: [{ id: 'e_call_1', from: 'trigger', fromPort: 'out', to: 'call_1' }],
+  }
+}
+
+export function triggerConfig(type: GraphNode['type'], scope: 'Household' | 'Account'): Record<string, unknown> {
+  if (type === 'trigger_manual') return { scope, inputs: [] }
+  if (type === 'trigger_schedule') return { scope, mode: 'daily', time: '08:00' }
+  return { scope, source: '', eventType: '' }
+}
+
+/** Another way to start a scene, with a branch of its own. */
+export function addTrigger(graph: AutomationGraph, type: GraphNode['type'], scope: 'Household' | 'Account') {
+  const id = nextId('trigger', graph.nodes.map((n) => n.id))
+  const position = { x: 80, y: Math.max(...graph.nodes.map((n) => n.position.y)) + ROW }
+  return { graph: { ...graph, nodes: [...graph.nodes, { id, type, position, config: triggerConfig(type, scope) }] }, id }
+}
+
 function newConfig(type: StepType, me: string): Record<string, unknown> {
+  if (type === 'automation_call') return { automationId: '', inputs: {} }
   if (type === 'condition') return { op: 'and', rules: [{ field: '', cmp: 'eq', value: '' }] }
   if (type === 'filter') return { list: '', op: 'and', rules: [{ field: '', cmp: 'eq', value: '' }] }
   if (type === 'notify') return { userIds: [me], title: '', body: '' }
@@ -53,7 +86,7 @@ export function portsOf(node: GraphNode): Port[] {
 
 export function addNode(graph: AutomationGraph, parentId: string, port: Port, type: StepType, me: string) {
   const parent = graph.nodes.find((n) => n.id === parentId)!
-  const prefix = type === 'mcp_tool' ? 'tool' : type
+  const prefix = type === 'mcp_tool' ? 'tool' : type === 'automation_call' ? 'call' : type
   const id = nextId(prefix, graph.nodes.map((n) => n.id))
   const position = { x: parent.position.x + COLUMN, y: parent.position.y + (port === 'false' ? ROW : 0) }
   while (graph.nodes.some((n) => Math.abs(n.position.x - position.x) < COLUMN / 2 && Math.abs(n.position.y - position.y) < ROW)) {
@@ -71,9 +104,10 @@ function below(graph: AutomationGraph, id: string): string[] {
 /** A condition takes everything under it along; what hangs under another block moves up to that block's place. */
 export function removeNode(graph: AutomationGraph, id: string): AutomationGraph {
   const node = graph.nodes.find((n) => n.id === id)
-  if (!node || isTrigger(node)) return graph
+  // A trigger goes only when another is left, and takes its branch along.
+  if (!node || (isTrigger(node) && triggersOf(graph).length < 2)) return graph
   const into = graph.edges.find((e) => e.to === id)
-  const gone = new Set([id, ...(node.type === 'condition' ? below(graph, id) : [])])
+  const gone = new Set([id, ...(node.type === 'condition' || isTrigger(node) ? below(graph, id) : [])])
   return {
     ...graph,
     nodes: graph.nodes.filter((n) => !gone.has(n.id)),
@@ -126,7 +160,7 @@ export function ancestorsOf(graph: AutomationGraph, id: string): GraphNode[] {
 }
 
 export const actionsOf = (graph: AutomationGraph): FlowAction[] =>
-  graph.nodes.filter((n) => !isTrigger(n) && n.type !== 'condition').map(actionOf)
+  graph.nodes.filter((n) => !isTrigger(n) && n.type !== 'condition' && n.type !== 'automation_call').map(actionOf)
 
 export function isNodeDone(node: GraphNode): boolean {
   const config = node.config as Record<string, unknown>
@@ -137,11 +171,12 @@ export function isNodeDone(node: GraphNode): boolean {
     const rules = (config as unknown as FlowCondition).rules ?? []
     return rules.length > 0 && areRulesDone(rules)
   }
+  if (node.type === 'automation_call') return !!config.automationId
   return isActionDone(actionOf(node))
 }
 
 export const isGraphDone = (graph: AutomationGraph) =>
-  graph.nodes.some((n) => ACTION_TYPES.includes(n.type as StepType)) && graph.nodes.every(isNodeDone)
+  graph.nodes.some((n) => [...ACTION_TYPES, ...SCENE_TYPES].includes(n.type as StepType)) && graph.nodes.every(isNodeDone)
 
 export interface DataEntry {
   path: string
@@ -174,8 +209,8 @@ function fieldEntries(fields: Field[], path: string, depth = 0): DataEntry[] {
   ])
 }
 
-export function catalogTrigger(graph: AutomationGraph, catalog: AutomationCatalog) {
-  const config = triggerOf(graph)?.config ?? {}
+export function catalogTrigger(graph: AutomationGraph, catalog: AutomationCatalog, node = triggerOf(graph)) {
+  const config = node?.config ?? {}
   return catalog.triggers.find(
     (c) => c.source === config.source && c.eventType === config.eventType && (c.deviceId ?? null) === (config.deviceId ?? null),
   )
@@ -183,13 +218,13 @@ export function catalogTrigger(graph: AutomationGraph, catalog: AutomationCatalo
 
 /** The "Data" tree of one block: the trigger's data, the results of the blocks above it and what every run knows. */
 export function dataOf(graph: AutomationGraph, id: string, catalog: AutomationCatalog, household: boolean): DataEntry[] {
-  const trigger = triggerOf(graph)
+  const trigger = rootOf(graph, id)
   const entries: DataEntry[] = []
   if (trigger?.type === 'trigger_manual') {
     const inputs = (trigger.config.inputs as ManualInputParam[] | undefined) ?? []
     entries.push(...inputs.filter((i) => i.name).map((i) => ({ path: `input.${i.name}`, label: i.label || i.name })))
   } else if (trigger?.type === 'trigger_event') {
-    entries.push(...fieldEntries(catalogTrigger(graph, catalog)?.fields ?? [], 'trigger.data'))
+    entries.push(...fieldEntries(catalogTrigger(graph, catalog, trigger)?.fields ?? [], 'trigger.data'))
     entries.push({ path: 'trigger.summary', label: 'trigger.summary' })
   }
   for (const node of ancestorsOf(graph, id)) {
@@ -198,6 +233,10 @@ export function dataOf(graph: AutomationGraph, id: string, catalog: AutomationCa
       const tool = catalog.actions.find((a) => a.tool === node.config.tool)
       entries.push({ path: `${base}.result`, label: tool?.title ?? node.id })
       entries.push(...schemaEntries((tool?.outputSchema ?? tool?.sampleSchema) as Schema | undefined, `${base}.result`))
+    } else if (node.type === 'automation_call') {
+      const called = catalog.callableAutomations?.find((c) => c.id === node.config.automationId)
+      entries.push({ path: `${base}.status`, label: `${base}.status` })
+      entries.push(...(called?.outputs ?? []).map((name) => ({ path: `${base}.result.${name}`, label: name })))
     } else if (node.type === 'ask_jarvis') {
       entries.push({ path: `${base}.text`, label: `${base}.text` })
       const fields = Object.keys((node.config.responseSchema as Record<string, string> | undefined) ?? {})

@@ -1451,7 +1451,8 @@
     "via": {
       "app": "Uruchomiono w aplikacji",
       "jarvis": "Uruchomiono przez Jarvisa",
-      "schedule": "Uruchomiono o czasie"
+      "schedule": "Uruchomiono o czasie",
+      "scene": "Uruchomiona przez scenę"
     },
     "reload": "Wczytaj ponownie",
     "preview": "Podgląd kanwy",
@@ -1492,13 +1493,16 @@
       "notify": "Powiadomienie",
       "webhook": "Webhook",
       "output": "Wynik",
-      "ask_jarvis": "Zapytaj Jarvisa"
+      "ask_jarvis": "Zapytaj Jarvisa",
+      "automation_call": "Automatyzacja"
     },
     "palette": {
       "label": "Paleta bloków",
       "triggers": "Wyzwalacze",
       "flow": "Przepływ",
-      "actions": "Akcje"
+      "actions": "Akcje",
+      "yours": "Twoje automatyzacje",
+      "noneCallable": "Brak automatyzacji z uruchamianiem ręcznym"
     },
     "dryRun": {
       "title": "Próba",
@@ -1520,6 +1524,13 @@
       "fields": "Pola odpowiedzi (opcjonalnie)",
       "fieldsHint": "Nazwy bez polskich znaków. Odpowiedź bez tych pól kończy blok błędem.",
       "addField": "Dodaj pole"
-    }
+    },
+    "scenes": "Sceny",
+    "newScene": "Nowa scena",
+    "emptyScenes": "Brak scen",
+    "fromScene": "Uruchomiona przez scenę „{name}”",
+    "openHistory": "Pokaż przebiegi",
+    "calledGone": "Automatyzacji „{name}” już nie ma",
+    "calledChanged": "Parametr „{field}” nie pasuje do automatyzacji „{name}”"
   }
 }
