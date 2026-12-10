@@ -16,6 +16,8 @@ Start here. Descriptions say how things are, not which stage built them.
 | Accounts, sign-in, households, notifications | [auth.md](auth.md), [accounts.md](accounts.md), [households.md](households.md), [notifications.md](notifications.md) |
 | Devices (registry, capabilities, wire protocol) | [devices.md](devices.md), [device-capabilities.md](device-capabilities.md), [devices-protocol.md](devices-protocol.md) |
 | JARVIS (household assistant, voice, MCP) | [jarvis.md](jarvis.md), [mcp.md](mcp.md) |
+| Automations and scenes (user guide) | [automations.md](automations.md) |
+| Automations and scenes (graph, endpoints, outputSchema, HomeApps + n8n) | [automations-developer.md](automations-developer.md) |
 | Listening to the event bus from your own app | [events-external.md](events-external.md) |
 | HomeMix add-ons | [homemix.md](homemix.md), [homemix-authoring.md](homemix-authoring.md) |
 | Plugins in their own repos | [plugins.md](plugins.md), [plugin-todo.md](plugin-todo.md), [plugin-chat.md](plugin-chat.md) |
