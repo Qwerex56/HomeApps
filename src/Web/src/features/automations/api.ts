@@ -107,6 +107,15 @@ export interface Automation {
   updatedAt: string
   canRun: boolean
   canEdit: boolean
+  /** Fields the flow names that their source no longer describes. */
+  warnings?: AutomationWarning[]
+}
+
+export interface AutomationWarning {
+  nodeId: string
+  field: string
+  source: string
+  sourceVersion: string | null
 }
 
 export type RunStatus = 'Succeeded' | 'Failed' | 'Skipped' | 'Rejected' | 'PartialFailure'
@@ -135,6 +144,8 @@ export interface EventField {
   name: string
   title: string
   type: string
+  fields?: EventField[] | null
+  itemType?: string | null
 }
 
 export interface CatalogTrigger {
@@ -145,6 +156,7 @@ export interface CatalogTrigger {
   title: string
   deviceId: string | null
   fields: EventField[]
+  sourceVersion?: string | null
 }
 
 export interface JsonProperty {
@@ -163,6 +175,9 @@ export interface CatalogAction {
   readOnly: boolean
   needsConfirmation: boolean
   account: boolean
+  outputSchema?: Record<string, unknown> | null
+  sourceVersion?: string | null
+  sampleSchema?: Record<string, unknown> | null
 }
 
 export interface AutomationCatalog {

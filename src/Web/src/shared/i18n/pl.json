@@ -1295,6 +1295,7 @@
     "delete": "Usuń",
     "deleteConfirm": "Usunąć automatyzację „{name}”?",
     "empty": "Nie ma jeszcze automatyzacji.",
+    "fieldGone": "Pole {field} zniknęło w {source}.",
     "memberHint": "Od razu działają automatyzacje „dla siebie”. Pozostałe czekają na zgodę admina.",
     "enabled": "Włączona",
     "history": "Historia przebiegów",

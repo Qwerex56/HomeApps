@@ -70,6 +70,11 @@ const severity = { active: 'success', off: 'secondary', failed: 'danger', pendin
           </p>
           <p v-if="automation.approvalReason" class="text-sm">{{ automation.approvalReason }}</p>
           <p v-if="automation.lastError" class="text-sm break-words text-red-600 dark:text-red-400">{{ automation.lastError }}</p>
+          <p v-for="w in automation.warnings ?? []" :key="`${w.nodeId}:${w.field}`" class="text-sm break-words" data-test="warning">
+            <Tag severity="warn" icon="pi pi-exclamation-triangle" class="mr-1" />{{
+              t('automations.fieldGone', { field: w.field, source: [w.source, w.sourceVersion].filter(Boolean).join(' ') })
+            }}
+          </p>
         </div>
         <Tag :value="t(`automations.state.${state}`)" :severity="severity[state]" />
         <Button
