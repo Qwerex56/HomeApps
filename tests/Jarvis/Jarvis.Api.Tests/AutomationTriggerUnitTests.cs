@@ -135,6 +135,26 @@ public sealed class AutomationTriggerUnitTests : IDisposable
         Assert.Equal(expected, Jarvis.Api.Gateway.Caller.ActsForAutomation(principal));
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public async Task A_satellite_run_does_not_reach_a_computer(bool satellite, int calls)
+    {
+        _world.Tools.Tools.Add(new Jarvis.Application.Abstractions.AutomationTool(
+            "device_mac_open", "open", null, JsonElement.Parse("""{"type":"object"}"""), false, false, "device",
+            Jarvis.Application.Gateway.ToolSourceKind.Devices, _world.Home, OnComputer: true));
+        var time = new FixedTime(AutomationWorld.Now);
+        var throttle = new AutomationThrottle(_cache, time);
+        var automation = _world.Add(_world.Admin, new FlowAction(FlowAction.McpTool, "device_mac_open"));
+        var graph = automation.Graph;
+        var signal = _world.Signal() with { Satellite = satellite };
+
+        await _world.Runner(throttle, time).ExecuteAsync(
+            automation, graph, signal, _world.Ceilings.Set[_world.Home], null, null, CancellationToken.None);
+
+        Assert.Equal(calls, _world.Tools.Calls.Count);
+    }
+
     private static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture);
 
     private Automation Add<T>(string type, T config, bool members = true, bool guests = false, bool authorOnly = false)

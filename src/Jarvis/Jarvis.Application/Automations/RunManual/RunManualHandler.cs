@@ -50,7 +50,8 @@ internal sealed class RunManualHandler(
         var signal = new AutomationSignal(
             Guid.CreateVersion7(now), automation.Scope.ToString(), automation.HouseholdId,
             automation.Scope == EventScope.Account ? automation.AuthorUserId : null, AutomationNotices.RunSource, "manual",
-            "Uruchomienie ręczne", nameof(EventVisibility.Member), false, now, JsonSerializer.SerializeToElement(inputs));
+            "Uruchomienie ręczne", nameof(EventVisibility.Member), false, now, JsonSerializer.SerializeToElement(inputs),
+            Satellite: command.Satellite);
 
         // Once started it finishes and is recorded, also when the caller goes away; the executor has its own time limits.
         var (_, entitled) = await runner.RightsAsync(automation, CancellationToken.None);

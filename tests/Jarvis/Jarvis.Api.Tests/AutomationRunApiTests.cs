@@ -1,3 +1,8 @@
+using Jarvis.Infrastructure.Gateway;
+using Microsoft.Extensions.Caching.Memory;
+using Jarvis.Infrastructure.Persistence;
+using Jarvis.Domain.Runs;
+using Jarvis.Api.Gateway;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -85,6 +90,49 @@ public sealed class AutomationRunApiTests(JarvisFactory factory)
     }
 
     [Fact]
+    public async Task A_connected_app_cannot_run_an_automation_where_jarvis_is_switched_off()
+    {
+        Household();
+        var id = await Create(allowMembers: true, allowGuests: false);
+        factory.Ceilings.Set[_home] = new HouseholdCeiling(false, false, true, true, true) { AutomationsCanChange = true };
+        await using var mcp = await McpTestClient.ConnectAsync(
+            factory.CreateClient(TestJwt.CreateAppToken(_admin, JarvisFactory.Resource, "app_claude")), "jarvis/mcp");
+
+        var (text, isError) = await mcp.CallTextAsync("automations_run", new Dictionary<string, object?> { ["automationId"] = id.ToString() });
+
+        Assert.True(isError);
+        Assert.Contains("switched off", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_satellite_run_reaches_neither_another_household_nor_the_account()
+    {
+        Household();
+        var here = await Create(allowMembers: true, allowGuests: false);
+        var other = Guid.NewGuid();
+        factory.Roles.Set[(other, _admin)] = HouseholdRole.Admin;
+        var elsewhere = await Create(allowMembers: true, allowGuests: false, householdId: other);
+        var own = await Create(allowMembers: true, allowGuests: false, account: true);
+        var run = AssistantRun.Start(_admin, "voice", null, _home, "q", TimeProvider.System, satellite: true);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<JarvisDbContext>();
+            db.Add(run);
+            await db.SaveChangesAsync();
+        }
+
+        var http = factory.CreateClient(TestJwt.CreateDelegatedToken(_admin));
+        http.DefaultRequestHeaders.Add(RunHeader.Name, run.Id.ToString());
+        await using var mcp = await McpTestClient.ConnectAsync(http, "jarvis/mcp");
+        Task<(string Text, bool IsError)> Call(Guid id) =>
+            mcp.CallTextAsync("automations_run", new Dictionary<string, object?> { ["automationId"] = id.ToString() });
+
+        Assert.True((await Call(elsewhere)).IsError);
+        Assert.True((await Call(own)).IsError);
+        Assert.False((await Call(here)).IsError);
+    }
+
+    [Fact]
     public async Task Only_admins_run_it_when_the_admin_switched_members_off()
     {
         Household();
@@ -137,6 +185,9 @@ public sealed class AutomationRunApiTests(JarvisFactory factory)
         Household();
         var id = await Create(allowMembers: true, allowGuests: false, schedule: new { scope = "Household", mode = "daily", time = "02:30" });
         var newYork = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        var cache = factory.Services.GetRequiredService<IMemoryCache>();
+        var cached = ("HouseholdsCeilings", _home);
+        cache.Set(cached, "old settings");
 
         await factory.Services.GetRequiredService<IBus>().Publish(new HouseholdTimeZoneChanged(_home, "America/New_York"));
 
@@ -150,6 +201,7 @@ public sealed class AutomationRunApiTests(JarvisFactory factory)
         }
 
         Assert.Equal(TimeSpan.FromHours(2.5), TimeZoneInfo.ConvertTime(next!.Value, newYork).TimeOfDay);
+        Assert.False(cache.TryGetValue(cached, out _));
     }
 
     private void Household()
@@ -160,14 +212,15 @@ public sealed class AutomationRunApiTests(JarvisFactory factory)
         factory.Ceilings.Set[_home] = new HouseholdCeiling(true, false, true, true, true) { AutomationsCanChange = true };
     }
 
-    private async Task<Guid> Create(bool allowMembers, bool allowGuests, object[]? inputs = null, object? schedule = null)
+    private async Task<Guid> Create(bool allowMembers, bool allowGuests, object[]? inputs = null, object? schedule = null, Guid? householdId = null, bool account = false)
     {
         var triggerType = schedule is null ? "trigger_manual" : "trigger_schedule";
-        object triggerConfig = schedule ?? new { scope = "Household", inputs = inputs ?? [] };
+        var scopeName = account ? "Account" : "Household";
+        object triggerConfig = schedule ?? new { scope = scopeName, inputs = inputs ?? [] };
         var body = new
         {
-            scope = "Household",
-            householdId = _home,
+            scope = scopeName,
+            householdId = account ? (Guid?)null : householdId ?? _home,
             name = "Wieczór",
             allowMembersToRun = allowMembers,
             allowGuests,

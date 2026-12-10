@@ -36,7 +36,9 @@ public sealed class GatewayToolExecutor(IToolSources sources, SourceConnector co
                 var readOnly = t.Annotations?.ReadOnlyHint == true;
                 return new AutomationTool(
                     source.Expose(t.Name), t.Title ?? t.Annotations?.Title ?? t.Name, t.Description, t.InputSchema, readOnly,
-                    !readOnly && t.Annotations?.DestructiveHint != false, source.Name, source.Kind, HouseholdOf(source, t));
+                    !readOnly && t.Annotations?.DestructiveHint != false, source.Name, source.Kind, HouseholdOf(source, t),
+                    source.Kind == ToolSourceKind.Devices && t.Meta?["homeapps/purpose"] is JsonValue p && p.TryGetValue<string>(out var purpose)
+                        && purpose == "computer");
             })];
         }
         catch (Exception exception) when (exception is McpException or HttpRequestException or IOException

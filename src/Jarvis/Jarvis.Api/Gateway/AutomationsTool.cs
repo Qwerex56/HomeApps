@@ -47,12 +47,19 @@ internal sealed class AutomationsTool(Caller caller, ISender sender, AutomationE
         }
 
         Guid? runId = caller.RunId;
-        if (runId is { } id && (await sender.Send(new CheckRunQuery(id, caller.UserId), cancellationToken)) is { IsFailed: true } refused)
+        RunScope? scope = null;
+        if (runId is { } id)
         {
-            return ToolResult.Error(ToolResult.Describe(refused.Errors));
+            var checkedRun = await sender.Send(new CheckRunQuery(id, caller.UserId), cancellationToken);
+            if (checkedRun.IsFailed)
+            {
+                return ToolResult.Error(ToolResult.Describe(checkedRun.Errors));
+            }
+
+            scope = checkedRun.Value;
         }
 
-        var result = await RunAsync(arguments, cancellationToken);
+        var result = await RunAsync(arguments, scope, cancellationToken);
         if (runId is { } run)
         {
             await sender.Send(
@@ -65,26 +72,44 @@ internal sealed class AutomationsTool(Caller caller, ISender sender, AutomationE
         return result;
     }
 
-    private async Task<CallToolResult> RunAsync(IDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
+    private async Task<CallToolResult> RunAsync(
+        IDictionary<string, JsonElement>? arguments, RunScope? scope, CancellationToken cancellationToken)
     {
+        // A satellite, by its own token or by the run it speaks in, stays in its household: no account automations either.
+        var satellite = scope is { Satellite: true } || caller.HouseholdClaim is not null;
+        var only = caller.HouseholdClaim ?? (scope is { Satellite: true } ? scope.HouseholdId : null);
+        if (satellite && only is null)
+        {
+            return ToolResult.Error("This assistant acts only in its own household.");
+        }
+
         var found = await sender.Send(
             new FindManualQuery(
-                caller.UserId, Id(arguments, "automationId"), Text(arguments, "name"), Id(arguments, "householdId"), caller.HouseholdClaim),
+                caller.UserId, Id(arguments, "automationId"), Text(arguments, "name"), Id(arguments, "householdId"), only),
             cancellationToken);
         if (found.IsFailed)
         {
             return ToolResult.Error(ToolResult.Describe(found.Errors));
         }
 
-        if (found.Value.HouseholdId is { } household && (await ceilings.GetAsync(household, cancellationToken)).ReadOnly)
+        if (found.Value.HouseholdId is { } household)
         {
-            return ToolResult.Error("The household's JARVIS is read-only in this household: it can look, not change.");
+            var ceiling = await ceilings.GetAsync(household, cancellationToken);
+            if (!ceiling.Enabled)
+            {
+                return ToolResult.Error("The household's JARVIS is switched off.");
+            }
+
+            if (ceiling.ReadOnly)
+            {
+                return ToolResult.Error("The household's JARVIS is read-only in this household: it can look, not change.");
+            }
         }
 
         var inputs = arguments is not null && arguments.TryGetValue("inputs", out var given) && given.ValueKind == JsonValueKind.Object
             ? given.EnumerateObject().ToDictionary(p => p.Name, p => p.Value, StringComparer.Ordinal)
             : null;
-        var ran = await executor.RunManualAsync(new RunManualCommand(caller.UserId, found.Value.Id, inputs, "jarvis"), cancellationToken);
+        var ran = await executor.RunManualAsync(new RunManualCommand(caller.UserId, found.Value.Id, inputs, "jarvis", satellite), cancellationToken);
         return ran.IsFailed ? ToolResult.Error(ToolResult.Describe(ran.Errors)) : Answer(found.Value.Name, ran.Value);
     }
 
