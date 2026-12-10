@@ -11,7 +11,7 @@ namespace Jarvis.Application.Automations.SaveAutomation;
 
 internal sealed class SaveAutomationHandler(
     IAutomationRepository automations, AutomationAccess access, IAutomationTools tools, IHouseholdRoles roles, ISsrfGuard ssrf,
-    IEventBus bus, TimeProvider time) : ICommandHandler<SaveAutomationCommand, AutomationView>
+    IEventBus bus, AutomationSchedules schedules, TimeProvider time) : ICommandHandler<SaveAutomationCommand, AutomationView>
 {
     public async Task<Result<AutomationView>> Handle(SaveAutomationCommand command, CancellationToken cancellationToken)
     {
@@ -67,9 +67,8 @@ internal sealed class SaveAutomationHandler(
             return Result.Fail(problems.Select(p => AutomationErrors.InvalidNode(p.NodeId, p.Message)));
         }
 
-        var trigger = graph.Trigger!;
         var actions = graph.Actions();
-        if (!string.Equals(trigger.Scope, automation.Scope.ToString(), StringComparison.Ordinal))
+        if (!string.Equals(graph.TriggerScope, automation.Scope.ToString(), StringComparison.Ordinal))
         {
             return Result.Fail(AutomationErrors.Invalid);
         }
@@ -149,6 +148,7 @@ internal sealed class SaveAutomationHandler(
         automation.DefineGraph(
             command.Name, kind, graph, command.AllowMembersToRun, command.AllowGuests, effective, needsApproval: !selfOnly && !admin,
             command.ConfirmActions, now);
+        await schedules.RescheduleAsync(automation, cancellationToken);
         if (command.Id is null)
         {
             automations.Add(automation);
@@ -166,6 +166,6 @@ internal sealed class SaveAutomationHandler(
                 cancellationToken);
         }
 
-        return AutomationView.Of(automation);
+        return AutomationView.Of(automation, command.UserId, role);
     }
 }

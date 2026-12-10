@@ -85,7 +85,7 @@ public sealed class AutomationScopeUnitTests : IDisposable
     {
         var automation = _world.Add(_world.Member, AutomationWorld.Notify(_world.Member));
         Assert.True((await Save(_world.Admin, AutomationWorld.Notify(_world.Member), automation.Id)).IsSuccess);
-        var handler = new ToggleAutomationHandler(_world.Access, new FixedTime(AutomationWorld.Now));
+        var handler = new ToggleAutomationHandler(_world.Access, _world.Schedules(), new FixedTime(AutomationWorld.Now));
 
         var member = await handler.Handle(new ToggleAutomationCommand(_world.Member, automation.Id, enabled), CancellationToken.None);
         var admin = await handler.Handle(new ToggleAutomationCommand(_world.Admin, automation.Id, enabled), CancellationToken.None);

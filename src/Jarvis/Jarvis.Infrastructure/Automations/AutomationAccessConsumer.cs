@@ -4,6 +4,7 @@ using HomeApps.Contracts.HomeMix;
 using HomeApps.Contracts.Households;
 using Jarvis.Application.Automations.DisableAutomations;
 using Jarvis.Application.Automations.RememberTimeZone;
+using Jarvis.Application.Automations.RescheduleAutomations;
 using MassTransit;
 using MediatR;
 
@@ -15,6 +16,7 @@ public sealed class AutomationAccessConsumer(ISender sender) :
     IConsumer<HouseholdArchived>,
     IConsumer<UserDisabled>,
     IConsumer<UserProfileUpdated>,
+    IConsumer<HouseholdTimeZoneChanged>,
     IConsumer<AddonInstallationRemoved>
 {
     public Task Consume(ConsumeContext<DeviceRemoved> context)
@@ -43,6 +45,13 @@ public sealed class AutomationAccessConsumer(ISender sender) :
     {
         ArgumentNullException.ThrowIfNull(context);
         return sender.Send(new RememberTimeZoneCommand(context.Message.UserId, context.Message.TimeZone), context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<HouseholdTimeZoneChanged> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return sender.Send(
+            new RescheduleHouseholdCommand(context.Message.HouseholdId, context.Message.TimeZone), context.CancellationToken);
     }
 
     public Task Consume(ConsumeContext<AddonInstallationRemoved> context)

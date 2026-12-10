@@ -72,7 +72,8 @@ public sealed class Automation
 
     public AutomationGraph Graph => JsonSerializer.Deserialize<AutomationGraph>(GraphJson, FlowDefinition.Json)!;
 
-    public FlowTrigger Trigger => Graph.Trigger!;
+    /// <summary>The event waited for; <c>null</c> for a manual or scheduled flow.</summary>
+    public FlowTrigger? Trigger => Graph.Trigger;
 
     /// <summary>Every action of the flow; what a confirmation and an approval are about.</summary>
     public FlowActions Actions => Graph.Actions();
@@ -102,7 +103,7 @@ public sealed class Automation
     {
         ArgumentNullException.ThrowIfNull(graph);
         var graphJson = JsonSerializer.Serialize(graph, FlowDefinition.Json);
-        if (GraphJson.Length == 0 || JsonSerializer.Serialize(Trigger, FlowDefinition.Json) != JsonSerializer.Serialize(graph.Trigger, FlowDefinition.Json))
+        if (GraphJson.Length == 0 || JsonSerializer.Serialize(Graph.Trigger, FlowDefinition.Json) != JsonSerializer.Serialize(graph.Trigger, FlowDefinition.Json))
         {
             LastTriggerStateJson = null;
         }
@@ -128,6 +129,13 @@ public sealed class Automation
         UpdatedAt = Stamp(now);
     }
 
+    /// <summary>
+    /// automations 2.10: sets <see cref="NextRunAt"/> to the first slot after <paramref name="now"/>, or clears it when
+    /// there is nothing to wait for. Does not count as a change of the flow.
+    /// </summary>
+    public void Reschedule(TimeZoneInfo zone, DateTimeOffset now) =>
+        NextRunAt = Enabled && ApprovalStatus == ApprovalStatus.Approved ? Graph.Schedule?.NextAfter(now, zone) : null;
+
     public bool IsConfirmed(FlowActions actions) =>
         ConfirmedActionsHash == FlowDefinition.Hash(JsonSerializer.Serialize(actions, FlowDefinition.Json));
 
@@ -147,6 +155,7 @@ public sealed class Automation
         }
 
         Enabled = enabled;
+        NextRunAt = enabled ? NextRunAt : null;
         // While a request waits the time of the last save names what the admin sees: switching off keeps it.
         if (ApprovalStatus != ApprovalStatus.Pending)
         {
@@ -196,6 +205,7 @@ public sealed class Automation
     public void Disable(string reason, DateTimeOffset now)
     {
         Enabled = false;
+        NextRunAt = null;
         LastError = Cut(reason);
         UpdatedAt = now;
     }
@@ -214,11 +224,13 @@ public sealed class Automation
         else if (status == AutomationRunStatus.Rejected)
         {
             Enabled = false;
+            NextRunAt = null;
         }
         else if (status is AutomationRunStatus.Failed or AutomationRunStatus.PartialFailure && ++ConsecutiveFailures >= FailureLimit)
         {
             Enabled = false;
             DisabledByFailures = true;
+            NextRunAt = null;
             return true;
         }
 

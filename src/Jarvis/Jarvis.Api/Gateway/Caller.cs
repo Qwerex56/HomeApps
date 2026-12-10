@@ -33,6 +33,10 @@ internal sealed class Caller(IHttpContextAccessor accessor, IDelegation delegati
     /// <summary>A delegated token (<c>act</c>): JARVIS's own run or a satellite, never a connected app.</summary>
     public bool Delegated => User.HasClaim(c => c.Type == ClaimNames.Actor);
 
+    /// <summary>A token acting for an automation or a scene (<c>act.sub</c> = <c>automation:*</c> / <c>scene:*</c>).</summary>
+    public bool IsAutomationActor => User.FindAll(ClaimNames.Actor).Any(c =>
+        c.Value.Contains("\"automation:", StringComparison.Ordinal) || c.Value.Contains("\"scene:", StringComparison.Ordinal));
+
     public System.Security.Claims.ClaimsPrincipal Principal => User;
 
     private HttpContext Context =>

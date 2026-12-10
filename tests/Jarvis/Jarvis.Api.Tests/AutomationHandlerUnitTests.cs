@@ -20,7 +20,7 @@ public sealed class AutomationHandlerUnitTests
     public async Task The_accounts_time_zone_is_remembered_and_a_silent_sender_keeps_it()
     {
         var automations = new FakeAutomationRepository();
-        var handler = new RememberTimeZoneHandler(automations);
+        var handler = new RememberTimeZoneHandler(automations, new FixedTime(Now));
 
         await handler.Handle(new RememberTimeZoneCommand(Member, "America/New_York"), CancellationToken.None);
         await handler.Handle(new RememberTimeZoneCommand(Member, "Asia/Tokyo"), CancellationToken.None);
@@ -39,7 +39,8 @@ public sealed class AutomationHandlerUnitTests
         roles.Set[(Home, Member)] = HouseholdRole.Member;
         roles.Set[(Home, Admin)] = HouseholdRole.Admin;
         var handler = new SaveAutomationHandler(
-            automations, new AutomationAccess(automations, roles), null!, roles, null!, new FakeBus(), new FixedTime(Now));
+            automations, new AutomationAccess(automations, roles), null!, roles, null!, new FakeBus(),
+            new AutomationSchedules(automations, new FakeCeilings(), new FixedTime(Now)), new FixedTime(Now));
         var shared = Notify(Member, Admin);
 
         var created = (await handler.Handle(Save(Member, null, shared), CancellationToken.None)).Value;

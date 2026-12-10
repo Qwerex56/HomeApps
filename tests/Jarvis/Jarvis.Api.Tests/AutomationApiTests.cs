@@ -42,7 +42,7 @@ public sealed class AutomationApiTests(JarvisFactory factory)
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync($"{Url}?householdId={_home}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.GetAsync($"{Url}?householdId={_home}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.GetAsync("/jarvis/api/v1/actions")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Client(guest).GetAsync($"{Url}?householdId={_home}")).StatusCode);
+        Assert.Equal("[]", await (await Client(guest).GetAsync($"{Url}?householdId={_home}")).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await Client(Guid.NewGuid()).GetAsync($"{Url}?householdId={_home}")).StatusCode);
     }
 

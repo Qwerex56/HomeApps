@@ -29,5 +29,11 @@ public static class AutomationErrors
         return error;
     }
 
+    public static Error InvalidInputs => new AppError("jarvis.invalid_inputs", "The parameters of the run are not valid.", ErrorKind.Validation);
+
+    public static Error AutomationDisabled => new AppError("jarvis.automation_disabled", "This automation is switched off.", ErrorKind.Conflict);
+
+    public static Error RateLimited => new AppError("jarvis.rate_limited", "This automation ran too often; try again in a minute.", ErrorKind.TooManyRequests);
+
     public static Error NotFound => new AppError("jarvis.automation_not_found", "There is no such automation.", ErrorKind.NotFound);
 }

@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
+using FluentResults;
 using Jarvis.Application.Automations;
 using Jarvis.Application.Automations.EvaluateEvent;
+using Jarvis.Application.Automations.RunManual;
+using Jarvis.Application.Automations.RunScheduled;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -24,22 +27,42 @@ public sealed partial class AutomationExecutor(IServiceScopeFactory scopes, ILog
             found = result.IsSuccess ? result.Value : [];
         }
 
-        await Task.WhenAll(found.Select(id => RunAsync(id, signal, cancellationToken)));
+        await Task.WhenAll(found.Select(id => RunAsync(id, new RunAutomationCommand(id, signal), signal.EventId, cancellationToken)));
     }
 
-    private async Task RunAsync(Guid automationId, AutomationSignal signal, CancellationToken cancellationToken)
+    /// <summary>A person's run waits its turn behind the other runs of the same automation.</summary>
+    public async Task<Result<AutomationRunResultView>> RunManualAsync(RunManualCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var gate = _gates.GetOrAdd(command.AutomationId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public Task RunScheduledAsync(Guid automationId, CancellationToken cancellationToken) =>
+        RunAsync(automationId, new RunScheduledCommand(automationId), Guid.Empty, cancellationToken);
+
+    private async Task RunAsync(Guid automationId, IRequest<Result> command, Guid eventId, CancellationToken cancellationToken)
     {
         var gate = _gates.GetOrAdd(automationId, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<ISender>().Send(new RunAutomationCommand(automationId, signal), cancellationToken);
+            await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, cancellationToken);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             // Not thrown on: a redelivery would run the other automations' actions again.
-            LogNotRun(automationId, signal.EventId, exception);
+            LogNotRun(automationId, eventId, exception);
         }
         finally
         {

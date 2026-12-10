@@ -9,7 +9,7 @@ public static class GraphValidator
     public const int MaxJsonLength = 32 * 1024;
 
     private static readonly string[] Types =
-        [GraphNode.TriggerEvent, GraphNode.Condition, FlowAction.McpTool, FlowAction.Notification, FlowAction.WebhookCall];
+        [GraphNode.TriggerEvent, GraphNode.TriggerManual, GraphNode.TriggerSchedule, GraphNode.Condition, FlowAction.McpTool, FlowAction.Notification, FlowAction.WebhookCall];
 
     public static IReadOnlyList<GraphError> Validate(AutomationGraph? graph, AutomationKind kind = AutomationKind.Automation)
     {
@@ -52,7 +52,7 @@ public static class GraphValidator
             return errors;
         }
 
-        var triggers = graph.Nodes.Where(n => n.Type == GraphNode.TriggerEvent).ToList();
+        var triggers = graph.Nodes.Where(n => GraphNode.IsTrigger(n.Type)).ToList();
         if (kind == AutomationKind.Automation ? triggers.Count != 1 : triggers.Count == 0)
         {
             var message = kind == AutomationKind.Automation ? "An automation has exactly one trigger." : "A scene has at least one trigger.";
@@ -93,9 +93,9 @@ public static class GraphValidator
         foreach (var node in graph.Nodes)
         {
             var incoming = graph.Edges.Count(e => e.To == node.Id);
-            if (node.Type == GraphNode.TriggerEvent ? incoming > 0 : incoming != 1)
+            if (GraphNode.IsTrigger(node.Type) ? incoming > 0 : incoming != 1)
             {
-                errors.Add(new GraphError(node.Id, node.Type == GraphNode.TriggerEvent
+                errors.Add(new GraphError(node.Id, GraphNode.IsTrigger(node.Type)
                     ? "Nothing leads into a trigger."
                     : "Exactly one connection must lead into this node."));
             }
@@ -129,6 +129,8 @@ public static class GraphValidator
             return node.Type switch
             {
                 GraphNode.TriggerEvent => FlowDefinition.IsValidTrigger(config.Deserialize<FlowTrigger>(FlowDefinition.Json)),
+                GraphNode.TriggerManual => config.Deserialize<ManualTriggerConfig>(FlowDefinition.Json)?.IsValid() == true,
+                GraphNode.TriggerSchedule => config.Deserialize<ScheduleConfig>(FlowDefinition.Json)?.IsValid() == true,
                 GraphNode.Condition => FlowDefinition.IsValidCondition(config.Deserialize<FlowCondition>(FlowDefinition.Json)),
                 _ => FlowDefinition.IsValidAction(AutomationGraph.ActionOf(node)),
             };

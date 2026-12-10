@@ -62,7 +62,13 @@ internal sealed class AutomationWorld : IDisposable
 
     public static FlowCondition Cold() => new("and", [new FlowRule("temperature", "lt", JsonElement.Parse("19"))]);
 
-    public SaveAutomationHandler Saver() => new(Automations, Access, Tools, Roles, new SsrfGuard(), Bus, new FixedTime(Now));
+    public SaveAutomationHandler Saver() => new(Automations, Access, Tools, Roles, new SsrfGuard(), Bus, Schedules(), new FixedTime(Now));
+
+    public AutomationSchedules Schedules(TimeProvider? clock = null) => new(Automations, Ceilings, clock ?? new FixedTime(Now));
+
+    public AutomationRunner Runner(IAutomationThrottle throttle, TimeProvider time) => new(
+        Automations, Roles, Tools, new GraphExecutor(new ActionExecutor(Tools, Webhooks, Ceilings, Roles, Calls, throttle, Bus, time), time),
+        Bus, Sender, time);
 
     public Automation Add(Guid author, params FlowAction[] actions) => Add(author, Temperature(), Cold(), actions);
 
@@ -83,8 +89,7 @@ internal sealed class AutomationWorld : IDisposable
     {
         var time = clock ?? new FixedTime(Now);
         throttle ??= new AutomationThrottle(_cache, time);
-        var executor = new ActionExecutor(Tools, Webhooks, Ceilings, Roles, Calls, throttle, Bus, time);
-        return new RunAutomationHandler(Automations, Roles, Ceilings, Tools, new GraphExecutor(executor, time), throttle, Bus, Sender, time)
+        return new RunAutomationHandler(Automations, Ceilings, Runner(throttle, time), throttle)
             .Handle(new RunAutomationCommand(automation.Id, signal), CancellationToken.None);
     }
 

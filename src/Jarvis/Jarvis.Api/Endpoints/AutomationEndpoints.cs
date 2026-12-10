@@ -8,8 +8,10 @@ using Jarvis.Application.Automations.DeleteAutomation;
 using Jarvis.Application.Automations.GetCatalog;
 using Jarvis.Application.Automations.ListAutomations;
 using Jarvis.Application.Automations.ListRuns;
+using Jarvis.Application.Automations.RunManual;
 using Jarvis.Application.Automations.SaveAutomation;
 using Jarvis.Application.Automations.ToggleAutomation;
+using Jarvis.Infrastructure.Automations;
 using MediatR;
 
 namespace Jarvis.Api.Endpoints;
@@ -32,6 +34,10 @@ internal sealed class AutomationEndpoints : IEndpoint
         api.MapPost("/", async (SaveAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
             (await sender.Send(Save(user.RequiredUserId, null, body), ct)).ToCreatedHttpResult(v => $"/jarvis/api/v1/automations/{v.Id}"))
             .Produces<AutomationView>(StatusCodes.Status201Created);
+
+        api.MapPost("/{id:guid}/run", async (Guid id, RunAutomationRequest? body, ICurrentUser user, AutomationExecutor executor, CancellationToken ct) =>
+            (await executor.RunManualAsync(new RunManualCommand(user.RequiredUserId, id, body?.Inputs), ct)).ToHttpResult())
+            .Produces<AutomationRunResultView>();
 
         api.MapPut("/{id:guid}", async (Guid id, SaveAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
             (await sender.Send(Save(user.RequiredUserId, id, body), ct)).ToHttpResult())

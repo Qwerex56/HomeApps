@@ -18,6 +18,12 @@ public interface IAutomationRepository
     /// <summary>The ids of switched-on automations of a household, or with no household of a person's account.</summary>
     Task<IReadOnlyList<Guid>> ListEnabledIdsAsync(Guid? householdId, Guid? userId, CancellationToken cancellationToken);
 
+    /// <summary>Switched-on automations whose scheduled time is not after <paramref name="now"/>.</summary>
+    Task<IReadOnlyList<Automation>> ListDueScheduledAsync(DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Automations of any owner with this name, letter case aside; the caller checks the rights.</summary>
+    Task<IReadOnlyList<Automation>> ListByNameAsync(string name, CancellationToken cancellationToken);
+
     Task<bool> HasRunAsync(Guid automationId, Guid triggerEventId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<AutomationRun>> ListRunsAsync(Guid automationId, int limit, CancellationToken cancellationToken);

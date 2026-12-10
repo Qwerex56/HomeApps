@@ -5,7 +5,7 @@ using Jarvis.Domain.Automations;
 
 namespace Jarvis.Application.Automations.RememberTimeZone;
 
-internal sealed class RememberTimeZoneHandler(IAutomationRepository automations) : ICommandHandler<RememberTimeZoneCommand>
+internal sealed class RememberTimeZoneHandler(IAutomationRepository automations, TimeProvider time) : ICommandHandler<RememberTimeZoneCommand>
 {
     public async Task<Result> Handle(RememberTimeZoneCommand command, CancellationToken cancellationToken)
     {
@@ -22,6 +22,11 @@ internal sealed class RememberTimeZoneHandler(IAutomationRepository automations)
         else
         {
             automations.AddTimeZone(AccountTimeZone.Of(command.UserId, zone));
+        }
+
+        foreach (var automation in await automations.ListForAccountAsync(command.UserId, cancellationToken))
+        {
+            automation.Reschedule(AutomationSchedules.Zone(zone), time.GetUtcNow());
         }
 
         return Result.Ok();

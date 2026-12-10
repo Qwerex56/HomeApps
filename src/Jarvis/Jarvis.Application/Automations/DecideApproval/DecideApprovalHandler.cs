@@ -10,7 +10,7 @@ using Jarvis.Domain.Events;
 namespace Jarvis.Application.Automations.DecideApproval;
 
 internal sealed class DecideApprovalHandler(
-    AutomationAccess access, IEventBus bus, TimeProvider time)
+    AutomationAccess access, AutomationSchedules schedules, IEventBus bus, TimeProvider time)
     : ICommandHandler<DecideApprovalCommand, AutomationView>
 {
     public async Task<Result<AutomationView>> Handle(DecideApprovalCommand command, CancellationToken cancellationToken)
@@ -44,6 +44,7 @@ internal sealed class DecideApprovalHandler(
             return decided;
         }
 
+        await schedules.RescheduleAsync(automation, cancellationToken);
         await AutomationApprovals.DecidedAsync(
             automation, command.Approve, command.UserId, automation.ApprovalReason, bus, now, cancellationToken);
 
@@ -59,6 +60,6 @@ internal sealed class DecideApprovalHandler(
                 cancellationToken);
         }
 
-        return AutomationView.Of(automation);
+        return AutomationView.Of(automation, command.UserId, role);
     }
 }

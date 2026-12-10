@@ -33,6 +33,31 @@ internal sealed class AutomationAccess(IAutomationRepository automations, IHouse
             : Result.Fail(EventErrors.Forbidden);
     }
 
+    /// <summary>
+    /// Anyone who may know of the automation: the author of an account one, anybody of its household (the caller then checks
+    /// what they may do).
+    /// </summary>
+    public async Task<Result<(Automation Automation, HouseholdRole? Role)>> ViewAsync(Guid id, Guid userId, CancellationToken cancellationToken)
+    {
+        var automation = await automations.FindAsync(id, cancellationToken);
+        if (automation is null)
+        {
+            return Result.Fail(AutomationErrors.NotFound);
+        }
+
+        if (automation.HouseholdId is not { } household)
+        {
+            return automation.AuthorUserId == userId ? (automation, null) : Result.Fail(AutomationErrors.NotFound);
+        }
+
+        var role = await roles.GetRoleAsync(household, userId, cancellationToken);
+        return role is null ? Result.Fail(AutomationErrors.NotFound) : (automation, role);
+    }
+
+    /// <summary>The role of anyone in the household, a Guest included.</summary>
+    public async Task<Result<HouseholdRole>> MemberOrGuestAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
+        await roles.GetRoleAsync(householdId, userId, cancellationToken) is { } role ? role : Result.Fail(EventErrors.HouseholdNotFound);
+
     /// <summary>The role of someone who may have automations in the household: Member or higher.</summary>
     public async Task<Result<HouseholdRole>> MemberAsync(Guid householdId, Guid userId, CancellationToken cancellationToken) =>
         await roles.GetRoleAsync(householdId, userId, cancellationToken) switch

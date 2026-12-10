@@ -103,7 +103,7 @@ public sealed class AutomationEngineUnitTests
         var automation = Automation.Create(EventScope.Household, Guid.NewGuid(), Me, DateTimeOffset.UnixEpoch);
         automation.Define("a", Trigger("roseTo"), null, new FlowActions([Notify(Me)], []), Me, false, false, DateTimeOffset.UnixEpoch);
 
-        var (fires, state) = FlowDefinition.Edge(automation.Trigger, Json("""{"presence":true}"""), automation.LastTriggerStateJson, true);
+        var (fires, state) = FlowDefinition.Edge(automation.Trigger!, Json("""{"presence":true}"""), automation.LastTriggerStateJson, true);
         automation.Observe(state);
 
         Assert.True(fires);

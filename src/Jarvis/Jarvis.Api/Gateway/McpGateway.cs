@@ -30,7 +30,7 @@ namespace Jarvis.Api.Gateway;
 /// <c>destructiveHint</c> defaults to true, so an unmarked change counts as destructive.
 /// </para>
 internal sealed partial class McpGateway(
-    IToolSources sources, IHouseholdCeilings ceilings, SourceConnector connector, Caller caller, ISender sender, IPreApprovedToolStore preApproved, EventsTool events, IMemoryCache cache, ILogger<McpGateway> logger)
+    IToolSources sources, IHouseholdCeilings ceilings, SourceConnector connector, Caller caller, ISender sender, IPreApprovedToolStore preApproved, EventsTool events, AutomationsTool automations, IMemoryCache cache, ILogger<McpGateway> logger)
 {
     public const string ActionResultTool = "jarvis_action_result";
     private static readonly JsonElement ActionResultSchema = JsonElement.Parse("""{"type":"object","properties":{"id":{"type":"string","description":"The action id."}},"required":["id"]}""");
@@ -121,6 +121,10 @@ internal sealed partial class McpGateway(
         });
 
         tools.Add(EventsTool.Definition);
+        if (!caller.IsAutomationActor)
+        {
+            tools.Add(AutomationsTool.Definition);
+        }
 
         return new ListToolsResult { Tools = tools };
     }
@@ -137,6 +141,11 @@ internal sealed partial class McpGateway(
         if (request.Name == EventsTool.Name)
         {
             return await events.CallAsync(request.Arguments, cancellationToken);
+        }
+
+        if (request.Name == AutomationsTool.Name)
+        {
+            return await automations.CallAsync(request.Arguments, cancellationToken);
         }
 
         foreach (var source in await sources.ListAsync(cancellationToken))

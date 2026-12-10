@@ -133,7 +133,7 @@ public sealed class AutomationApprovalUnitTests : IDisposable
 
     private Task<FluentResults.Result<Application.Automations.AutomationView>> Decide(
         Guid user, Guid id, bool approve, string? reason = null, DateTimeOffset? submittedAt = null) =>
-        new DecideApprovalHandler(_world.Access, _world.Bus, new FixedTime(AutomationWorld.Now))
+        new DecideApprovalHandler(_world.Access, _world.Schedules(), _world.Bus, new FixedTime(AutomationWorld.Now))
             .Handle(new DecideApprovalCommand(user, id, approve, reason, SeenAt: submittedAt), CancellationToken.None);
 
     private static string Code(FluentResults.Result<Application.Automations.AutomationView> result) =>
