@@ -86,7 +86,7 @@ internal sealed class AutomationRunner(
     /// The names the flow asks for. "Me" is whoever started the run, else whom it runs as. A name that cannot be told is
     /// left out, so a block that needs it fails like any missing value (2.24).
     /// </summary>
-    private async Task<RunPeople> PeopleAsync(
+    public async Task<RunPeople> PeopleAsync(
         Automation automation, AutomationGraph graph, Guid? by, string? via, CancellationToken cancellationToken)
     {
         var roots = graph.Nodes.SelectMany(NodeExpressions.TryOf).Select(e => (string)e.Path[0]).ToHashSet(StringComparer.Ordinal);

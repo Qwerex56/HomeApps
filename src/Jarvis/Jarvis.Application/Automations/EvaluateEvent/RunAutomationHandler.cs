@@ -57,7 +57,8 @@ internal sealed class RunAutomationHandler(
             return Result.Ok();
         }
 
-        var context = RunContext.Start(signal, AutomationSchedules.Zone(zone), time.GetUtcNow());
+        var people = await runner.PeopleAsync(automation, graph, null, null, cancellationToken);
+        var context = RunContext.Start(signal, AutomationSchedules.Zone(zone), time.GetUtcNow(), people);
         if (!GraphExecutor.HasWork(graph, signal, context.Scope))
         {
             return Result.Ok();

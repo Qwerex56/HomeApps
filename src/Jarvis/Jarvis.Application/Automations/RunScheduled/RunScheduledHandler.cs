@@ -45,7 +45,8 @@ internal sealed class RunScheduledHandler(
             eventId, automation.Scope.ToString(), automation.HouseholdId,
             automation.Scope == EventScope.Account ? automation.AuthorUserId : null, AutomationNotices.RunSource, "schedule",
             "Uruchomienie czasowe", nameof(EventVisibility.Member), false, at, null);
-        if (!GraphExecutor.HasWork(graph, signal, RunContext.Start(signal, zone, now).Scope))
+        var people = await runner.PeopleAsync(automation, graph, null, "schedule", cancellationToken);
+        if (!GraphExecutor.HasWork(graph, signal, RunContext.Start(signal, zone, now, people).Scope))
         {
             return Result.Ok();
         }
