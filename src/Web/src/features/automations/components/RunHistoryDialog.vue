@@ -12,8 +12,13 @@ import { automationKeys, automationsApi, type Automation, type AutomationRun } f
 import { useNodeTitle } from '../useNodeTitle'
 
 // household-events 2.23, 2.29: the last runs with their outcome, and the tools this automation called.
-const props = defineProps<{ automation: Automation; people?: { userId: string; name: string }[] }>()
-const emit = defineEmits<{ close: []; show: [run: AutomationRun] }>()
+const props = defineProps<{
+  automation: Automation
+  people?: { userId: string; name: string }[]
+  /** The automations whose history the person may go to. */
+  reachable?: string[]
+}>()
+const emit = defineEmits<{ close: []; show: [run: AutomationRun]; open: [automationId: string] }>()
 const { title } = useNodeTitle()
 const nodeName = (id: string) => {
   const node = props.automation.graph.nodes.find((n) => n.id === id)
@@ -46,6 +51,17 @@ const error = computed(() => runs.error.value ?? log.error.value)
         <p v-if="run.triggeredVia" class="text-muted-color">
           {{ t(`automations.via.${run.triggeredVia}`) }}<template v-if="run.triggeredByUserId && who(run.triggeredByUserId)">: {{ who(run.triggeredByUserId) }}</template>
         </p>
+        <p v-if="run.parentRunId" class="text-muted-color" data-test="from-scene">
+          {{ run.parentName ? t('automations.fromScene', { name: run.parentName }) : t('automations.via.scene') }}
+          <Button
+            v-if="run.parentAutomationId && reachable?.includes(run.parentAutomationId)"
+            :label="t('automations.openHistory')"
+            size="small"
+            text
+            data-test="open-scene"
+            @click="emit('open', run.parentAutomationId)"
+          />
+        </p>
         <p v-if="run.summary" class="break-words text-muted-color">{{ run.summary }}</p>
         <p v-if="run.error" class="break-words text-red-600 dark:text-red-400">{{ run.error }}</p>
         <details v-if="run.steps?.length" class="mt-1">
@@ -55,6 +71,14 @@ const error = computed(() => runs.error.value ?? log.error.value)
               {{ nodeName(step.nodeId) }}: {{ t(`automations.step.${step.status}`) }} ({{ step.durationMs }} ms)
               <span v-if="automation.canEdit && step.summary" class="text-muted-color"> {{ step.summary }}</span>
               <span v-if="step.error" class="text-red-600 dark:text-red-400"> {{ step.error }}</span>
+              <Button
+                v-if="step.childRunId && step.childAutomationId && reachable?.includes(step.childAutomationId)"
+                :label="t('automations.openHistory')"
+                size="small"
+                text
+                data-test="open-child"
+                @click="emit('open', step.childAutomationId)"
+              />
             </li>
           </ul>
         </details>

@@ -8,10 +8,12 @@ import Tag from 'primevue/tag'
 import ToggleSwitch from 'primevue/toggleswitch'
 import type { Automation, CatalogAction, FlowCondition } from '../api'
 import { describeAction, flowOf, stateOf, triggerKindOf } from '../flow'
+import { useNodeTitle } from '../useNodeTitle'
 
-const props = defineProps<{ automation: Automation; canDecide?: boolean; deciding?: boolean; catalog?: CatalogAction[]; canHistory?: boolean }>()
+const props = defineProps<{ automation: Automation; canDecide?: boolean; deciding?: boolean; catalog?: CatalogAction[]; canHistory?: boolean; names?: Record<string, string> }>()
 const emit = defineEmits<{ run: []; toggle: [enabled: boolean]; edit: []; history: []; remove: []; decide: [approve: boolean, reason: string | null] }>()
 const { t, d } = useI18n()
+const { warning } = useNodeTitle()
 
 const state = computed(() => stateOf(props.automation))
 const kind = computed(() => triggerKindOf(props.automation))
@@ -37,7 +39,11 @@ const flow = computed(() => {
     lines.push(`${t('automations.if')}: ${rules.join(` ${t(`automations.op.${condition.op}`)} `)}`)
   }
   const list = (items: typeof actions) => items.map((a) => describeAction(a, props.catalog ?? [])).join('; ')
-  lines.push(`${t('automations.then')}: ${list(actions)}`)
+  // A scene by the real names of what it runs: a block's label is whatever its author typed.
+  const calls = props.automation.graph.nodes
+    .filter((n) => n.type === 'automation_call')
+    .map((n) => props.names?.[String(n.config.automationId)] ?? '?')
+  lines.push(`${t('automations.then')}: ${calls.length ? calls.join('; ') : list(actions)}`)
   if (elseActions.length) lines.push(`${t('automations.else')}: ${list(elseActions)}`)
   return lines
 })
@@ -73,9 +79,7 @@ const severity = { active: 'success', off: 'secondary', failed: 'danger', pendin
           <p v-if="automation.approvalReason" class="text-sm">{{ automation.approvalReason }}</p>
           <p v-if="automation.lastError" class="text-sm break-words text-red-600 dark:text-red-400">{{ automation.lastError }}</p>
           <p v-for="w in automation.warnings ?? []" :key="`${w.nodeId}:${w.field}`" class="text-sm break-words" data-test="warning">
-            <Tag severity="warn" icon="pi pi-exclamation-triangle" class="mr-1" />{{
-              t('automations.fieldGone', { field: w.field, source: [w.source, w.sourceVersion].filter(Boolean).join(' ') })
-            }}
+            <Tag severity="warn" icon="pi pi-exclamation-triangle" class="mr-1" />{{ warning(w) }}
           </p>
         </div>
         <Tag :value="t(`automations.state.${state}`)" :severity="severity[state]" />

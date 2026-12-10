@@ -27,7 +27,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [id: string]; move: [id: string, position: { x: number; y: number }]; connect: [from: string, port: Port, to: string] }>()
 const { t } = useI18n()
-const { title, detail } = useNodeTitle()
+const { title, detail, warning } = useNodeTitle()
 
 const stepOf = (id: string) => props.steps?.find((s) => s.nodeId === id)
 const warningsOf = (id: string) => (props.warnings ?? []).filter((w) => w.nodeId === id)
@@ -86,9 +86,7 @@ function connected(link: Connection) {
         <p class="truncate font-semibold">{{ title(data.node) }}</p>
         <p class="line-clamp-2 break-words text-muted-color">{{ detail(data.node, actions) }}</p>
         <p v-for="w in warningsOf(id)" :key="w.field" class="text-xs break-words text-orange-600 dark:text-orange-400" data-test="node-warning">
-          <i class="pi pi-exclamation-triangle mr-1" />{{
-            t('automations.fieldGone', { field: w.field, source: [w.source, w.sourceVersion].filter(Boolean).join(' ') })
-          }}
+          <i class="pi pi-exclamation-triangle mr-1" />{{ warning(w) }}
         </p>
         <template v-if="stepOf(id)">
           <p class="font-medium" :class="stepOf(id)!.status === 'Failed' ? 'text-red-600 dark:text-red-400' : ''">

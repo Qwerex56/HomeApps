@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
-import type { GraphNode } from '../api'
+import type { CallableAutomation, GraphNode } from '../api'
 import { ACTION_TYPES, FLOW_TYPES, portsOf, type Port, type StepType } from '../graph'
 
 const props = defineProps<{
@@ -12,8 +12,11 @@ const props = defineProps<{
   /** Only a manual automation answers with an output. */
   manual: boolean
   full: boolean
+  scene?: boolean
+  /** In a scene: the person's automations it may run. */
+  callable?: CallableAutomation[]
 }>()
-const emit = defineEmits<{ add: [type: StepType, port: Port]; trigger: [type: GraphNode['type']] }>()
+const emit = defineEmits<{ add: [type: StepType, port: Port]; call: [automation: CallableAutomation, port: Port]; trigger: [type: GraphNode['type']] }>()
 const { t } = useI18n()
 
 const triggers: GraphNode['type'][] = ['trigger_event', 'trigger_manual', 'trigger_schedule']
@@ -28,7 +31,7 @@ watch(
 const ports = computed(() => portsOf(props.parent).map((value) => ({ value, label: t(`automations.port.${value}`) })))
 const groups = computed(() => [
   { key: 'flow', types: FLOW_TYPES },
-  { key: 'actions', types: ACTION_TYPES.filter((type) => type !== 'output' || props.manual) },
+  ...(props.scene ? [] : [{ key: 'actions', types: ACTION_TYPES.filter((type) => type !== 'output' || props.manual) }]),
 ])
 const closed = computed(() => props.full || portsOf(props.parent).length === 0)
 </script>
@@ -51,6 +54,22 @@ const closed = computed(() => props.full || portsOf(props.parent).length === 0)
         class="justify-start"
         :disabled="closed"
         @click="emit('add', type, port)"
+      />
+    </template>
+    <template v-if="scene">
+      <p class="font-semibold">{{ t('automations.palette.yours') }}</p>
+      <p v-if="!callable?.length" class="text-sm text-muted-color">{{ t('automations.palette.noneCallable') }}</p>
+      <Button
+        v-for="automation in callable"
+        :key="automation.id"
+        :label="automation.name"
+        :data-call="automation.id"
+        icon="pi pi-plus"
+        size="small"
+        text
+        class="justify-start"
+        :disabled="closed"
+        @click="emit('call', automation, port)"
       />
     </template>
   </nav>
