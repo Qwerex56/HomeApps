@@ -96,14 +96,16 @@ public sealed class Automation
 
     /// <summary>
     /// automations 2.35, 2.31: a throwaway copy for a dry run, which acts with the rights of whoever tries it. It keeps
-    /// the id and author of the saved flow, so the log names it and "my account" stays its author's. Never stored.
+    /// the id and author of the saved flow, so the log names it (marked as a trial) and "my account" stays its author's. Never stored.
     /// </summary>
     public static Automation Trial(
         Automation? saved, EventScope scope, Guid? householdId, Guid userId, AutomationGraph graph, DateTimeOffset now)
     {
         var trial = Create(scope, householdId, saved?.AuthorUserId ?? userId, now);
         trial.Id = saved?.Id ?? trial.Id;
-        trial.Name = saved?.Name ?? "Próba";
+        // The name is what tells a trial's calls apart in the action log.
+        var name = saved is null ? "Próba" : $"Próba: {saved.Name}";
+        trial.Name = name.Length > MaxNameLength ? name[..MaxNameLength] : name;
         trial.EffectiveUserId = userId;
         trial.GraphJson = JsonSerializer.Serialize(graph, FlowDefinition.Json);
         return trial;
