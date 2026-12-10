@@ -6,9 +6,13 @@ using Jarvis.Application.Automations;
 using Jarvis.Application.Automations.FindManual;
 using Jarvis.Application.Automations.ListAutomations;
 using Jarvis.Application.Automations.ListRuns;
+using Jarvis.Application.Automations.RunManual;
 using Jarvis.Application.Automations.SaveAutomation;
+using Jarvis.Application.Gateway;
 using Jarvis.Domain.Automations;
 using Jarvis.Domain.Events;
+using Jarvis.Infrastructure.Automations;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Jarvis.Api.Tests;
 
@@ -71,6 +75,59 @@ public sealed class AutomationAccessUnitTests : IDisposable
 
         Assert.Equal(ApprovalStatus.Pending, _world.Automations.Items.Single().ApprovalStatus);
         Assert.Equal("jarvis.forbidden", Code(await Find(_other, id: id)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_waiting_or_rejected_automation_runs_for_nobody(bool rejected)
+    {
+        await Save(_world.Member, "Czekający", [_world.Admin], allowMembers: true, allowGuests: false);
+        var automation = _world.Automations.Items.Single();
+        if (rejected)
+        {
+            automation.Decide(false, _world.Admin, null, AutomationWorld.Now);
+        }
+
+        var time = new FixedTime(AutomationWorld.Now);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var throttle = new AutomationThrottle(cache, time);
+        var handler = new RunManualHandler(_world.Access, _world.Ceilings, _world.Runner(throttle, time), throttle, time);
+
+        Assert.True(automation.SetEnabled(true, AutomationWorld.Now).IsFailed);
+        foreach (var user in new[] { _world.Member, _world.Admin, _other })
+        {
+            var result = await handler.Handle(new RunManualCommand(user, automation.Id, null), CancellationToken.None);
+            Assert.Equal(user == _world.Member ? "jarvis.automation_disabled" : "jarvis.forbidden", Code(result));
+        }
+
+        Assert.Empty(_world.Automations.Runs);
+    }
+
+    [Fact]
+    public async Task An_admins_automation_on_their_own_account_is_for_them_alone()
+    {
+        _world.Tools.Add("todo_add_task", ToolSourceKind.HomeMix);
+        var secondAdmin = Guid.NewGuid();
+        _world.Roles.Set[(_world.Home, secondAdmin)] = HouseholdRole.Admin;
+        var graph = new AutomationGraph(
+            AutomationGraph.CurrentVersion,
+            [
+                new GraphNode("t", GraphNode.TriggerManual, null, new GraphPosition(0, 0), JsonSerializer.SerializeToElement(
+                    new ManualTriggerConfig("Household"), FlowDefinition.Json)),
+                new GraphNode("n", FlowAction.McpTool, null, new GraphPosition(1, 0), JsonElement.Parse(
+                    """{"tool":"todo_add_task","args":{"household":"my account"}}""")),
+            ],
+            [new GraphEdge("e", "t", GraphEdge.Out, "n")]);
+
+        var saved = await _world.Saver().Handle(
+            new SaveAutomationCommand(_world.Admin, null, "Household", _world.Home, "Moje", graph, true, null, true, true),
+            CancellationToken.None);
+
+        Assert.True(saved.IsSuccess);
+        Assert.True(_world.Automations.Items.Single().AuthorOnlyRun);
+        Assert.Equal("jarvis.forbidden", Code(await Find(secondAdmin, id: saved.Value.Id)));
+        Assert.Equal(saved.Value.Id, (await Find(_world.Admin, id: saved.Value.Id)).Value.Id);
     }
 
     [Fact]

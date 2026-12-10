@@ -24,7 +24,8 @@ internal static class AutomationPermissions
             return automation.AuthorUserId == userId;
         }
 
-        if (automation.AuthorOnlyRun)
+        // Without an admin's approval only the author may run it (and one that waits or was refused is off for them too).
+        if (automation.AuthorOnlyRun || automation.ApprovalStatus != ApprovalStatus.Approved)
         {
             return automation.AuthorUserId == userId && role >= HouseholdRole.Member;
         }
