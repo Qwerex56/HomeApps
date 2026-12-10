@@ -147,6 +147,32 @@ function actionOf(node: GraphNode): FlowAction {
   return { id, kind: 'mcp_tool', tool: config.tool as string, args: (config.args as Record<string, unknown> | undefined) ?? null }
 }
 
+/** The blocks whose data (`nodes.<id>`) the expressions of a block read. */
+function referencesOf(config: unknown): string[] {
+  if (typeof config === 'string') {
+    return config.split('{{').slice(1).flatMap((part) => [...part.split('}}')[0]!.matchAll(/\bnodes\.([\w-]+)/g)].map((m) => m[1]!))
+  }
+  return config && typeof config === 'object' ? Object.values(config).flatMap(referencesOf) : []
+}
+
+/**
+ * Whom each block of a branch hangs under, when not under the branch's own start: a block reads data only of blocks
+ * above it (automations 2.21). Blocks that read nothing stay siblings, so one that fails does not stop another.
+ */
+function parentsOf(blocks: { id: string; config: unknown }[]) {
+  const parents = new Map<string, string>()
+  const order = blocks.map((b) => b.id)
+  const chainOf = (id: string): string[] => (parents.has(id) ? [...chainOf(parents.get(id)!), id] : [id])
+  blocks.forEach((block, i) => {
+    const read = referencesOf(block.config).filter((id) => order.indexOf(id) >= 0 && order.indexOf(id) < i)
+    // Several blocks read at once must lie on one way down, in the order of the list.
+    const chain = [...new Set(read.flatMap(chainOf))].sort((a, b) => order.indexOf(a) - order.indexOf(b))
+    chain.slice(1).forEach((id, n) => parents.set(id, chain[n]!))
+    if (chain.length) parents.set(block.id, chain[chain.length - 1]!)
+  })
+  return parents
+}
+
 /** `trigger → condition? → then / else`, with the ids and places the server gives a migrated flow of the first version. */
 export function graphOf(form: Omit<FlowForm, 'name'>): AutomationGraph {
   const nodes: GraphNode[] = [triggerNode(form)]
@@ -158,26 +184,32 @@ export function graphOf(form: Omit<FlowForm, 'name'>): AutomationGraph {
     parent = 'condition'
   }
   const used = [...form.actions, ...form.elseActions].map((a) => a.id)
-  const branch = (prefix: string, port: GraphEdge['fromPort'], actions: FlowAction[], firstRow: number) =>
-    actions.forEach((action, i) => {
+  const branch = (prefix: string, port: GraphEdge['fromPort'], actions: FlowAction[], firstRow: number) => {
+    const blocks = actions.map((action) => {
       const id = action.id ?? nextId(prefix, used)
       if (!action.id) used.push(id)
-      nodes.push({ id, type: action.kind, position: { x: 80 + 2 * COLUMN, y: 80 + (firstRow + i) * ROW }, config: configOf(action) })
-      edges.push({ id: `e_${id}`, from: parent, fromPort: port, to: id })
+      return { id, type: action.kind, config: configOf(action) }
     })
+    const parents = parentsOf(blocks)
+    blocks.forEach(({ id, type, config }, i) => {
+      nodes.push({ id, type, position: { x: 80 + 2 * COLUMN, y: 80 + (firstRow + i) * ROW }, config })
+      const above = parents.get(id)
+      edges.push({ id: `e_${id}`, from: above ?? parent, fromPort: above ? 'out' : port, to: id })
+    })
+  }
   branch('then', form.condition ? 'true' : 'out', form.actions, 0)
   branch('else', 'false', form.elseActions, form.actions.length)
   return { version: 2, nodes, edges }
 }
 
-/** The form a graph shows as: its trigger, its first condition, and its actions in running order, split by the way out of a condition. */
+/** The form a graph shows as: its trigger, its first condition, and its actions from the top of the canvas down, split by the way out of a condition. */
 export function flowOf(automation: Pick<Automation, 'name' | 'graph'>): FlowForm {
   const { nodes, edges } = automation.graph
   const trigger = nodes.find((n) => n.type.startsWith('trigger_'))
   const condition = nodes.find((n) => n.type === 'condition')
   const otherwise = new Set<string>()
-  const then: FlowAction[] = []
-  const rest: FlowAction[] = []
+  const then: GraphNode[] = []
+  const rest: GraphNode[] = []
   const seen = new Set<string>(trigger ? [trigger.id] : [])
   let level = trigger ? [trigger] : []
   while (level.length) {
@@ -189,11 +221,12 @@ export function flowOf(automation: Pick<Automation, 'name' | 'graph'>): FlowForm
       seen.add(node.id)
       if (edge.fromPort === 'false' || otherwise.has(edge.from)) otherwise.add(node.id)
       if (['notify', 'webhook', 'mcp_tool', 'filter', 'output'].includes(node.type)) {
-        ;(otherwise.has(node.id) ? rest : then).push(actionOf(node))
+        ;(otherwise.has(node.id) ? rest : then).push(node)
       }
     })
     level = next.map((x) => x.node)
   }
+  const listed = (blocks: GraphNode[]) => blocks.sort((a, b) => a.position.y - b.position.y).map(actionOf)
   const kind = triggerKindOf(automation)
   const { scope, ...settings } = (trigger?.config ?? {}) as Record<string, unknown>
   return {
@@ -202,13 +235,13 @@ export function flowOf(automation: Pick<Automation, 'name' | 'graph'>): FlowForm
     ...(kind === 'manual' ? { manual: { inputs: inputsOf(automation) } } : {}),
     ...(kind === 'schedule' ? { schedule: settings as unknown as ScheduleSettings } : {}),
     condition: condition ? (condition.config as unknown as FlowCondition) : null,
-    actions: then,
-    elseActions: rest,
+    actions: listed(then),
+    elseActions: listed(rest),
   }
 }
 
 /**
- * Whether the form shows the whole graph. One of another shape (a block below a filter, a second condition) would be
+ * Whether the form shows the whole graph. One of another shape (a block below one whose data it does not read, a second condition) would be
  * flattened by a save, so the form does not save it.
  */
 export function isFormShaped(automation: Pick<Automation, 'name' | 'graph'>) {

@@ -58,8 +58,19 @@ describe('flow', () => {
     expect(graph.nodes.map((n) => n.id)).toEqual(['trigger', 'then_2', 'then_1'])
     expect(graphOf(flowOf({ name: 'a', graph }))).toEqual(graph)
     expect(isFormShaped({ name: 'a', graph })).toBe(true)
-    const chained = { ...graph, edges: [graph.edges[0]!, { ...graph.edges[1]!, from: 'then_2' }] }
-    expect(isFormShaped({ name: 'a', graph: chained })).toBe(false)
+    expect(graph.edges.map((e) => e.from)).toEqual(['trigger', 'then_2'])
+    const flat = { ...graph, edges: [graph.edges[0]!, { ...graph.edges[1]!, from: 'trigger' }] }
+    expect(isFormShaped({ name: 'a', graph: flat })).toBe(false)
+  })
+
+  it('links a block under another only when it reads its data, and keeps the order of the list', () => {
+    const say = (id: string, title: string) => ({ id, kind: 'notify' as const, notify: { userIds: ['u'], title, body: '' } })
+    const actions = [say('a', 't'), say('b', 't'), say('c', 't'), say('d', '{{nodes.a.sent}} {{ nodes.b.sent }}'), say('e', 't')]
+    const graph = graphOf({ trigger: { scope: 'Account', source: '', eventType: '' }, condition: null, actions, elseActions: [] })
+
+    expect(graph.edges.map((e) => `${e.from}>${e.to}`)).toEqual(['trigger>a', 'a>b', 'trigger>c', 'b>d', 'trigger>e'])
+    expect(flowOf({ name: 'a', graph }).actions.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(isFormShaped({ name: 'a', graph })).toBe(true)
   })
 })
 
