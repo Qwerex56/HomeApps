@@ -9,7 +9,7 @@ import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
-import type { AutomationGraph, CatalogAction, GraphNode, RunStep } from '../api'
+import type { AutomationGraph, AutomationWarning, CatalogAction, GraphNode, RunStep } from '../api'
 import { groupOf, isTrigger, portsOf, type Port } from '../graph'
 import { useNodeTitle } from '../useNodeTitle'
 
@@ -21,6 +21,8 @@ const props = defineProps<{
   invalid?: string[]
   /** The steps of a run or a dry run: the way taken is highlighted (2.37). */
   steps?: RunStep[] | null
+  /** 2.28: fields a block reads that their source no longer has. */
+  warnings?: AutomationWarning[]
   readonly?: boolean
 }>()
 const emit = defineEmits<{ select: [id: string]; move: [id: string, position: { x: number; y: number }]; connect: [from: string, port: Port, to: string] }>()
@@ -28,6 +30,7 @@ const { t } = useI18n()
 const { title, detail } = useNodeTitle()
 
 const stepOf = (id: string) => props.steps?.find((s) => s.nodeId === id)
+const warningsOf = (id: string) => (props.warnings ?? []).filter((w) => w.nodeId === id)
 const taken = (node: GraphNode) => isTrigger(node) || !!stepOf(node.id)
 
 const nodes = computed(() =>
@@ -82,6 +85,11 @@ function connected(link: Connection) {
         <Handle v-if="!isTrigger(data.node)" type="target" :position="Position.Left" />
         <p class="truncate font-semibold">{{ title(data.node) }}</p>
         <p class="line-clamp-2 break-words text-muted-color">{{ detail(data.node, actions) }}</p>
+        <p v-for="w in warningsOf(id)" :key="w.field" class="text-xs break-words text-orange-600 dark:text-orange-400" data-test="node-warning">
+          <i class="pi pi-exclamation-triangle mr-1" />{{
+            t('automations.fieldGone', { field: w.field, source: [w.source, w.sourceVersion].filter(Boolean).join(' ') })
+          }}
+        </p>
         <template v-if="stepOf(id)">
           <p class="font-medium" :class="stepOf(id)!.status === 'Failed' ? 'text-red-600 dark:text-red-400' : ''">
             {{ t(`automations.step.${stepOf(id)!.status}`) }}

@@ -4,7 +4,7 @@ import PrimeVue from 'primevue/config'
 import { i18n } from '@/shared/i18n'
 import { automationsApi, type AutomationCatalog } from '../api'
 import FlowEditor from '../components/FlowEditor.vue'
-import { addNode, connect, dataOf, emptyGraph, removeNode } from '../graph'
+import { addNode, connect, dataOf, emptyGraph, removeNode, typedRules, updateNode } from '../graph'
 import { TEMPLATES, templateGraph } from '../templates'
 
 const catalog: AutomationCatalog = { triggers: [], actions: [] }
@@ -42,6 +42,19 @@ describe('graph', () => {
     expect(connect(moved, 'then_1', 'out', condition.id)).toBeNull()
     expect(connect(moved, 'then_1', 'out', 'trigger')).toBeNull()
     expect(removeNode(moved, condition.id).nodes.map((n) => n.id)).toEqual(['trigger'])
+  })
+
+  it('leaves nothing under a block that becomes an output', () => {
+    const under = addNode(start, 'then_1', 'out', 'notify', 'u1')
+    const next = updateNode(under.graph, { ...under.graph.nodes.find((n) => n.id === 'then_1')!, type: 'output', config: { values: {} } })
+    expect(next.edges.filter((e) => e.from === 'then_1')).toEqual([])
+    expect(next.edges.find((e) => e.to === under.id)?.from).toBe('trigger')
+  })
+
+  it('types a rule value only when asked to', () => {
+    const added = addNode(start, 'trigger', 'out', 'condition', 'u1')
+    const node = { ...added.graph.nodes.find((n) => n.id === added.id)!, config: { op: 'and', rules: [{ field: 't', cmp: 'lt', value: '19,5' }] } }
+    expect(typedRules(node).config.rules).toEqual([{ field: 't', cmp: 'lt', value: 19.5 }])
   })
 
   it('starts the templates in the scope asked for', () => {

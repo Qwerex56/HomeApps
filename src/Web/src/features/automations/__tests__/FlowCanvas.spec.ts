@@ -22,4 +22,15 @@ describe('canvas', () => {
     expect(wrapper.find('[data-node="condition"]').text()).toContain('tak')
     wrapper.unmount()
   })
+
+  it('shows a gone field on its block (2.28)', async () => {
+    const graph = templateGraph('temperature', 'Household', 'u1', 'Zimno')
+    const warnings = [{ nodeId: 'condition', field: 'temperature', source: 'salon', sourceVersion: '2.0' }]
+    const wrapper = mount(FlowCanvas, { props: { graph, actions: [], warnings }, global: { plugins: [i18n] }, attachTo: document.body })
+    await flushPromises()
+
+    expect(wrapper.find('[data-node="condition"] [data-test="node-warning"]').text()).toContain('salon 2.0')
+    expect(wrapper.findAll('[data-test="node-warning"]')).toHaveLength(1)
+    wrapper.unmount()
+  })
 })

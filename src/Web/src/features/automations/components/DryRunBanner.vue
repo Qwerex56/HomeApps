@@ -15,11 +15,11 @@ const props = defineProps<{ graph: AutomationGraph; catalog: AutomationCatalog; 
 const emit = defineEmits<{ start: [request: { sampleEventId?: string; inputs?: Record<string, unknown> }, data: Record<string, unknown>]; close: [] }>()
 const { t, d } = useI18n()
 
-const trigger = triggerOf(props.graph)
+const trigger = computed(() => triggerOf(props.graph))
 const params = computed(() =>
-  trigger?.type === 'trigger_manual'
-    ? ((trigger.config.inputs as ManualInputParam[] | undefined) ?? []).map((i) => ({ name: i.name, label: i.label || i.name }))
-    : trigger?.type === 'trigger_event'
+  trigger.value?.type === 'trigger_manual'
+    ? ((trigger.value.config.inputs as ManualInputParam[] | undefined) ?? []).map((i) => ({ name: i.name, label: i.label || i.name }))
+    : trigger.value?.type === 'trigger_event'
       ? (catalogTrigger(props.graph, props.catalog)?.fields ?? [])
           .filter((f) => f.type !== 'object' && f.type !== 'array')
           .map((f) => ({ name: f.name, label: f.title }))
@@ -33,7 +33,8 @@ const skipped = computed(() => props.result?.steps.filter((s) => s.status === 'S
 const severity = { Succeeded: 'success', PartialFailure: 'warn', Skipped: 'info', Failed: 'error', Rejected: 'error' } as const
 
 onMounted(async () => {
-  if (trigger?.type !== 'trigger_event') return
+  const node = trigger.value
+  if (node?.type !== 'trigger_event') return
   try {
     const listed = await eventsApi.list({
       scope: props.householdId ? 'household' : 'account',
@@ -41,7 +42,7 @@ onMounted(async () => {
       limit: 200,
     })
     events.value = listed
-      .filter((e) => e.id && e.source === trigger.config.source && e.type === trigger.config.eventType)
+      .filter((e) => e.id && e.source === node.config.source && e.type === node.config.eventType)
       .reverse()
     eventId.value = events.value[0]?.id ?? null
   } catch {
@@ -58,7 +59,7 @@ function start() {
   }
   const inputs = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([name, v]) => [name, parseValue(v)]))
   // A text parameter stays text even when it looks like a number.
-  for (const input of (trigger?.config.inputs as ManualInputParam[] | undefined) ?? []) {
+  for (const input of (trigger.value?.config.inputs as ManualInputParam[] | undefined) ?? []) {
     if (inputs[input.name] !== undefined && (input.type === 'text' || input.type === 'choice')) inputs[input.name] = values[input.name]!
   }
   emit('start', { inputs }, inputs)

@@ -21,7 +21,7 @@ import type {
   ScheduleSettings,
 } from '../api'
 import { actionOf, COMPARISONS, configOf, ruleValue } from '../flow'
-import { catalogTrigger, isTrigger, triggerOf } from '../graph'
+import { catalogTrigger, isTrigger, triggerOf, typedRules } from '../graph'
 import ActionEditor from './ActionEditor.vue'
 import DataTreePicker from './DataTreePicker.vue'
 import ManualTriggerFields from './ManualTriggerFields.vue'
@@ -88,7 +88,8 @@ const setRule = (index: number, patch: Partial<FlowRule>) =>
     rules: condition.value.rules.map((rule, i) => {
       if (i !== index) return rule
       const next = { ...rule, ...patch }
-      return { ...next, value: ruleValue(next.cmp, String(next.value)) }
+      // A typed value stays as written until the field is left (or the flow is saved).
+      return patch.cmp ? { ...next, value: ruleValue(next.cmp, String(next.value)) } : next
     }),
   })
 
@@ -217,7 +218,8 @@ function insert(expression: string) {
             :model-value="String(rule.value)"
             :placeholder="t('automations.value')"
             class="w-28"
-            @change="(e: Event) => setRule(index, { value: (e.target as HTMLInputElement).value })"
+            @update:model-value="(value) => setRule(index, { value: value ?? '' })"
+            @blur="emit('update', typedRules(node))"
           />
           <Button icon="pi pi-times" text severity="secondary" :aria-label="t('automations.remove')" @click="set({ rules: condition.rules.filter((_, i) => i !== index) })" />
         </div>

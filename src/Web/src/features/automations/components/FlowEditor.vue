@@ -20,7 +20,7 @@ import {
   type SaveAutomation,
 } from '../api'
 import { describeAction, MY_ACCOUNT, needsConfirmation } from '../flow'
-import { actionsOf, addNode, connect, emptyGraph, isGraphDone, MAX_NODES, removeNode, triggerOf, updateNode, type Port, type StepType } from '../graph'
+import { actionsOf, addNode, connect, emptyGraph, isGraphDone, MAX_NODES, removeNode, triggerOf, typedRules, updateNode, type Port, type StepType } from '../graph'
 import { useNodeTitle } from '../useNodeTitle'
 import { useWide } from '../useWide'
 import ApprovalConfirmDialog from './ApprovalConfirmDialog.vue'
@@ -129,7 +129,8 @@ function remove(id: string) {
 
 /** The graph as it is saved: the trigger says whose flow it is. */
 function current(): AutomationGraph {
-  return updateNode(graph.value, { ...trigger.value, config: { ...trigger.value.config, scope } })
+  const typed = graph.value.nodes.reduce((next, node) => updateNode(next, typedRules(node)), graph.value)
+  return updateNode(typed, { ...trigger.value, config: { ...trigger.value.config, scope } })
 }
 
 function body(confirmActions: boolean): SaveAutomation {
@@ -257,6 +258,7 @@ const runnable = computed(() => !!props.automation?.canRun && props.automation.e
           :selected="selectedId"
           :invalid="invalid"
           :steps="steps"
+          :warnings="automation?.warnings"
           :readonly="!!run"
           @select="(id: string) => (selectedId = id)"
           @move="move"
@@ -345,7 +347,7 @@ const runnable = computed(() => !!props.automation?.canRun && props.automation.e
       </template>
     </NodeSettingsDrawer>
     <Dialog v-if="previewing" visible modal :header="t('automations.preview')" class="h-[80dvh] w-full" content-class="h-full" @update:visible="previewing = false">
-      <FlowCanvas :graph="graph" :actions="catalog.actions" :steps="steps" readonly />
+      <FlowCanvas :graph="graph" :actions="catalog.actions" :steps="steps" :warnings="automation?.warnings" readonly />
     </Dialog>
 
     <ApprovalConfirmDialog :visible="confirming" :lines="confirmLines" :busy="form.busy.value" @confirm="save(true)" @cancel="confirming = false" />

@@ -1,5 +1,5 @@
 import type { AutomationCatalog, AutomationGraph, FlowAction, FlowCondition, GraphEdge, GraphNode, ManualInputParam, ScheduleSettings } from './api'
-import { actionOf, areInputsComplete, areRulesDone, graphOf, isActionDone, isScheduleComplete, nextId } from './flow'
+import { actionOf, areInputsComplete, areRulesDone, graphOf, isActionDone, isScheduleComplete, nextId, ruleValue } from './flow'
 
 // automations 2.1, 2.2: what the canvas and the card list do to a graph. Every change gives a new graph.
 
@@ -95,7 +95,21 @@ export function connect(graph: AutomationGraph, from: string, port: Port, to: st
 }
 
 export function updateNode(graph: AutomationGraph, node: GraphNode): AutomationGraph {
-  return { ...graph, nodes: graph.nodes.map((n) => (n.id === node.id ? node : n)) }
+  // An output has no way out: what hung under it moves up to its place.
+  const into = graph.edges.find((e) => e.to === node.id)
+  const edges =
+    node.type === 'output'
+      ? graph.edges.flatMap((e) => (e.from !== node.id ? [e] : into ? [{ ...e, from: into.from, fromPort: into.fromPort }] : []))
+      : graph.edges
+  return { ...graph, edges, nodes: graph.nodes.map((n) => (n.id === node.id ? node : n)) }
+}
+
+/** A condition's values as what was typed most likely is; while typing they stay text. */
+export function typedRules(node: GraphNode): GraphNode {
+  if (node.type !== 'condition') return node
+  const { rules } = node.config as unknown as FlowCondition
+  const typed = rules.map((r) => (typeof r.value === 'string' ? { ...r, value: ruleValue(r.cmp, r.value) } : r))
+  return { ...node, config: { ...node.config, rules: typed } }
 }
 
 /** The blocks on the way from the trigger to this one, top first (2.21: only their data is offered). */

@@ -201,7 +201,7 @@ async function saved() {
     <Dialog
       :visible="editing !== undefined"
       modal
-      :header="editing ? t('automations.edit') : t('automations.new')"
+      :header="shown ? t('automations.history') : editing ? t('automations.edit') : t('automations.new')"
       class="!m-0 h-dvh !max-h-dvh w-screen !rounded-none"
       content-class="h-full"
       @update:visible="askClose"
