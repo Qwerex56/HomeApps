@@ -1,4 +1,5 @@
 using HomeMix.Domain.Data;
+using HomeMix.Domain.Manifests;
 
 namespace HomeMix.Domain.Tools;
 
@@ -18,7 +19,8 @@ public sealed record AddonTool(
     IReadOnlyList<AddonToolField> Fields,
     string? Permission,
     string? Answer,
-    bool ReadOnly = false)
+    bool ReadOnly = false,
+    IReadOnlyDictionary<string, AddonEventField>? Output = null)
 {
     public const string ScriptFolder = "tools/";
 

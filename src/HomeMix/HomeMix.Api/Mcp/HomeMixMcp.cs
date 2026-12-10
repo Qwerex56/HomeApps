@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json;
 using HomeApps.BuildingBlocks.Mcp;
 using ModelContextProtocol.Protocol;
@@ -41,6 +42,8 @@ internal static class HomeMixMcp
                 Title = t.Title,
                 Description = t.Description,
                 InputSchema = t.InputSchema,
+                OutputSchema = t.OutputSchema,
+                Meta = t.SourceVersion is null ? null : new JsonObject { ["homeapps/sourceVersion"] = t.SourceVersion },
                 Annotations = new ToolAnnotations
                 {
                     Title = t.Title,
@@ -58,7 +61,14 @@ internal static class HomeMixMcp
         var request = context.Params!;
         var arguments = request.Arguments?.ToDictionary(a => a.Key, a => a.Value);
         var result = await Services(context).GetRequiredService<ToolRunner>().CallAsync(request.Name, arguments, cancellationToken);
-        return result.IsSuccess ? ToolResult.Text(result.Value) : ToolResult.Error(result.Errors);
+        if (result.IsFailed)
+        {
+            return ToolResult.Error(result.Errors);
+        }
+
+        return result.Value.Structured is { } structured
+            ? ToolResult.Structured(result.Value.Text, structured)
+            : ToolResult.Text(result.Value.Text);
     }
 
     private static IServiceProvider Services<T>(RequestContext<T> context) =>

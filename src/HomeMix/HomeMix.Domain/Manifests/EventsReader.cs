@@ -6,16 +6,11 @@ namespace HomeMix.Domain.Manifests;
 /// <summary>Reads <c>homemix.json</c> <c>events</c> for <see cref="ManifestReader"/>, adding every problem it finds to the shared list.</summary>
 internal sealed partial class EventsReader(JsonElement root, List<string> problems)
 {
-    private static readonly HashSet<string> FieldTypes = new(StringComparer.Ordinal) { "string", "integer", "number", "boolean" };
-
     [GeneratedRegex("^[a-z][a-z0-9_.]{0,63}$")]
     private static partial Regex TypePattern();
 
     [GeneratedRegex("^[a-z][a-z0-9-]{1,30}:[a-z][A-Za-z0-9_.]{0,127}$")]
     private static partial Regex ListenPattern();
-
-    [GeneratedRegex("^[a-z][A-Za-z0-9_]{0,39}$")]
-    private static partial Regex FieldPattern();
 
     public AddonEventsDeclaration? Events()
     {
@@ -98,34 +93,10 @@ internal sealed partial class EventsReader(JsonElement root, List<string> proble
         return new AddonEvent(type, new LocalizedText(pl, string.IsNullOrWhiteSpace(en) ? pl : en), Data(item, at));
     }
 
-    private Dictionary<string, AddonEventField> Data(JsonElement item, string at)
-    {
-        var fields = new Dictionary<string, AddonEventField>(StringComparer.Ordinal);
-        if (!item.TryGetProperty("data", out var data))
-        {
-            return fields;
-        }
-
-        if (data.ValueKind != JsonValueKind.Object)
-        {
-            problems.Add($"{at}.data must be an object of fields.");
-            return fields;
-        }
-
-        foreach (var field in data.EnumerateObject())
-        {
-            var type = field.Value.ValueKind == JsonValueKind.Object ? Text(field.Value, "type") : null;
-            if (!FieldPattern().IsMatch(field.Name) || type is null || !FieldTypes.Contains(type))
-            {
-                problems.Add($"{at}.data.{field.Name} needs a type: string, integer, number or boolean.");
-                continue;
-            }
-
-            fields[field.Name] = new AddonEventField(type, Text(field.Value, "description"));
-        }
-
-        return fields;
-    }
+    private Dictionary<string, AddonEventField> Data(JsonElement item, string at) =>
+        item.TryGetProperty("data", out var data)
+            ? DataFieldsReader.Read(data, $"{at}.data", problems)
+            : new Dictionary<string, AddonEventField>(StringComparer.Ordinal);
 
     private static string? Text(JsonElement owner, string property) =>
         owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String

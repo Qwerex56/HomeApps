@@ -39,7 +39,7 @@ internal sealed class GetEventCatalogHandler(IInstallationRepository installatio
                 .Where(e => installation.DeclaredPublishEvents.Contains(e.Type, StringComparer.Ordinal))
                 .Select(e => new AddonEventSchemaView(
                     installation.Id, installation.AddonId, manifest.Name, installation.TargetKind.ToString(), installation.TargetId,
-                    e.Type, e.Title, e.Data)));
+                    e.Type, e.Title, e.Data, manifest.Version.ToString())));
         }
 
         return views;

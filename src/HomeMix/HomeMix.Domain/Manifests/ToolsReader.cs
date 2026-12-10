@@ -165,7 +165,8 @@ internal sealed partial class ToolsReader(
             problems.Add($"{at}.answer: at most 300 characters.");
         }
 
-        return new AddonTool(name, description ?? string.Empty, collection, action, scope, fields, permission, answer, readOnly);
+        var output = tool.TryGetProperty("output", out var described) ? DataFieldsReader.Read(described, $"{at}.output", problems) : null;
+        return new AddonTool(name, description ?? string.Empty, collection, action, scope, fields, permission, answer, readOnly, output);
     }
 
     private DataScope Scope(JsonElement owner, string at)
