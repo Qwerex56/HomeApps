@@ -47,9 +47,10 @@ internal static partial class AutomationWarnings
         // 2.28: expressions that read the event's data; one with a default does not need its field.
         foreach (var block in graph.Nodes)
         {
-            foreach (var expression in NodeExpressions.Of(block))
+            foreach (var expression in NodeExpressions.TryOf(block))
             {
-                if (expression.Path is ["trigger", "data", _, ..] && expression.Functions.All(f => f.Name != "default"))
+                if (expression.Path is ["trigger", "data", _, ..] && expression.Text.StartsWith("trigger.data.", StringComparison.Ordinal)
+                    && expression.Functions.All(f => f.Name != "default"))
                 {
                     yield return (block.Id, expression.Text["trigger.data.".Length..]);
                 }

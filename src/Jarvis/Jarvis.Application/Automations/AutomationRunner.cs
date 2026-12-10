@@ -89,7 +89,7 @@ internal sealed class AutomationRunner(
     private async Task<RunPeople> PeopleAsync(
         Automation automation, AutomationGraph graph, Guid? by, string? via, CancellationToken cancellationToken)
     {
-        var roots = graph.Nodes.SelectMany(NodeExpressions.Of).Select(e => (string)e.Path[0]).ToHashSet(StringComparer.Ordinal);
+        var roots = graph.Nodes.SelectMany(NodeExpressions.TryOf).Select(e => (string)e.Path[0]).ToHashSet(StringComparer.Ordinal);
         string? household = null;
         string? name = null;
         if (automation.HouseholdId is { } home)

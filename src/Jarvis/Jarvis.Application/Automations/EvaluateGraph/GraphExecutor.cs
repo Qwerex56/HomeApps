@@ -174,7 +174,7 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
         var data = new JsonObject
         {
             ["items"] = JsonSerializer.SerializeToNode(kept),
-            ["count"] = kept.Count,
+            ["count"] = matching.Count,
         };
         if (!context.TryAdd(node.Id, data))
         {

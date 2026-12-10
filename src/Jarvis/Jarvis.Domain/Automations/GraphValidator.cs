@@ -136,22 +136,38 @@ public static class GraphValidator
         return errors;
     }
 
-    /// <summary>automations 2.22: every expression parses, and names only what is there before its node runs.</summary>
+    /// <summary>automations 2.21, 2.22: every expression parses, and names only what is there when its node runs.</summary>
     private static IEnumerable<GraphError> ExpressionErrors(AutomationGraph graph)
     {
-        var earlier = new HashSet<string>(StringComparer.Ordinal);
+        var account = graph.TriggerScope == "Account";
         foreach (var node in graph.Levels().SelectMany(l => l))
         {
-            if (Problem(node, earlier) is { } problem)
+            if (Problem(node, Producers(graph, node), account) is { } problem)
             {
                 yield return new GraphError(node.Id, problem);
             }
-
-            earlier.Add(node.Id);
         }
     }
 
-    private static string? Problem(GraphNode node, HashSet<string> earlier)
+    /// <summary>The blocks on the way from the trigger to this one that leave data behind.</summary>
+    private static HashSet<string> Producers(AutomationGraph graph, GraphNode node)
+    {
+        var producers = new HashSet<string>(StringComparer.Ordinal);
+        var id = node.Id;
+        while (graph.Edges.FirstOrDefault(e => e.To == id) is { } edge)
+        {
+            id = edge.From;
+            var type = graph.Nodes.First(n => n.Id == id).Type;
+            if (!GraphNode.IsTrigger(type) && type is not (GraphNode.Condition or GraphNode.Output))
+            {
+                producers.Add(id);
+            }
+        }
+
+        return producers;
+    }
+
+    private static string? Problem(GraphNode node, HashSet<string> producers, bool account)
     {
         try
         {
@@ -163,9 +179,14 @@ public static class GraphValidator
                     return $"Unknown data \"{expression.Text}\".";
                 }
 
-                if (root == "nodes" && (expression.Path.Count < 2 || expression.Path[1] is not string id || !earlier.Contains(id)))
+                if (root == "nodes" && (expression.Path.Count < 2 || expression.Path[1] is not string id || !producers.Contains(id)))
                 {
-                    return $"\"{expression.Text}\" names no block that runs before this one.";
+                    return $"\"{expression.Text}\" names no block with data on the way to this one.";
+                }
+
+                if (account && root is "me" or "household")
+                {
+                    return $"\"{expression.Text}\" is known only in a household's automation.";
                 }
             }
 
