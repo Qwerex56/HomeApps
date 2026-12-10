@@ -1353,9 +1353,7 @@
       "isEmpty": "jest puste",
       "inList": "jest na liście"
     },
-    "expressionHint": "W polach możesz wstawiać wartości, np. {data}, {input} albo {result}.",
     "dataName": "Wynik tego bloku w kolejnych: {name}",
-    "unsupportedShape": "Ta automatyzacja ma układ bloków, którego ten formularz nie pokazuje w całości, więc nie można jej tu zapisać.",
     "webhookBody": "Treść webhooka (opcjonalnie)",
     "filterList": "Lista, np. wynik wcześniejszego bloku",
     "filterField": "Pole elementu",
@@ -1367,7 +1365,6 @@
     "then": "Wtedy",
     "else": "W przeciwnym razie",
     "action": "Akcja",
-    "addAction": "Dodaj akcję",
     "remove": "Usuń",
     "kind": {
       "notify": "Wyślij powiadomienie",
@@ -1395,7 +1392,7 @@
     "confirmTitle": "Zatwierdź akcje",
     "confirmText": "Ta automatyzacja będzie wykonywać bez pytania:",
     "confirmSave": "Zatwierdzam i zapisuję",
-    "conflict": "Ktoś zmienił tę automatyzację w międzyczasie. Zamknij edytor i otwórz ją ponownie, aby zobaczyć aktualną wersję.",
+    "conflict": "Ktoś zmienił tę automatyzację w międzyczasie.",
     "myAccountForbidden": "Akcje na „Moim koncie” działają tylko w automatyzacjach „dla siebie” zapisanych przez ich autora. Usuń je albo pozostałe akcje dotyczące domu.",
     "approve": "Zatwierdź",
     "reject": "Odrzuć",
@@ -1444,6 +1441,65 @@
       "app": "Uruchomiono w aplikacji",
       "jarvis": "Uruchomiono przez Jarvisa",
       "schedule": "Uruchomiono o czasie"
+    },
+    "reload": "Wczytaj ponownie",
+    "preview": "Podgląd kanwy",
+    "executeReally": "Wykonaj naprawdę",
+    "settings": "Ustawienia bloku",
+    "blockName": "Nazwa bloku",
+    "removeBlock": "Usuń blok",
+    "addStep": "+ Dodaj krok",
+    "pickBlock": "Wybierz blok, aby zmienić jego ustawienia.",
+    "data": "Dane",
+    "dataHint": "Kliknij pole tekstowe, a potem wartość, aby ją wstawić.",
+    "fetchSample": "Pobierz przykład",
+    "discard": "Odrzuć zmiany",
+    "discardConfirm": "Zamknąć edytor bez zapisywania?",
+    "steps": "Bloki",
+    "showOnCanvas": "Pokaż na kanwie",
+    "runView": "Przebieg {when}: {status}",
+    "port": {
+      "true": "tak",
+      "false": "nie",
+      "out": "dalej"
+    },
+    "step": {
+      "Succeeded": "ok",
+      "Failed": "błąd",
+      "Skipped": "pominięto",
+      "Rejected": "zatrzymano",
+      "PartialFailure": "częściowo nieudany",
+      "SkippedDryRun": "pominięto (próba)"
+    },
+    "node": {
+      "trigger_event": "Zdarzenie",
+      "trigger_manual": "Ręczny",
+      "trigger_schedule": "Czasowy",
+      "condition": "Jeżeli",
+      "filter": "Filtr",
+      "mcp_tool": "Urządzenie lub narzędzie",
+      "notify": "Powiadomienie",
+      "webhook": "Webhook",
+      "output": "Wynik"
+    },
+    "palette": {
+      "label": "Paleta bloków",
+      "triggers": "Wyzwalacze",
+      "flow": "Przepływ",
+      "actions": "Akcje"
+    },
+    "dryRun": {
+      "title": "Próba",
+      "start": "Uruchom próbę",
+      "close": "Zamknij",
+      "event": "Zdarzenie do próby",
+      "sampleData": "Przykładowe dane",
+      "result": "Próba: {status}, pominięto akcje: {skipped}"
+    },
+    "template": {
+      "temperature": "Gdy temperatura spadnie",
+      "daily": "Codziennie o 8:00 wyślij mi",
+      "button": "Przycisk: kilka akcji naraz"
     }
   }
 }

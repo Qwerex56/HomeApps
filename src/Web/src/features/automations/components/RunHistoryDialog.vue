@@ -7,11 +7,18 @@ import Message from 'primevue/message'
 import Skeleton from 'primevue/skeleton'
 import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
-import { automationKeys, automationsApi, type Automation } from '../api'
+import Button from 'primevue/button'
+import { automationKeys, automationsApi, type Automation, type AutomationRun } from '../api'
+import { useNodeTitle } from '../useNodeTitle'
 
 // household-events 2.23, 2.29: the last runs with their outcome, and the tools this automation called.
 const props = defineProps<{ automation: Automation; people?: { userId: string; name: string }[] }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; show: [run: AutomationRun] }>()
+const { title } = useNodeTitle()
+const nodeName = (id: string) => {
+  const node = props.automation.graph.nodes.find((n) => n.id === id)
+  return node ? title(node) : id
+}
 const { t, d } = useI18n()
 
 const runs = useQuery({
@@ -41,6 +48,17 @@ const error = computed(() => runs.error.value ?? log.error.value)
         </p>
         <p v-if="run.summary" class="break-words text-muted-color">{{ run.summary }}</p>
         <p v-if="run.error" class="break-words text-red-600 dark:text-red-400">{{ run.error }}</p>
+        <details v-if="run.steps?.length" class="mt-1">
+          <summary class="cursor-pointer">{{ t('automations.steps') }}</summary>
+          <ul class="pl-4">
+            <li v-for="step in run.steps" :key="step.nodeId" class="break-words">
+              {{ nodeName(step.nodeId) }}: {{ t(`automations.step.${step.status}`) }} ({{ step.durationMs }} ms)
+              <span v-if="automation.canEdit && step.summary" class="text-muted-color"> {{ step.summary }}</span>
+              <span v-if="step.error" class="text-red-600 dark:text-red-400"> {{ step.error }}</span>
+            </li>
+          </ul>
+        </details>
+        <Button v-if="automation.canEdit && run.steps?.length" :label="t('automations.showOnCanvas')" icon="pi pi-sitemap" size="small" text data-test="show-run" @click="emit('show', run)" />
       </li>
     </ul>
     <template v-if="calls.length">

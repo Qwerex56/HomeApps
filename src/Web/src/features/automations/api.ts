@@ -126,7 +126,8 @@ export type RunStatus = 'Succeeded' | 'Failed' | 'Skipped' | 'Rejected' | 'Parti
 
 export interface RunStep {
   nodeId: string
-  status: RunStatus
+  /** `SkippedDryRun`: a step a dry run left out because it would change something (2.35). */
+  status: RunStatus | 'SkippedDryRun'
   durationMs: number
   summary?: string | null
   error?: string | null
@@ -216,6 +217,24 @@ export interface SaveAutomation {
   expectedUpdatedAt?: string
 }
 
+export interface DryRun {
+  automationId?: string
+  householdId: string | null
+  scope: AutomationScope
+  kind?: AutomationKind
+  graph: AutomationGraph
+  /** A real event of the trigger to try on. */
+  sampleEventId?: string
+  /** The parameters of a manual flow, or sample data of an event. */
+  inputs?: Record<string, unknown>
+}
+
+export interface SampleSchema {
+  tool: string
+  sourceVersion: string | null
+  outputSchema: Record<string, unknown>
+}
+
 const base = '/jarvis/api/v1/automations'
 const scoped = (householdId: string | null) => (householdId ? { householdId } : {})
 
@@ -248,6 +267,12 @@ export const automationsApi = {
   },
   async run(id: string, inputs: Record<string, unknown>) {
     return (await http.post<RunResult>(`${base}/${id}/run`, { inputs }, { timeout: 120_000 })).data
+  },
+  async dryRun(body: DryRun) {
+    return (await http.post<RunResult>(`${base}/dry-run`, body, { timeout: 120_000 })).data
+  },
+  async sample(householdId: string | null, tool: string, args: Record<string, unknown>) {
+    return (await http.post<SampleSchema>(`${base}/catalog/sample`, { householdId, tool, args }, { timeout: 30_000 })).data
   },
   async remove(id: string) {
     await http.delete(`${base}/${id}`)

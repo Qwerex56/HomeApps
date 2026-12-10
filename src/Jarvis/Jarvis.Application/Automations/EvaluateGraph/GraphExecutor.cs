@@ -64,7 +64,7 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
 
     public async Task<GraphRunResult> RunAsync(
         Automation automation, AutomationGraph graph, AutomationSignal signal, HouseholdCeiling? ceiling, RunContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool dryRun = false)
     {
         ArgumentNullException.ThrowIfNull(automation);
         ArgumentNullException.ThrowIfNull(graph);
@@ -106,14 +106,16 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
                 {
                     var action = NodeRenderer.Action(AutomationGraph.ActionOf(node)!, context.Scope);
                     var (status, summary, error, data) = await actions.RunAsync(
-                        automation, [action], signal, ceiling, left < StepTimeout ? left : StepTimeout, cancellationToken);
+                        automation, [action], signal, ceiling, left < StepTimeout ? left : StepTimeout, cancellationToken, dryRun);
                     if (data is not null && !context.TryAdd(node.Id, data))
                     {
                         (status, error) = (AutomationRunStatus.Failed, TooMuchData);
                     }
 
+                    var leftOut = dryRun && summary == ActionExecutor.DrySkip && error is null;
                     result = new NodeExecutionResult(
-                        node, status, summary, error is null ? null : $"{Name(node)}: {error}", TimeSpan.Zero, GraphEdge.Out);
+                        node, leftOut ? AutomationRunStatus.Succeeded : status, summary, error is null ? null : $"{Name(node)}: {error}",
+                        TimeSpan.Zero, GraphEdge.Out, leftOut);
                 }
             }
             catch (ExpressionException exception)

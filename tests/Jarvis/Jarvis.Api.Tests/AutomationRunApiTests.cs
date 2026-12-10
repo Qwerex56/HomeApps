@@ -45,6 +45,41 @@ public sealed class AutomationRunApiTests(JarvisFactory factory)
     }
 
     [Fact]
+    public async Task A_dry_run_answers_200_400_403_and_429()
+    {
+        Household();
+        var author = Guid.NewGuid();
+        factory.Roles.Set[(_home, author)] = HouseholdRole.Admin;
+        object Body(params object[] nodes) => new
+        {
+            scope = "Household",
+            householdId = _home,
+            graph = new
+            {
+                version = 2,
+                nodes,
+                edges = nodes.Length > 1 ? [new { id = "e1", from = "t", fromPort = "out", to = "a1" }] : Array.Empty<object>(),
+            },
+        };
+        var trigger = new { id = "t", type = "trigger_manual", position = new { x = 0, y = 0 }, config = new { scope = "Household" } };
+        var notify = new { id = "a1", type = "notify", position = new { x = 280, y = 0 }, config = new { userIds = new[] { _admin }, title = "t", body = "b" } };
+
+        var tried = await Client(author).PostAsJsonAsync($"{Url}/dry-run", Body(trigger, notify));
+        Assert.Equal(HttpStatusCode.OK, tried.StatusCode);
+        var result = await tried.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("SkippedDryRun", result.GetProperty("steps")[0].GetProperty("status").GetString());
+
+        await Refused(await Client(author).PostAsJsonAsync($"{Url}/dry-run", Body(trigger)), HttpStatusCode.BadRequest, "jarvis.invalid_automation");
+        await Refused(await Client(_guest).PostAsJsonAsync($"{Url}/dry-run", Body(trigger, notify)), HttpStatusCode.Forbidden, "jarvis.forbidden");
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Client(author).PostAsJsonAsync($"{Url}/dry-run", Body(trigger, notify))).StatusCode);
+        }
+
+        await Refused(await Client(author).PostAsJsonAsync($"{Url}/dry-run", Body(trigger, notify)), (HttpStatusCode)429, "jarvis.rate_limited");
+    }
+
+    [Fact]
     public async Task A_schedule_is_not_run_by_hand_even_for_its_admin()
     {
         Household();
