@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Jarvis.Application.Events;
 using Jarvis.Application.Gateway;
+using Jarvis.Infrastructure.Automations;
 using MassTransit;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +25,9 @@ internal sealed partial class PluginEventsHostedBridge(
     public const string HttpClientName = nameof(PluginEventsHostedBridge);
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(60);
     private readonly HashSet<string> _bound = [];
+
+    /// <summary>The described fields per plugin and message, as the manifests said last.</summary>
+    private readonly ConcurrentDictionary<string, JsonElement> _schemas = new(StringComparer.Ordinal);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -49,6 +54,7 @@ internal sealed partial class PluginEventsHostedBridge(
                 using var http = clients.CreateClient(HttpClientName);
                 var manifest = await http.GetFromJsonAsync<JsonElement>(
                     $"{options.Value.PluginBaseUrl(pluginId)}/plugins/{pluginId}/manifest", cancellationToken);
+                Remember(pluginId, manifest);
                 foreach (var typeName in Published(manifest))
                 {
                     if (PluginEventTranslation.ExchangeOf(typeName) is { } exchange && !_bound.Contains($"{pluginId}/{exchange}"))
@@ -61,6 +67,22 @@ internal sealed partial class PluginEventsHostedBridge(
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 LogNotBound(pluginId, exception);
+            }
+        }
+    }
+
+    private void Remember(string pluginId, JsonElement manifest)
+    {
+        var described = PluginManifestSchemas.Of(manifest);
+        foreach (var typeName in Published(manifest))
+        {
+            if (described.TryGetValue(typeName, out var schema))
+            {
+                _schemas[$"{pluginId}/{typeName}"] = schema.GetProperty("data").Clone();
+            }
+            else
+            {
+                _schemas.TryRemove($"{pluginId}/{typeName}", out _);
             }
         }
     }
@@ -109,7 +131,8 @@ internal sealed partial class PluginEventsHostedBridge(
     private async Task RecordAsync(string pluginId, string typeName, ConsumeContext<PluginEnvelope> context)
     {
         var envelope = context.Message;
-        if (PluginEventTranslation.From(pluginId, typeName, envelope.Message, envelope.SentTime ?? time.GetUtcNow()) is not { } command)
+        if (PluginEventTranslation.From(pluginId, typeName, envelope.Message, envelope.SentTime ?? time.GetUtcNow(),
+                _schemas.TryGetValue($"{pluginId}/{typeName}", out var schema) ? schema : null) is not { } command)
         {
             return;
         }

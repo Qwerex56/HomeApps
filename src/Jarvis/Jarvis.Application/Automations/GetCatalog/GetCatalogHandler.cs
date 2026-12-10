@@ -1,13 +1,16 @@
+using System.Text.Json;
 using FluentResults;
 using HomeApps.BuildingBlocks.Application.Messaging;
 using HomeApps.Contracts.Households;
 using Jarvis.Application.Abstractions;
 using Jarvis.Application.Gateway;
+using Jarvis.Domain.Events;
 
 namespace Jarvis.Application.Automations.GetCatalog;
 
 internal sealed class GetCatalogHandler(
-    AutomationAccess access, IAutomationTools tools, ITriggerSources sources, IHouseholdCeilings ceilings)
+    AutomationAccess access, IAutomationTools tools, ITriggerSources sources, IHouseholdCeilings ceilings,
+    ICatalogSampleRepository samples)
     : IQueryHandler<GetCatalogQuery, AutomationCatalogView>
 {
     private const string Household = "Household";
@@ -34,11 +37,11 @@ internal sealed class GetCatalogHandler(
             {
                 if (device.Fields.Count > 0)
                 {
-                    triggers.Add(new CatalogTrigger(Household, "devices", device.Name, "device.state", "Zmiana stanu", device.DeviceId, device.Fields));
+                    triggers.Add(new CatalogTrigger(Household, "devices", device.Name, "device.state", "Zmiana stanu", device.DeviceId, device.Fields, device.SourceVersion));
                 }
 
                 triggers.AddRange(device.Events.Select(e =>
-                    new CatalogTrigger(Household, "devices", device.Name, $"device.event.{e}", e, device.DeviceId, [])));
+                    new CatalogTrigger(Household, "devices", device.Name, $"device.event.{e}", e, device.DeviceId, [], device.SourceVersion)));
             }
 
             triggers.Add(Core("devices", "Urządzenia", "device.went_silent", "Urządzenie przestało się odzywać"));
@@ -79,24 +82,27 @@ internal sealed class GetCatalogHandler(
         var addons = await sources.AddonsAsync(query.HouseholdId, query.HouseholdId is null ? query.UserId : null, cancellationToken);
         triggers.AddRange(addons
             .Where(a => a.TargetKind == (scope == Household ? Household : "User"))
-            .Select(a => new CatalogTrigger(scope, a.Source, a.SourceName, a.Type, a.Title, null, a.Fields)));
+            .Select(a => new CatalogTrigger(scope, a.Source, a.SourceName, a.Type, a.Title, null, a.Fields, a.SourceVersion)));
 
         var ceiling = query.HouseholdId is { } id ? await ceilings.GetAsync(id, cancellationToken) : null;
+        var taken = (await samples.ListAsync(
+            query.HouseholdId is null ? EventScope.Account : EventScope.Household, query.HouseholdId ?? query.UserId, cancellationToken))
+            .ToDictionary(s => s.ToolName, StringComparer.Ordinal);
         var actions = new List<CatalogAction>();
         foreach (var tool in await tools.ListAsync(query.UserId, "automation:catalog", cancellationToken))
         {
-            var addon = tool.Kind == ToolSourceKind.HomeMix;
-            if ((tool.Kind == ToolSourceKind.Core && !tool.ReadOnly)
-                || (query.HouseholdId is null && !addon)
-                || ((tool.Kind == ToolSourceKind.Devices || tool.HouseholdId is not null) && (query.HouseholdId is null || tool.HouseholdId != query.HouseholdId))
-                || (ceiling is not null && !ceiling.AllowsForAutomation(Source(tool), true)))
+            if (!CatalogToolFilter.InScope(tool, query.HouseholdId) || !CatalogToolFilter.Allowed(tool, ceiling))
             {
                 continue;
             }
 
+            var sample = taken.GetValueOrDefault(tool.Name) is { } found && found.Fits(tool.SourceVersion)
+                ? JsonElement.Parse(found.OutputSchemaJson)
+                : (JsonElement?)null;
             actions.Add(new CatalogAction(
                 tool.Name, tool.Title, tool.Description, Group(tool.Kind), tool.SourceName, tool.InputSchema, tool.ReadOnly,
-                tool.Destructive, addon));
+                tool.Destructive, tool.Kind == ToolSourceKind.HomeMix,
+                tool.OutputSchema, tool.SourceVersion, sample));
         }
 
         return new AutomationCatalogView(triggers, actions);
@@ -104,8 +110,6 @@ internal sealed class GetCatalogHandler(
 
     private static CatalogTrigger Core(string source, string name, string type, string title) =>
         new(Household, source, name, type, title, null, []);
-
-    private static ToolSource Source(AutomationTool tool) => new(tool.SourceName, tool.SourceName, new Uri("http://source.invalid"), tool.Kind);
 
     private static string Group(ToolSourceKind kind) => kind switch
     {

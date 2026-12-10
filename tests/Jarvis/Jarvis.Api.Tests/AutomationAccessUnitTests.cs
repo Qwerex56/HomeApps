@@ -158,7 +158,7 @@ public sealed class AutomationAccessUnitTests : IDisposable
         Manual(_world.Admin, "Zamknięty", allowMembers: true, allowGuests: false);
         var open = Manual(_world.Admin, "Otwarty", allowMembers: true, allowGuests: true);
 
-        var listed = await new ListAutomationsHandler(_world.Automations, _world.Access)
+        var listed = await new ListAutomationsHandler(_world.Automations, _world.Access, new FakeKnownTriggers())
             .Handle(new ListAutomationsQuery(_guest, _world.Home), CancellationToken.None);
 
         Assert.Equal([open.Id], listed.Value.Select(v => v.Id));

@@ -9,6 +9,7 @@ using Jarvis.Application.Automations.GetCatalog;
 using Jarvis.Application.Automations.ListAutomations;
 using Jarvis.Application.Automations.ListRuns;
 using Jarvis.Application.Automations.RunManual;
+using Jarvis.Application.Automations.SampleTool;
 using Jarvis.Application.Automations.SaveAutomation;
 using Jarvis.Application.Automations.ToggleAutomation;
 using Jarvis.Infrastructure.Automations;
@@ -26,6 +27,10 @@ internal sealed class AutomationEndpoints : IEndpoint
         api.MapGet("/catalog", async (Guid? householdId, ICurrentUser user, ISender sender, CancellationToken ct) =>
             (await sender.Send(new GetCatalogQuery(user.RequiredUserId, householdId), ct)).ToHttpResult())
             .Produces<AutomationCatalogView>();
+
+        api.MapPost("/catalog/sample", async (SampleToolRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new SampleToolCommand(user.RequiredUserId, body.HouseholdId, body.Tool, body.Args), ct)).ToHttpResult())
+            .Produces<SampleSchemaView>();
 
         api.MapGet("/", async (Guid? householdId, ICurrentUser user, ISender sender, CancellationToken ct) =>
             (await sender.Send(new ListAutomationsQuery(user.RequiredUserId, householdId), ct)).ToHttpResult())

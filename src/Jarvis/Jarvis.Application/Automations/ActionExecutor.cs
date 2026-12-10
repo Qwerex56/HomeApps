@@ -177,7 +177,7 @@ internal sealed class ActionExecutor(
             return;
         }
 
-        var arguments = Arguments(automation, action, tool);
+        var arguments = Arguments(automation.HouseholdId, action, tool);
         if (!tool.ReadOnly && !throttle.TryChange(automation.Id, $"{tool.Name}:{arguments}"))
         {
             skipped.Add($"Pominięto {tool.Name}: wykonane przed chwilą.");
@@ -216,12 +216,12 @@ internal sealed class ActionExecutor(
     /// A household automation's tool is told that household (or the person's own account) under the name the tool takes,
     /// whatever the flow spelled or left out, so no other household is reached.
     /// </summary>
-    private static string? Arguments(Automation automation, FlowAction action, AutomationTool tool)
+    internal static string? Arguments(Guid? householdId, FlowAction action, AutomationTool tool)
     {
         var arguments = action.Args is { ValueKind: JsonValueKind.Object } args
             ? args.EnumerateObject().ToDictionary(p => p.Name, p => p.Value)
             : [];
-        if (automation.HouseholdId is { } household)
+        if (householdId is { } household)
         {
             var spelled = arguments.Keys.Where(FlowAction.IsHouseholdKey).ToList();
             var names = tool.Kind == ToolSourceKind.HomeMix ? ["household"] : Declared(tool.InputSchema);

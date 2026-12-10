@@ -1,0 +1,79 @@
+using System.Text.RegularExpressions;
+using Jarvis.Application.Abstractions;
+using Jarvis.Domain.Automations;
+
+namespace Jarvis.Application.Automations;
+
+/// <summary>
+/// automations 2.28: the fields a flow names against what its trigger's source describes now. A source that is silent or
+/// describes no fields gives no warning. A new kind of block with field references adds them to <see cref="References"/>.
+/// </summary>
+internal static partial class AutomationWarnings
+{
+    public static IReadOnlyList<AutomationWarning> Of(AutomationGraph graph, IReadOnlyList<KnownTrigger> known)
+    {
+        if (graph.Trigger is not { } trigger)
+        {
+            return [];
+        }
+
+        var source = known.FirstOrDefault(k => k.Source == trigger.Source && k.EventType == trigger.EventType && k.DeviceId == trigger.DeviceId);
+        if (source is null || source.Fields.Count == 0)
+        {
+            return [];
+        }
+
+        return [.. References(graph)
+            .Where(r => !Has(source.Fields, r.Field))
+            .Distinct()
+            .Select(r => new AutomationWarning(r.NodeId, r.Field, source.SourceName, source.SourceVersion))];
+    }
+
+    public static IEnumerable<(string NodeId, string Field)> References(AutomationGraph graph)
+    {
+        if (graph.TriggerNode is { } node && graph.Trigger?.Field is { Length: > 0 } watched)
+        {
+            yield return (node.Id, watched);
+        }
+
+        foreach (var (block, condition) in graph.Conditions())
+        {
+            foreach (var rule in condition.Rules)
+            {
+                yield return (block.Id, rule.Field);
+            }
+        }
+    }
+
+    /// <summary>As the run reads it: the whole name first (devices namespace their values), then a path.</summary>
+    private static bool Has(IReadOnlyList<EventField> fields, string path)
+    {
+        if (fields.Any(f => f.Name == path))
+        {
+            return true;
+        }
+
+        var parts = Index().Replace(path, string.Empty).Split('.');
+        foreach (var (part, i) in parts.Select((p, i) => (p, i)))
+        {
+            var field = fields.FirstOrDefault(f => f.Name == part);
+            if (field is null)
+            {
+                return false;
+            }
+
+            // Nothing is said about what is inside: anything below it may exist.
+            if (i == parts.Length - 1 || field.Fields is null)
+            {
+                return i == parts.Length - 1 || field.Type is "object" or "array";
+            }
+
+            fields = field.Fields;
+        }
+
+        return true;
+    }
+
+    [GeneratedRegex(@"\[-?\d+\]")]
+    private static partial Regex Index();
+}
