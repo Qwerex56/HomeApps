@@ -29,7 +29,8 @@ public sealed record DeviceDescriptionView(
     bool JarvisMayControl = true,
     bool JarvisAsks = true,
     string? Model = null,
-    IReadOnlyList<string>? Roles = null)
+    IReadOnlyList<string>? Roles = null,
+    string? SourceVersion = null)
 {
     internal static DeviceDescriptionView From(ReachableDevice reachable, DeviceState? state, bool online, HouseholdRole? role)
     {
@@ -48,7 +49,8 @@ public sealed record DeviceDescriptionView(
             device.JarvisMayControl,
             device.JarvisAsks,
             device.Model,
-            device.Roles);
+            device.Roles,
+            descriptor?.Version);
     }
 
     private static string? Label(string? text) => text is null ? null : DeviceText.Clean(text, 200);
