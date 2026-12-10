@@ -120,6 +120,20 @@ public static partial class PluginManifestValidator
             }
         }
 
+        foreach (var schema in manifest.Events.Schemas)
+        {
+            if (!manifest.Events.Publishes.Contains(schema.Message))
+            {
+                problems.Add($"Event schema '{schema.Message.Name}' is for a message the plugin does not publish.");
+            }
+
+            CheckText(problems, $"Event schema '{schema.Message.Name}'", schema.Title);
+            if (!schema.Data.Values.All(f => Fits(f, 1)))
+            {
+                problems.Add($"Event schema '{schema.Message.Name}': a field is string, integer, number, boolean, object or array, at most {PluginField.MaxDepth} levels.");
+            }
+        }
+
         foreach (var category in manifest.Notifications)
         {
             if (!IdPattern().IsMatch(category.Id))
@@ -145,6 +159,14 @@ public static partial class PluginManifestValidator
                 $"The manifest of plugin '{manifest.Id}' is invalid:{Environment.NewLine}- {string.Join($"{Environment.NewLine}- ", problems)}");
         }
     }
+
+    private static bool Fits(PluginField field, int depth) => depth <= PluginField.MaxDepth && field.Type switch
+    {
+        "string" or "integer" or "number" or "boolean" => true,
+        "object" => (field.Properties?.Values ?? []).All(f => Fits(f, depth + 1)),
+        "array" => field.Items is null || Fits(field.Items, depth),
+        _ => false,
+    };
 
     private static bool IsVersion(string? value) => value is not null && VersionPattern().IsMatch(value);
 

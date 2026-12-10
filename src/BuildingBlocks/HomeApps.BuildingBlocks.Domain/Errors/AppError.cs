@@ -25,6 +25,9 @@ public enum ErrorKind
 
     /// <summary>429: too often; the caller may try again later.</summary>
     TooManyRequests = 6,
+
+    /// <summary>502: something this server depends on did not answer.</summary>
+    BadGateway = 7,
 }
 
 /// <summary>

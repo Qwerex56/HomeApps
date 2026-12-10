@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using FluentResults;
 using HomeApps.BuildingBlocks.Application;
 using HomeApps.BuildingBlocks.Domain.Errors;
@@ -15,6 +16,10 @@ namespace HomeApps.BuildingBlocks.Mcp;
 public static class ToolResult
 {
     public static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
+
+    /// <summary>The same text for the model, plus <paramref name="value"/> (a JSON object) for programs, matching the tool's <c>outputSchema</c>.</summary>
+    public static CallToolResult Structured(string text, JsonElement value) =>
+        new() { Content = [new TextContentBlock { Text = text }], StructuredContent = value };
 
     public static CallToolResult Error(string text) =>
         new() { Content = [new TextContentBlock { Text = text }], IsError = true };
@@ -62,6 +67,7 @@ public static class ToolResult
         ErrorKind.Conflict => "Conflict",
         ErrorKind.Locked => "Locked",
         ErrorKind.TooManyRequests => "Too many requests",
+        ErrorKind.BadGateway => "Unreachable",
         _ => "Invalid",
     };
 }
