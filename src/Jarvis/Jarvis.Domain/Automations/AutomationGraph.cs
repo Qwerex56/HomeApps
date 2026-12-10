@@ -27,6 +27,20 @@ public sealed record AutomationGraph(int Version, IReadOnlyList<GraphNode> Nodes
         TriggerNode?.Config is { ValueKind: JsonValueKind.Object } config && config.TryGetProperty("scope", out var scope)
         && scope.ValueKind == JsonValueKind.String ? scope.GetString() : null;
 
+    /// <summary>One in an automation; a scene may have several (2.39).</summary>
+    public IReadOnlyList<GraphNode> TriggerNodes() => [.. Nodes.Where(n => GraphNode.IsTrigger(n.Type))];
+
+    public GraphNode? ManualNode() => Nodes.FirstOrDefault(n => n.Type == GraphNode.TriggerManual);
+
+    public IReadOnlyList<(GraphNode Node, FlowTrigger Trigger)> EventTriggers() => Configs<FlowTrigger>(GraphNode.TriggerEvent);
+
+    public IReadOnlyList<(GraphNode Node, ScheduleConfig Schedule)> Schedules() => Configs<ScheduleConfig>(GraphNode.TriggerSchedule);
+
+    public IReadOnlyList<(GraphNode Node, AutomationCallConfig Call)> Calls() => Configs<AutomationCallConfig>(GraphNode.AutomationCall);
+
+    private List<(GraphNode, T)> Configs<T>(string type) =>
+        [.. Nodes.Where(n => n.Type == type && n.Config is not null).Select(n => (n, n.Config!.Value.Deserialize<T>(FlowDefinition.Json)!))];
+
     /// <summary>The graph a flow of the first version stands for: <c>trigger → condition? → then / else</c>.</summary>
     public static AutomationGraph FromFlow(FlowTrigger trigger, FlowCondition? condition, FlowActions actions)
     {
@@ -47,17 +61,12 @@ public sealed record AutomationGraph(int Version, IReadOnlyList<GraphNode> Nodes
         return new AutomationGraph(CurrentVersion, nodes, edges);
     }
 
-    /// <summary>The nodes below the trigger by level; each level is in the order it runs.</summary>
+    /// <summary>The nodes below the triggers by level; each level is in the order it runs.</summary>
     public IReadOnlyList<IReadOnlyList<GraphNode>> Levels()
     {
         var levels = new List<IReadOnlyList<GraphNode>>();
-        if (TriggerNode is not { } trigger)
-        {
-            return levels;
-        }
-
-        var seen = new HashSet<string>(StringComparer.Ordinal) { trigger.Id };
-        var current = new List<GraphNode> { trigger };
+        var current = TriggerNodes().ToList();
+        var seen = current.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
         while (true)
         {
             var next = current
@@ -148,7 +157,7 @@ public sealed record AutomationGraph(int Version, IReadOnlyList<GraphNode> Nodes
 
     private T? TriggerConfig<T>(string type)
         where T : class =>
-        TriggerNode is { Config: { } config } node && node.Type == type ? config.Deserialize<T>(FlowDefinition.Json) : null;
+        Nodes.FirstOrDefault(n => n.Type == type)?.Config is { } config ? config.Deserialize<T>(FlowDefinition.Json) : null;
 
     private static void Branch(
         List<GraphNode> nodes, List<GraphEdge> edges, string parent, string port, string prefix, IReadOnlyList<FlowAction> actions, int firstRow)

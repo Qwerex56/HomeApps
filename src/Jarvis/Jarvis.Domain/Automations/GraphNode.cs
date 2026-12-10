@@ -12,6 +12,7 @@ public sealed record GraphNode(string Id, string Type, string? Label, GraphPosit
     public const string Condition = "condition";
     public const string Filter = "filter";
     public const string Output = "output";
+    public const string AutomationCall = "automation_call";
 
     public static bool IsTrigger(string type) => type is TriggerEvent or TriggerManual or TriggerSchedule;
 }

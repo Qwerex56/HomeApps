@@ -30,6 +30,17 @@ internal sealed class ListAutomationsHandler(IAutomationRepository automations, 
             found = await automations.ListForAccountAsync(query.UserId, cancellationToken);
         }
 
+        // A scene's calls are checked against every automation of the same place, listed or not.
+        var all = found.Any(a => a.Kind == AutomationKind.Scene)
+            ? (query.HouseholdId is { } place
+                ? await automations.ListForHouseholdAsync(place, cancellationToken)
+                : found).ToDictionary(a => a.Id)
+            : [];
+        if (Enum.TryParse<AutomationKind>(query.Kind, true, out var kind))
+        {
+            found = [.. found.Where(a => a.Kind == kind)];
+        }
+
         var last = (await automations.ListLastRunsAsync([.. found.Select(a => a.Id)], cancellationToken))
             .GroupBy(r => r.AutomationId).ToDictionary(g => g.Key, g => g.First());
         var views = found.Select(a => AutomationView.Of(a, query.UserId, role, last.GetValueOrDefault(a.Id))).ToList();
@@ -41,6 +52,8 @@ internal sealed class ListAutomationsHandler(IAutomationRepository automations, 
             views = [.. views.Select(v => v.CanEdit ? v with { Warnings = AutomationWarnings.Of(v.Graph, known) } : v)];
         }
 
-        return views;
+        return views.Select(v => v.CanEdit && v.Kind == nameof(AutomationKind.Scene)
+            ? v with { Warnings = [.. v.Warnings, .. AutomationWarnings.OfScene(v.Graph, all)] }
+            : v).ToList();
     }
 }

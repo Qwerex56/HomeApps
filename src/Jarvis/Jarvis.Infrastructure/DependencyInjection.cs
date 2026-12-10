@@ -55,6 +55,7 @@ public static class DependencyInjection
         services.AddSingleton<IAutomationThrottle, AutomationThrottle>();
         services.AddSingleton<IAutomationWebhooks, AutomationWebhooks>();
         services.AddSingleton<AutomationExecutor>();
+        services.AddSingleton<IAutomationCalls>(sp => sp.GetRequiredService<AutomationExecutor>());
         services.AddHostedService<ScheduledAutomationWorker>();
         services.AddHttpClient(HomeMixCatalogClient.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(3));
         services.AddSingleton<ITriggerSources, HomeMixCatalogClient>();

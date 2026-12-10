@@ -9,7 +9,10 @@ public static class GraphValidator
     public const int MaxJsonLength = 32 * 1024;
 
     private static readonly string[] Types =
-        [GraphNode.TriggerEvent, GraphNode.TriggerManual, GraphNode.TriggerSchedule, GraphNode.Condition, GraphNode.Filter, FlowAction.McpTool, FlowAction.Notification, FlowAction.WebhookCall, FlowAction.AskJarvis, GraphNode.Output];
+        [GraphNode.TriggerEvent, GraphNode.TriggerManual, GraphNode.TriggerSchedule, GraphNode.Condition, GraphNode.Filter, FlowAction.McpTool, FlowAction.Notification, FlowAction.WebhookCall, FlowAction.AskJarvis, GraphNode.Output, GraphNode.AutomationCall];
+
+    /// <summary>2.39: what a scene is made of, besides its triggers.</summary>
+    private static readonly string[] SceneTypes = [GraphNode.Condition, GraphNode.Filter, GraphNode.AutomationCall];
 
     private static readonly string[] Roots = ["trigger", "input", "nodes", "now", "household", "me"];
 
@@ -63,7 +66,23 @@ public static class GraphValidator
                 : [new GraphError(null, message)]);
         }
 
-        if (!graph.Nodes.Any(n => n.Type is FlowAction.McpTool or FlowAction.Notification or FlowAction.WebhookCall or FlowAction.AskJarvis or GraphNode.Output))
+        if (kind == AutomationKind.Scene)
+        {
+            errors.AddRange(graph.Nodes.Where(n => !GraphNode.IsTrigger(n.Type) && !SceneTypes.Contains(n.Type))
+                .Select(n => new GraphError(n.Id, "A scene only runs automations, with conditions and filters between them.")));
+            errors.AddRange(triggers.Where(t => t.Type == GraphNode.TriggerManual).Skip(1)
+                .Select(t => new GraphError(t.Id, "A scene has at most one manual trigger.")));
+            errors.AddRange(triggers.Where(t => ScopeOf(t) != graph.TriggerScope)
+                .Select(t => new GraphError(t.Id, "The triggers of a scene are of one scope.")));
+        }
+        else
+        {
+            // 2.41: only a scene calls automations.
+            errors.AddRange(graph.Nodes.Where(n => n.Type == GraphNode.AutomationCall)
+                .Select(n => new GraphError(n.Id, "Only a scene runs automations.")));
+        }
+
+        if (!graph.Nodes.Any(n => n.Type is FlowAction.McpTool or FlowAction.Notification or FlowAction.WebhookCall or FlowAction.AskJarvis or GraphNode.Output or GraphNode.AutomationCall))
         {
             errors.Add(new GraphError(null, "A flow needs at least one action."));
         }
@@ -135,6 +154,9 @@ public static class GraphValidator
 
         return errors;
     }
+
+    private static string? ScopeOf(GraphNode trigger) =>
+        trigger.Config!.Value.TryGetProperty("scope", out var scope) && scope.ValueKind == JsonValueKind.String ? scope.GetString() : null;
 
     /// <summary>automations 2.21, 2.22: every expression parses, and names only what is there when its node runs.</summary>
     private static IEnumerable<GraphError> ExpressionErrors(AutomationGraph graph)
@@ -215,6 +237,9 @@ public static class GraphValidator
                 GraphNode.Condition => FlowDefinition.IsValidCondition(config.Deserialize<FlowCondition>(FlowDefinition.Json)),
                 GraphNode.Filter => FlowDefinition.IsValidFilter(config.Deserialize<FilterConfig>(FlowDefinition.Json)),
                 GraphNode.Output => FlowDefinition.IsValidOutput(config.Deserialize<OutputConfig>(FlowDefinition.Json)),
+                GraphNode.AutomationCall => config.Deserialize<AutomationCallConfig>(FlowDefinition.Json) is { } call
+                    && call.AutomationId != Guid.Empty && call.Inputs is null or { ValueKind: JsonValueKind.Object or JsonValueKind.Null }
+                    && config.GetRawText().Length <= FlowDefinition.MaxJsonLength,
                 _ => FlowDefinition.IsValidAction(AutomationGraph.ActionOf(node)),
             };
         }

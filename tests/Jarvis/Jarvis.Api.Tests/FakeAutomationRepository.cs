@@ -51,6 +51,9 @@ internal sealed class FakeAutomationRepository : IAutomationRepository
     public Task<IReadOnlyList<AutomationRun>> ListRunsAsync(Guid automationId, int limit, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<AutomationRun>>([.. Runs.Where(r => r.AutomationId == automationId).Take(limit)]);
 
+    public Task<IReadOnlyList<AutomationRun>> ListRunsByIdAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AutomationRun>>([.. Runs.Where(r => runIds.Contains(r.Id))]);
+
     public Task<IReadOnlyList<AutomationRun>> ListLastRunsAsync(IReadOnlyCollection<Guid> automationIds, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<AutomationRun>>([]);
 

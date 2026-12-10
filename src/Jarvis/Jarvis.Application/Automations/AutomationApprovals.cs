@@ -12,7 +12,8 @@ internal static class AutomationApprovals
 
     /// <summary>The notification leads to the Automations panel, where deciding always works; a chat card is extra.</summary>
     public static async Task RequestAsync(
-        Automation automation, IHouseholdRoles roles, IEventBus bus, CancellationToken cancellationToken)
+        Automation automation, IHouseholdRoles roles, IEventBus bus, CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, string>? called = null)
     {
         if (automation.HouseholdId is not { } household)
         {
@@ -20,7 +21,7 @@ internal static class AutomationApprovals
         }
 
         var author = await roles.GetNameAsync(household, automation.AuthorUserId, cancellationToken) ?? "Domownik";
-        var summary = AutomationSummary.Of(automation);
+        var summary = AutomationSummary.Of(automation, called);
         await AutomationNotices.TellAsync(
             automation, "Prośba o zgodę na automatyzację",
             Short($"{author} prosi o włączenie automatyzacji „{automation.Name}”: {summary}"), roles, bus, cancellationToken);

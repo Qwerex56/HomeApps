@@ -12,7 +12,7 @@ internal static partial class AutomationWarnings
 {
     public static IReadOnlyList<AutomationWarning> Of(AutomationGraph graph, IReadOnlyList<KnownTrigger> known)
     {
-        if (graph.Trigger is not { } trigger)
+        if (graph.TriggerNodes().Count != 1 || graph.Trigger is not { } trigger)
         {
             return [];
         }
@@ -28,6 +28,12 @@ internal static partial class AutomationWarnings
             .Distinct()
             .Select(r => new AutomationWarning(r.NodeId, r.Field, source.SourceName, source.SourceVersion))];
     }
+
+    /// <summary>automations §4: what a scene calls was deleted or asks for other parameters now.</summary>
+    public static IReadOnlyList<AutomationWarning> OfScene(AutomationGraph graph, IReadOnlyDictionary<Guid, Automation> found) =>
+        [.. graph.Calls().SelectMany(c => found.GetValueOrDefault(c.Call.AutomationId) is { } child && child.Graph.Manual is { } manual
+            ? SceneParameters.Problems(manual, c.Call).Select(name => new AutomationWarning(c.Node.Id, name, child.Name, null, "parameter"))
+            : [new AutomationWarning(c.Node.Id, string.Empty, c.Node.Label ?? c.Node.Id, null, "missing_automation")])];
 
     public static IEnumerable<(string NodeId, string Field)> References(AutomationGraph graph)
     {

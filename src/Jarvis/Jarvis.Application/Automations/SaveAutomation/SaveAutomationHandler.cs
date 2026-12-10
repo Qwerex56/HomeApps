@@ -54,12 +54,15 @@ internal sealed class SaveAutomationHandler(
             return Result.Fail(AutomationErrors.ConcurrencyConflict);
         }
 
-        var kind = AutomationKind.Automation;
-        if (command.Kind is not null && (!Enum.TryParse(command.Kind, true, out kind) || kind != AutomationKind.Automation))
+        // What it is stays: an automation does not turn into a scene, or the other way round.
+        var kind = command.Id is null ? AutomationKind.Automation : automation.Kind;
+        if (command.Kind is not null
+            && (!Enum.TryParse(command.Kind, true, out AutomationKind asked) || !Enum.IsDefined(asked) || (command.Id is not null && asked != kind)))
         {
             return Result.Fail(AutomationErrors.Invalid);
         }
 
+        kind = command.Id is null && command.Kind is not null ? Enum.Parse<AutomationKind>(command.Kind, true) : kind;
         var graph = command.Graph!;
         var problems = GraphValidator.Validate(graph, kind);
         if (problems.Count > 0)
@@ -135,12 +138,38 @@ internal sealed class SaveAutomationHandler(
             }
         }
 
+        var called = new Dictionary<Guid, string>();
+        var authorOnlyCalls = false;
+        foreach (var (node, call) in graph.Calls())
+        {
+            var child = await automations.FindAsync(call.AutomationId, cancellationToken);
+
+            // 2.41 and 2.40: one of this person's list, in the same household or account, started by hand and never a scene.
+            if (child is not { Kind: AutomationKind.Automation } || child.Graph.Manual is not { } manual || child.Scope != automation.Scope
+                || child.HouseholdId != automation.HouseholdId || !AutomationPermissions.IsListed(child, command.UserId, role)
+                || (child.AuthorOnlyRun && child.AuthorUserId != automation.AuthorUserId))
+            {
+                return Result.Fail(AutomationErrors.InvalidNode(node.Id, "This automation cannot be run by the scene."));
+            }
+
+            if (!SceneParameters.Fit(manual, call))
+            {
+                return Result.Fail(AutomationErrors.InvalidNode(node.Id, "The parameters do not fit the automation."));
+            }
+
+            called[child.Id] = child.Name;
+            authorOnlyCalls |= child.AuthorOnlyRun;
+        }
+
         bool IsAddonTool(string name) => listed.TryGetValue(name, out var t) && t.Kind == ToolSourceKind.HomeMix;
 
         // An admin's save runs as that admin, never as someone else; "self only" is judged for whom it runs as.
         var admin = role >= HouseholdRole.Admin;
         var effective = admin ? command.UserId : automation.AuthorUserId;
-        var selfOnly = FlowDefinition.IsSelfOnly(actions, effective, IsAddonTool, automation.Scope == EventScope.Household);
+        // 2.40: a household's scene always needs an admin; an account's one calls only that account's automations.
+        var selfOnly = kind == AutomationKind.Scene
+            ? automation.Scope == EventScope.Account
+            : FlowDefinition.IsSelfOnly(actions, effective, IsAddonTool, automation.Scope == EventScope.Household);
         if (automation.Scope == EventScope.Account && !selfOnly)
         {
             return Result.Fail(EventErrors.Forbidden);
@@ -164,7 +193,7 @@ internal sealed class SaveAutomationHandler(
         var needsApproval = !selfOnly && !admin;
         var shared = automation.HouseholdId is not null;
         var authorOnly = shared
-            && ((!admin && !needsApproval) || actions.All.Any(a => FlowDefinition.IsOwnAccountTool(a, IsAddonTool)));
+            && ((!admin && !needsApproval) || authorOnlyCalls || actions.All.Any(a => FlowDefinition.IsOwnAccountTool(a, IsAddonTool)));
 
         // Who else may run it is an admin's choice. Another's save keeps what an admin chose, or starts from the defaults.
         var (members, guests) = admin || !shared ? (command.AllowMembersToRun, command.AllowGuests)
@@ -181,7 +210,7 @@ internal sealed class SaveAutomationHandler(
         // 2.27: each save that waits is a new request; one that stops waiting closes the old one.
         if (automation.ApprovalStatus == ApprovalStatus.Pending)
         {
-            await AutomationApprovals.RequestAsync(automation, roles, bus, cancellationToken);
+            await AutomationApprovals.RequestAsync(automation, roles, bus, cancellationToken, called);
         }
         else if (waited)
         {

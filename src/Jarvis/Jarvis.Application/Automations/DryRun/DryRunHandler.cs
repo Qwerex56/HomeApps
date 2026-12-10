@@ -51,7 +51,7 @@ internal sealed class DryRunHandler(
         }
 
         var kind = AutomationKind.Automation;
-        if (command.Kind is not null && (!Enum.TryParse(command.Kind, true, out kind) || kind != AutomationKind.Automation))
+        if (command.Kind is not null && (!Enum.TryParse(command.Kind, true, out kind) || !Enum.IsDefined(kind)))
         {
             return Result.Fail(AutomationErrors.Invalid);
         }
@@ -75,7 +75,7 @@ internal sealed class DryRunHandler(
         }
 
         var now = time.GetUtcNow();
-        var trial = Automation.Trial(saved, scope, command.HouseholdId, command.UserId, graph, now);
+        var trial = Automation.Trial(saved, scope, command.HouseholdId, command.UserId, graph, now, kind);
         if (graph.StartsOnlyWithJarvis() && await jarvis.IsUsedUpAsync(trial, cancellationToken))
         {
             return Result.Fail(AutomationErrors.JarvisDailyLimit);
@@ -89,6 +89,7 @@ internal sealed class DryRunHandler(
 
         var ceiling = command.HouseholdId is { } household ? await ceilings.GetAsync(household, cancellationToken) : null;
         var people = await runner.PeopleAsync(trial, graph, command.UserId, "app", cancellationToken);
+        // A scene with several triggers is tried from its first.
         var context = RunContext.Start(signal.Value, await schedules.ZoneAsync(trial, cancellationToken), now, people);
         var result = await executor.RunAsync(trial, graph, signal.Value, ceiling, context, cancellationToken, dryRun: true);
         return new AutomationRunResultView(Guid.Empty, result.Status.ToString(), result.Outputs, result.Steps, result.Error);
@@ -105,14 +106,14 @@ internal sealed class DryRunHandler(
             nameof(EventVisibility.Member), false, now, data);
         Result<AutomationSignal> Bad(string message) => Result.Fail(AutomationErrors.InvalidNode(graph.TriggerNode!.Id, message));
 
-        if (graph.Manual is { } manual)
+        if (graph.TriggerNode!.Type == GraphNode.TriggerManual && graph.Manual is { } manual)
         {
             return manual.Resolve(command.Inputs) is { } inputs
                 ? Own(AutomationNotices.RunSource, "manual", JsonSerializer.SerializeToElement(inputs))
                 : Bad("The parameters of the run are not valid.");
         }
 
-        if (graph.Trigger is not { } trigger)
+        if (graph.TriggerNode.Type != GraphNode.TriggerEvent || graph.Trigger is not { } trigger)
         {
             return Own(AutomationNotices.RunSource, "schedule", JsonSerializer.SerializeToElement(new { }));
         }

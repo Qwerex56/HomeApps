@@ -25,16 +25,16 @@ internal sealed class AutomationEndpoints : IEndpoint
     {
         var api = app.MapVersionedGroup("/jarvis/api").MapGroup("/automations").WithTags("Automations").RequireFirstParty();
 
-        api.MapGet("/catalog", async (Guid? householdId, ICurrentUser user, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new GetCatalogQuery(user.RequiredUserId, householdId), ct)).ToHttpResult())
+        api.MapGet("/catalog", async (Guid? householdId, string? kind, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetCatalogQuery(user.RequiredUserId, householdId, kind), ct)).ToHttpResult())
             .Produces<AutomationCatalogView>();
 
         api.MapPost("/catalog/sample", async (SampleToolRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>
             (await sender.Send(new SampleToolCommand(user.RequiredUserId, body.HouseholdId, body.Tool, body.Args), ct)).ToHttpResult())
             .Produces<SampleSchemaView>();
 
-        api.MapGet("/", async (Guid? householdId, ICurrentUser user, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new ListAutomationsQuery(user.RequiredUserId, householdId), ct)).ToHttpResult())
+        api.MapGet("/", async (Guid? householdId, string? kind, ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ListAutomationsQuery(user.RequiredUserId, householdId, kind), ct)).ToHttpResult())
             .Produces<IReadOnlyList<AutomationView>>();
 
         api.MapPost("/", async (SaveAutomationRequest body, ICurrentUser user, ISender sender, CancellationToken ct) =>

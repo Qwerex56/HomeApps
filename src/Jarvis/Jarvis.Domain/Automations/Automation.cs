@@ -99,7 +99,8 @@ public sealed class Automation
     /// the id and author of the saved flow, so the log names it (marked as a trial) and "my account" stays its author's. Never stored.
     /// </summary>
     public static Automation Trial(
-        Automation? saved, EventScope scope, Guid? householdId, Guid userId, AutomationGraph graph, DateTimeOffset now)
+        Automation? saved, EventScope scope, Guid? householdId, Guid userId, AutomationGraph graph, DateTimeOffset now,
+        AutomationKind kind = AutomationKind.Automation)
     {
         var trial = Create(scope, householdId, saved?.AuthorUserId ?? userId, now);
         trial.Id = saved?.Id ?? trial.Id;
@@ -107,6 +108,7 @@ public sealed class Automation
         var name = saved is null ? "Próba" : $"Próba: {saved.Name}";
         trial.Name = name.Length > MaxNameLength ? name[..MaxNameLength] : name;
         trial.EffectiveUserId = userId;
+        trial.Kind = kind;
         trial.GraphJson = JsonSerializer.Serialize(graph, FlowDefinition.Json);
         return trial;
     }
@@ -126,7 +128,7 @@ public sealed class Automation
     {
         ArgumentNullException.ThrowIfNull(graph);
         var graphJson = JsonSerializer.Serialize(graph, FlowDefinition.Json);
-        if (GraphJson.Length == 0 || JsonSerializer.Serialize(Graph.Trigger, FlowDefinition.Json) != JsonSerializer.Serialize(graph.Trigger, FlowDefinition.Json))
+        if (GraphJson.Length == 0 || EventTriggersOf(Graph) != EventTriggersOf(graph))
         {
             LastTriggerStateJson = null;
         }
@@ -158,7 +160,9 @@ public sealed class Automation
     /// there is nothing to wait for. Does not count as a change of the flow.
     /// </summary>
     public void Reschedule(TimeZoneInfo zone, DateTimeOffset now) =>
-        NextRunAt = Enabled && ApprovalStatus == ApprovalStatus.Approved ? Graph.Schedule?.NextAfter(now, zone) : null;
+        NextRunAt = Enabled && ApprovalStatus == ApprovalStatus.Approved
+            ? Graph.Schedules().Select(s => (DateTimeOffset?)s.Schedule.NextAfter(now, zone)).Min()
+            : null;
 
     public bool IsConfirmed(FlowActions actions) =>
         ConfirmedActionsHash == FlowDefinition.Hash(JsonSerializer.Serialize(actions, FlowDefinition.Json));
@@ -260,6 +264,9 @@ public sealed class Automation
 
         return false;
     }
+
+    private static string EventTriggersOf(AutomationGraph graph) =>
+        JsonSerializer.Serialize(graph.EventTriggers().Select(t => new { t.Node.Id, t.Trigger }), FlowDefinition.Json);
 
     private static string? Cut(string? text) => text is { Length: > MaxErrorLength } ? text[..MaxErrorLength] : text;
 }

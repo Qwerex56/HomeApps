@@ -22,7 +22,7 @@ public sealed record AutomationView(
         var graph = a.Graph;
         if (!canEdit)
         {
-            graph = new AutomationGraph(graph.Version, [graph.TriggerNode!], []);
+            graph = new AutomationGraph(graph.Version, [graph.ManualNode() ?? graph.TriggerNode!], []);
         }
 
         return new AutomationView(

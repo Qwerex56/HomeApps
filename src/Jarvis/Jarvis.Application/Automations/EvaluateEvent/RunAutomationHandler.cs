@@ -26,17 +26,18 @@ internal sealed class RunAutomationHandler(
             return Result.Ok();
         }
 
-        if (automation.Trigger is not { } trigger
-            || signal.Scope != automation.Scope.ToString()
+        var graph = automation.Graph;
+        var listening = signal.Scope != automation.Scope.ToString()
             || (automation.Scope == EventScope.Household ? signal.HouseholdId != automation.HouseholdId : signal.UserId != automation.AuthorUserId)
-            || trigger.Source != signal.Source || trigger.EventType != signal.Type
-            || (trigger.DeviceId is { } device && DeviceOf(signal) != device)
-            || await automations.HasRunAsync(automation.Id, signal.EventId, cancellationToken))
+            ? []
+            : graph.EventTriggers()
+                .Where(t => t.Trigger.Source == signal.Source && t.Trigger.EventType == signal.Type
+                    && (t.Trigger.DeviceId is not { } device || DeviceOf(signal) == device))
+                .ToList();
+        if (listening.Count == 0 || await automations.HasRunAsync(automation.Id, signal.EventId, cancellationToken))
         {
             return Result.Ok();
         }
-
-        var graph = automation.Graph;
 
         // An event the person may not see leaves no trace, not even in the compared value. Someone who lost the required
         // role goes on, so that the run is refused below (2.28).
@@ -47,16 +48,47 @@ internal sealed class RunAutomationHandler(
             return Result.Ok();
         }
 
-        var (fires, state) = FlowDefinition.Edge(trigger, signal.Data, automation.LastTriggerStateJson, signal.Type == "device.state");
-        automation.Observe(state);
+        // A scene keeps the compared value of each of its event triggers apart.
+        var scene = automation.Kind == AutomationKind.Scene;
+        var states = scene && automation.LastTriggerStateJson is { } kept
+            ? JsonSerializer.Deserialize<Dictionary<string, string>>(kept)!
+            : [];
+        var fired = new List<(string Id, FlowTimeWindow? Window)>();
+        foreach (var (node, trigger) in listening)
+        {
+            var (fires, state) = FlowDefinition.Edge(
+                trigger, signal.Data, scene ? states.GetValueOrDefault(node.Id) : automation.LastTriggerStateJson, signal.Type == "device.state");
+            if (!scene)
+            {
+                automation.Observe(state);
+            }
+            else if (state is not null)
+            {
+                states[node.Id] = state;
+            }
+
+            if (fires)
+            {
+                fired.Add((node.Id, trigger.TimeWindow));
+            }
+        }
+
+        if (scene && states.Count > 0)
+        {
+            automation.Observe(JsonSerializer.Serialize(states));
+        }
+
         var ceiling = automation.HouseholdId is { } household ? await ceilings.GetAsync(household, cancellationToken) : null;
         var zone = ceiling is not null ? ceiling.TimeZone
             : (await automations.FindTimeZoneAsync(automation.AuthorUserId, cancellationToken))?.TimeZone;
-        if (!fires || !FlowDefinition.InWindow(trigger.TimeWindow, signal.OccurredAt, AutomationSchedules.Zone(zone)))
+        var from = fired.Where(f => FlowDefinition.InWindow(f.Window, signal.OccurredAt, AutomationSchedules.Zone(zone)))
+            .Select(f => f.Id).ToList();
+        if (from.Count == 0)
         {
             return Result.Ok();
         }
 
+        signal = signal with { From = from };
         var people = await runner.PeopleAsync(automation, graph, null, null, cancellationToken);
         var context = RunContext.Start(signal, AutomationSchedules.Zone(zone), time.GetUtcNow(), people);
         if (!GraphExecutor.HasWork(graph, signal, context.Scope))

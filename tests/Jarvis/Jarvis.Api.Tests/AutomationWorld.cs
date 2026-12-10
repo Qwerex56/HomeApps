@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
+using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.Contracts.Households;
 using Jarvis.Application;
 using Jarvis.Application.Abstractions;
 using Jarvis.Application.Automations;
 using Jarvis.Application.Automations.EvaluateEvent;
 using Jarvis.Application.Automations.EvaluateGraph;
+using Jarvis.Application.Automations.RunChild;
 using Jarvis.Application.Automations.SaveAutomation;
 using Jarvis.Application.Gateway;
 using Jarvis.Domain.Automations;
@@ -18,7 +20,7 @@ using Microsoft.Extensions.Options;
 namespace Jarvis.Api.Tests;
 
 /// <summary>A household with an admin, a Member and a thermostat, and the S5 handlers over fakes: no database, no network.</summary>
-internal sealed class AutomationWorld : IDisposable, IModelChainResolver
+internal sealed class AutomationWorld : IDisposable, IModelChainResolver, IAutomationCalls, IUnitOfWork
 {
     public const string Thermostat = "device_therm_set";
 
@@ -69,7 +71,7 @@ internal sealed class AutomationWorld : IDisposable, IModelChainResolver
     public AutomationSchedules Schedules(TimeProvider? clock = null) => new(Automations, Ceilings, clock ?? new FixedTime(Now));
 
     public AutomationRunner Runner(IAutomationThrottle throttle, TimeProvider time) => new(
-        Automations, Roles, Tools, Executor(throttle, time), Bus, Sender, Schedules(time), time);
+        Automations, Roles, Tools, Executor(throttle, time), Bus, Sender, Schedules(time), this, time);
 
     public FakeAutomationBrain Brain { get; } = new();
 
@@ -89,7 +91,17 @@ internal sealed class AutomationWorld : IDisposable, IModelChainResolver
         this, Brain, new FakeBrain(), Usage, AssistantRuns, Tools, Actions(throttle, time), Options.Create(Assistant), time);
 
     public GraphExecutor Executor(IAutomationThrottle throttle, TimeProvider time) =>
-        new(Actions(throttle, time), Jarvis(throttle, time), time);
+        new(Actions(throttle, time), Jarvis(throttle, time), new CallNode(Automations, this), time);
+
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken) => Task.FromResult(0);
+
+    public async Task<ChildRunResult> RunChildAsync(RunChildCommand command, CancellationToken cancellationToken)
+    {
+        var time = new FixedTime(Now);
+        var throttle = new AutomationThrottle(_cache, time);
+        var handler = new RunChildHandler(Automations, Ceilings, Roles, Runner(throttle, time), throttle, time);
+        return (await handler.Handle(command, cancellationToken)).Value;
+    }
 
     public Task<IReadOnlyList<ResolvedModelTarget>> ResolveAsync(Guid userId, Guid? householdId, bool anonymousSatellite, CancellationToken cancellationToken) =>
         Task.FromResult(Models);

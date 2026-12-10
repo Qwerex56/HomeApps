@@ -27,6 +27,9 @@ internal static class AutomationNotices
         }
     }
 
+    /// <summary><c>TriggeredVia</c> of a run a scene started.</summary>
+    public const string ViaScene = "scene";
+
     public const int FlowDepthLimit = 3;
 
     /// <summary>2.38: the events an automation announces when a run ends.</summary>
