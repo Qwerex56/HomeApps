@@ -22,6 +22,9 @@ public enum ErrorKind
 
     /// <summary>423: temporarily locked, e.g. after too many failed sign-ins.</summary>
     Locked = 5,
+
+    /// <summary>429: too often; the caller may try again later.</summary>
+    TooManyRequests = 6,
 }
 
 /// <summary>
