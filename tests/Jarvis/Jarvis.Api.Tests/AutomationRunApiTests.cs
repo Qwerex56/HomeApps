@@ -36,7 +36,52 @@ public sealed class AutomationRunApiTests(JarvisFactory factory)
         Assert.Equal("Succeeded", result.GetProperty("status").GetString());
 
         await Refused(await Client(_guest).PostAsJsonAsync($"{Url}/{id}/run", new { }), HttpStatusCode.Forbidden, "jarvis.forbidden");
-        Assert.False((await Client(_stranger).PostAsJsonAsync($"{Url}/{id}/run", new { })).IsSuccessStatusCode);
+        await Refused(await Client(_stranger).PostAsJsonAsync($"{Url}/{id}/run", new { }), HttpStatusCode.NotFound, "jarvis.automation_not_found");
+    }
+
+    [Fact]
+    public async Task A_schedule_is_not_run_by_hand_even_for_its_admin()
+    {
+        Household();
+        var id = await Create(allowMembers: true, allowGuests: false, schedule: new { scope = "Household", mode = "daily", time = "02:30" });
+
+        await Refused(await Client(_admin).PostAsJsonAsync($"{Url}/{id}/run", new { }), HttpStatusCode.Forbidden, "jarvis.forbidden");
+    }
+
+    [Fact]
+    public async Task The_sixth_run_in_a_minute_is_too_many_requests()
+    {
+        Household();
+        var id = await Create(allowMembers: true, allowGuests: false);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Client(_admin).PostAsJsonAsync($"{Url}/{id}/run", new { })).StatusCode);
+        }
+
+        await Refused(await Client(_admin).PostAsJsonAsync($"{Url}/{id}/run", new { }), (HttpStatusCode)429, "jarvis.rate_limited");
+    }
+
+    [Fact]
+    public async Task A_connected_app_cannot_run_an_automation_in_a_household_that_is_read_only()
+    {
+        Household();
+        var id = await Create(allowMembers: true, allowGuests: false);
+        factory.Ceilings.Set[_home] = new HouseholdCeiling(true, true, true, true, true) { AutomationsCanChange = true };
+        try
+        {
+            await using var mcp = await McpTestClient.ConnectAsync(
+                factory.CreateClient(TestJwt.CreateAppToken(_admin, JarvisFactory.Resource, "app_claude")), "jarvis/mcp");
+
+            var (text, isError) = await mcp.CallTextAsync("automations_run", new Dictionary<string, object?> { ["automationId"] = id.ToString() });
+
+            Assert.True(isError);
+            Assert.Contains("read-only", text, StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.OK, (await Client(_admin).GetAsync($"{Url}?householdId={_home}")).StatusCode);
+        }
+        finally
+        {
+            factory.Ceilings.Set[_home] = new HouseholdCeiling(true, false, true, true, true) { AutomationsCanChange = true };
+        }
     }
 
     [Fact]
