@@ -12,6 +12,9 @@ public static class FlowDefinition
     public const int MaxActions = 10;
     public const int MaxRules = 10;
     public const int MaxJsonLength = 8192;
+    public const int MaxNotifyTitleLength = 100;
+    public const int MaxNotifyBodyLength = 500;
+    public const int MaxArgumentLength = 2000;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -19,7 +22,7 @@ public static class FlowDefinition
     };
 
     private static readonly string[] Edges = ["any", "changed", "roseTo", "fellTo"];
-    private static readonly string[] Comparisons = ["lt", "lte", "gt", "gte", "eq", "neq", "contains"];
+    private static readonly string[] Comparisons = ["lt", "lte", "gt", "gte", "eq", "neq", "contains", "notContains", "startsWith", "isEmpty", "inList"];
 
     /// <summary>Whether the flow is well formed; what it may touch is checked separately.</summary>
     public static bool IsValid(FlowTrigger? trigger, FlowCondition? condition, FlowActions actions)
@@ -43,10 +46,33 @@ public static class FlowDefinition
         && Fits(trigger);
 
     public static bool IsValidCondition(FlowCondition? condition) =>
-        condition is not null && condition.Op is "and" or "or" && condition.Rules is { Count: > 0 and <= MaxRules }
-        && !condition.Rules.Any(r => r is null || string.IsNullOrWhiteSpace(r.Field) || !Comparisons.Contains(r.Cmp)
-            || r.Value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array)
-        && Fits(condition);
+        condition is not null && AreValidRules(condition.Op, condition.Rules) && Fits(condition);
+
+    public static bool IsValidFilter(FilterConfig? filter)
+    {
+        if (filter is null || filter.List is null || !AreValidRules(filter.Op, filter.Rules) || !Fits(filter))
+        {
+            return false;
+        }
+
+        try
+        {
+            return ExpressionParser.Parse(filter.List) is [{ Expression: not null }];
+        }
+        catch (ExpressionException)
+        {
+            return false;
+        }
+    }
+
+    public static bool IsValidOutput(OutputConfig? output) =>
+        output?.Values is { Count: > 0 } values && values.Keys.All(k => !string.IsNullOrWhiteSpace(k)) && Fits(output);
+
+    private static bool AreValidRules(string op, IReadOnlyList<FlowRule>? rules) =>
+        op is "and" or "or" && rules is { Count: > 0 and <= MaxRules }
+        && !rules.Any(r => r is null || string.IsNullOrWhiteSpace(r.Field) || !Comparisons.Contains(r.Cmp)
+            || r.Value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Object
+            || (r.Value.ValueKind == JsonValueKind.Array && r.Cmp != "inList"));
 
     private static bool Fits<T>(T part) => JsonSerializer.Serialize(part, Json).Length <= MaxJsonLength;
 
@@ -54,11 +80,17 @@ public static class FlowDefinition
     {
         FlowAction.McpTool => !string.IsNullOrWhiteSpace(action.Tool)
             && action.Args is null or { ValueKind: JsonValueKind.Object or JsonValueKind.Null }
-            && !action.HasUnclearHousehold(),
-        FlowAction.Notification => action.Notify is { UserIds.Count: > 0, Title.Length: > 0 and <= 100, Body.Length: <= 500 },
-        FlowAction.WebhookCall => action.Webhook is { Url.Length: > 0 and <= 512 },
+            && !action.HasUnclearHousehold()
+            && !ExpressionParser.HasExpression(action.ArgumentHousehold()),
+        FlowAction.Notification => action.Notify is { UserIds.Count: > 0, Title.Length: > 0, Body: not null } n
+            && FitsField(n.Title, MaxNotifyTitleLength) && FitsField(n.Body, MaxNotifyBodyLength),
+        FlowAction.WebhookCall => action.Webhook is { Url.Length: > 0 and <= 512 } w
+            && !ExpressionParser.HasExpression(w.Url) && (w.Body is null || FitsField(w.Body, MaxArgumentLength)),
         _ => false,
     };
+
+    /// <summary>A text with expressions is measured once it is filled in (2.25), not as written.</summary>
+    private static bool FitsField(string text, int limit) => ExpressionParser.HasExpression(text) || text.Length <= limit;
 
     /// <summary>
     /// household-events 2.26: every action concerns only <paramref name="userId"/>: a notification to them alone, a tool of
@@ -128,35 +160,46 @@ public static class FlowDefinition
         return from <= to ? local >= from && local < to : local >= from || local < to;
     }
 
-    public static bool Holds(FlowCondition? condition, JsonElement? data)
+    public static bool Holds(FlowCondition? condition, JsonElement? data) =>
+        condition is null || Holds(condition.Op, condition.Rules, r => (Value(data, r.Field), r.Value));
+
+    /// <summary>The rules joined by <paramref name="op"/>; <paramref name="read"/> gives the two sides of each.</summary>
+    public static bool Holds(string op, IReadOnlyList<FlowRule> rules, Func<FlowRule, (JsonElement? Left, JsonElement Right)> read)
     {
-        if (condition is null)
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(read);
+        bool One(FlowRule rule)
         {
-            return true;
+            var (left, right) = read(rule);
+            return Compare(left, rule.Cmp, right);
         }
 
-        return condition.Op == "or" ? condition.Rules.Any(r => Holds(r, data)) : condition.Rules.All(r => Holds(r, data));
+        return op == "or" ? rules.Any(One) : rules.All(One);
     }
 
     /// <summary>
     /// Why a condition that does not hold says "no" for a reason other than the value: a field the event does not carry, or a
     /// number compared with something that is not one (2.13). <c>null</c> when it is a plain "no".
     /// </summary>
-    public static string? Mismatch(FlowCondition? condition, JsonElement? data)
-    {
-        if (condition is null)
-        {
-            return null;
-        }
+    public static string? Mismatch(FlowCondition? condition, JsonElement? data) =>
+        condition is null ? null : Mismatch(condition.Rules, r => (Value(data, r.Field), r.Value));
 
+    public static string? Mismatch(IReadOnlyList<FlowRule> rules, Func<FlowRule, (JsonElement? Left, JsonElement Right)> read)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(read);
         var reasons = new List<string>();
-        foreach (var rule in condition.Rules)
+        foreach (var rule in rules)
         {
-            if (Value(data, rule.Field) is not { } value)
+            var (left, right) = read(rule);
+            if (left is not { } value)
             {
-                reasons.Add($"brak pola {rule.Field}");
+                if (rule.Cmp != "isEmpty")
+                {
+                    reasons.Add($"brak pola {rule.Field}");
+                }
             }
-            else if (rule.Cmp is "lt" or "lte" or "gt" or "gte" && (Number(value) is null || Number(rule.Value) is null))
+            else if (IsNumberMismatch(value, rule.Cmp, right))
             {
                 reasons.Add($"pole {rule.Field} lub wartość nie jest liczbą");
             }
@@ -167,39 +210,48 @@ public static class FlowDefinition
 
     /// <summary>Whether a number is compared with something that is not one; a field that is merely absent is not that.</summary>
     public static bool HasTypeMismatch(FlowCondition? condition, JsonElement? data) =>
-        condition is not null && condition.Rules.Any(r =>
-            r.Cmp is "lt" or "lte" or "gt" or "gte" && Value(data, r.Field) is { } value && (Number(value) is null || Number(r.Value) is null));
+        condition is not null && condition.Rules.Any(r => Value(data, r.Field) is { } value && IsNumberMismatch(value, r.Cmp, r.Value));
 
-    private static bool Holds(FlowRule rule, JsonElement? data)
+    private static bool IsNumberMismatch(JsonElement left, string cmp, JsonElement right) =>
+        cmp is "lt" or "lte" or "gt" or "gte" && (Number(left) is null || Number(right) is null);
+
+    private static bool Compare(JsonElement? found, string cmp, JsonElement expected)
     {
-        if (Value(data, rule.Field) is not { } value)
+        if (cmp == "isEmpty")
+        {
+            return found is not { } any || IsEmpty(any);
+        }
+
+        if (found is not { } value)
         {
             return false;
         }
 
-        if (rule.Cmp == "eq")
+        switch (cmp)
         {
-            return Same(value, rule.Value);
+            case "eq":
+                return Same(value, expected);
+            case "neq":
+                return !Same(value, expected);
+            case "contains":
+                return Contains(value, expected);
+            case "notContains":
+                return !Contains(value, expected);
+            case "startsWith":
+                return Text(value).StartsWith(Text(expected), StringComparison.OrdinalIgnoreCase);
+            case "inList":
+                return expected.ValueKind == JsonValueKind.Array
+                    ? expected.EnumerateArray().Any(item => Same(value, item))
+                    : Text(expected).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                        .Any(item => Same(value, JsonSerializer.SerializeToElement(item)));
         }
 
-        if (rule.Cmp == "neq")
-        {
-            return !Same(value, rule.Value);
-        }
-
-        if (rule.Cmp == "contains")
-        {
-            return value.ValueKind == JsonValueKind.Array
-                ? value.EnumerateArray().Any(item => Same(item, rule.Value))
-                : Text(value).Contains(Text(rule.Value), StringComparison.OrdinalIgnoreCase);
-        }
-
-        if (Number(value) is not { } left || Number(rule.Value) is not { } right)
+        if (Number(value) is not { } left || Number(expected) is not { } right)
         {
             return false;
         }
 
-        return rule.Cmp switch
+        return cmp switch
         {
             "lt" => left < right,
             "lte" => left <= right,
@@ -209,8 +261,21 @@ public static class FlowDefinition
         };
     }
 
+    private static bool Contains(JsonElement value, JsonElement expected) => value.ValueKind == JsonValueKind.Array
+        ? value.EnumerateArray().Any(item => Same(item, expected))
+        : Text(value).Contains(Text(expected), StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsEmpty(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Null => true,
+        JsonValueKind.String => string.IsNullOrWhiteSpace(value.GetString()),
+        JsonValueKind.Array => value.GetArrayLength() == 0,
+        JsonValueKind.Object => !value.EnumerateObject().Any(),
+        _ => false,
+    };
+
     /// <summary>A field of the event's data; a dot is first part of the name (devices namespace their values) and only then a path.</summary>
-    private static JsonElement? Value(JsonElement? data, string field)
+    public static JsonElement? Value(JsonElement? data, string field)
     {
         if (data is not { ValueKind: JsonValueKind.Object } current)
         {

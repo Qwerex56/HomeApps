@@ -38,9 +38,21 @@ internal static partial class AutomationWarnings
 
         foreach (var (block, condition) in graph.Conditions())
         {
-            foreach (var rule in condition.Rules)
+            foreach (var rule in condition.Rules.Where(r => !ExpressionParser.HasExpression(r.Field)))
             {
                 yield return (block.Id, rule.Field);
+            }
+        }
+
+        // 2.28: expressions that read the event's data; one with a default does not need its field.
+        foreach (var block in graph.Nodes)
+        {
+            foreach (var expression in NodeExpressions.Of(block))
+            {
+                if (expression.Path is ["trigger", "data", _, ..] && expression.Functions.All(f => f.Name != "default"))
+                {
+                    yield return (block.Id, expression.Text["trigger.data.".Length..]);
+                }
             }
         }
     }

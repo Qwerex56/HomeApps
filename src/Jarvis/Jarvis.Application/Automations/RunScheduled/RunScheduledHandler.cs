@@ -36,7 +36,7 @@ internal sealed class RunScheduledHandler(
 
         var eventId = ScheduleConfig.SlotId(automation.Id, at);
         var graph = automation.Graph;
-        if (await automations.HasRunAsync(automation.Id, eventId, cancellationToken) || !GraphExecutor.HasWork(graph, null))
+        if (await automations.HasRunAsync(automation.Id, eventId, cancellationToken))
         {
             return Result.Ok();
         }
@@ -45,6 +45,11 @@ internal sealed class RunScheduledHandler(
             eventId, automation.Scope.ToString(), automation.HouseholdId,
             automation.Scope == EventScope.Account ? automation.AuthorUserId : null, AutomationNotices.RunSource, "schedule",
             "Uruchomienie czasowe", nameof(EventVisibility.Member), false, at, null);
+        if (!GraphExecutor.HasWork(graph, signal, RunContext.Start(signal, zone, now).Scope))
+        {
+            return Result.Ok();
+        }
+
         var (_, entitled) = await runner.RightsAsync(automation, cancellationToken);
         if (!entitled)
         {

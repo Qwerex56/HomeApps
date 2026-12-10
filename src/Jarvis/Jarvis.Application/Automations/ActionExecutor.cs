@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.Contracts.Notifications;
 using Jarvis.Application.Abstractions;
@@ -18,13 +19,14 @@ internal sealed class ActionExecutor(
 {
     private const string ReadOnlyHousehold = "Automatyzacje w tym domu nie mogą zmieniać (ustawienie domu).";
 
-    public async Task<(AutomationRunStatus Status, string? Summary, string? Error)> RunAsync(
+    public async Task<(AutomationRunStatus Status, string? Summary, string? Error, JsonObject? Data)> RunAsync(
         Automation automation, IReadOnlyList<FlowAction> actions, AutomationSignal signal, HouseholdCeiling? ceiling,
         TimeSpan timeout, CancellationToken cancellationToken)
     {
         var done = new List<string>();
         var skipped = new List<string>();
         var errors = new List<string>();
+        JsonObject? data = null;
         using var limit = new CancellationTokenSource(timeout, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         IReadOnlyList<AutomationTool>? listed = null;
@@ -35,14 +37,14 @@ internal sealed class ActionExecutor(
                 switch (action.Kind)
                 {
                     case FlowAction.Notification:
-                        await NotifyAsync(automation, action.Notify!, signal, done, errors, linked.Token);
+                        data = await NotifyAsync(automation, action.Notify!, signal, done, errors, linked.Token);
                         break;
                     case FlowAction.WebhookCall:
-                        await WebhookAsync(automation, action.Webhook!, signal, ceiling, done, skipped, errors, linked.Token);
+                        data = await WebhookAsync(automation, action.Webhook!, signal, ceiling, done, skipped, errors, linked.Token);
                         break;
                     default:
                         listed ??= await tools.ListAsync(automation.EffectiveUserId, Reference(automation), linked.Token);
-                        await ToolAsync(automation, action, listed, ceiling, signal.Satellite, done, skipped, errors, linked.Token);
+                        data = await ToolAsync(automation, action, listed, ceiling, signal.Satellite, done, skipped, errors, linked.Token);
                         break;
                 }
             }
@@ -59,10 +61,10 @@ internal sealed class ActionExecutor(
         var status = errors.Count > 0 ? AutomationRunStatus.Failed
             : skipped.Count > 0 ? AutomationRunStatus.Skipped
             : AutomationRunStatus.Succeeded;
-        return (status, Joined(done.Concat(skipped)), Joined(errors));
+        return (status, Joined(done.Concat(skipped)), Joined(errors), data);
     }
 
-    private async Task NotifyAsync(
+    private async Task<JsonObject?> NotifyAsync(
         Automation automation, FlowNotify notify, AutomationSignal signal, List<string> done, List<string> errors,
         CancellationToken cancellationToken)
     {
@@ -80,7 +82,7 @@ internal sealed class ActionExecutor(
         if (recipients.Count == 0)
         {
             errors.Add("Nie ma już komu wysłać powiadomienia.");
-            return;
+            return null;
         }
 
         await bus.PublishAsync(
@@ -89,22 +91,23 @@ internal sealed class ActionExecutor(
                 AutomationTag.Of(automation.Id, signal.Depth + 1)),
             cancellationToken);
         done.Add("Wysłano powiadomienie");
+        return new JsonObject { ["sent"] = true };
     }
 
-    private async Task WebhookAsync(
+    private async Task<JsonObject?> WebhookAsync(
         Automation automation, FlowWebhook webhook, AutomationSignal signal, HouseholdCeiling? ceiling,
         List<string> done, List<string> skipped, List<string> errors, CancellationToken cancellationToken)
     {
         if (ceiling is { AutomationsCanChange: false })
         {
             skipped.Add($"Pominięto webhook: {ReadOnlyHousehold}");
-            return;
+            return null;
         }
 
         if (!throttle.TryChange(automation.Id, $"webhook:{webhook.Url}"))
         {
             skipped.Add("Pominięto webhook: wysłany przed chwilą.");
-            return;
+            return null;
         }
 
         var body = JsonSerializer.Serialize(
@@ -112,20 +115,21 @@ internal sealed class ActionExecutor(
             {
                 automationId = automation.Id,
                 automationName = automation.Name,
+                content = webhook.Body,
                 @event = new { id = signal.EventId, source = signal.Source, type = signal.Type, summary = signal.Summary, occurredAt = signal.OccurredAt, data = signal.Data },
             },
             FlowDefinition.Json);
         if (await webhooks.PostAsync(new Uri(webhook.Url), body, cancellationToken) is { } error)
         {
             errors.Add($"Webhook: {error}");
+            return null;
         }
-        else
-        {
-            done.Add("Wysłano webhook");
-        }
+
+        done.Add("Wysłano webhook");
+        return new JsonObject { ["status"] = "sent" };
     }
 
-    private async Task ToolAsync(
+    private async Task<JsonObject?> ToolAsync(
         Automation automation, FlowAction action, IReadOnlyList<AutomationTool> listed, HouseholdCeiling? ceiling, bool satellite,
         List<string> done, List<string> skipped, List<string> errors, CancellationToken cancellationToken)
     {
@@ -133,19 +137,19 @@ internal sealed class ActionExecutor(
         if (tool is null)
         {
             errors.Add($"Narzędzie {action.Tool} jest niedostępne.");
-            return;
+            return null;
         }
 
         if (tool is { Kind: ToolSourceKind.Core, ReadOnly: false } || !ToolScope.Fits(automation.HouseholdId, tool, action))
         {
             errors.Add($"Narzędzia {tool.Name} automatyzacja nie może użyć.");
-            return;
+            return null;
         }
 
         if (satellite && tool.OnComputer)
         {
             errors.Add($"Narzędzie {tool.Name} działa na komputerze osoby i nie jest dostępne z satelity.");
-            return;
+            return null;
         }
 
         // 2.23, 2.25: the switches of every household concerned: the automation's own and the one the call goes to.
@@ -153,7 +157,7 @@ internal sealed class ActionExecutor(
         if (own && automation.EffectiveUserId != automation.AuthorUserId)
         {
             errors.Add($"Narzędzia {tool.Name} na „moim koncie” automatyzacja nie może użyć z cudzymi prawami.");
-            return;
+            return null;
         }
 
         var target = tool.HouseholdId ?? (Guid.TryParse(action.ArgumentHousehold(), out var named) ? named : (Guid?)null);
@@ -174,14 +178,14 @@ internal sealed class ActionExecutor(
             skipped.Add(applying.Any(c => !tool.ReadOnly && !c.AutomationsCanChange)
                 ? $"Pominięto {tool.Name}: {ReadOnlyHousehold}"
                 : $"Pominięto {tool.Name}: dom nie pozwala na to źródło.");
-            return;
+            return null;
         }
 
         var arguments = Arguments(automation.HouseholdId, action, tool);
         if (!tool.ReadOnly && !throttle.TryChange(automation.Id, $"{tool.Name}:{arguments}"))
         {
             skipped.Add($"Pominięto {tool.Name}: wykonane przed chwilą.");
-            return;
+            return null;
         }
 
         ToolOutcome outcome;
@@ -199,10 +203,28 @@ internal sealed class ActionExecutor(
         if (outcome.Failed)
         {
             errors.Add($"{tool.Name}: {outcome.Text}");
+            return null;
         }
-        else
+
+        done.Add($"Wykonano {tool.Name}");
+        return new JsonObject { ["result"] = Result(outcome) };
+    }
+
+    /// <summary>The structured answer when the tool gives one, else its text, read as JSON when it is that.</summary>
+    private static JsonNode? Result(ToolOutcome outcome)
+    {
+        if (outcome.Structured is { } structured)
         {
-            done.Add($"Wykonano {tool.Name}");
+            return JsonSerializer.SerializeToNode(structured);
+        }
+
+        try
+        {
+            return outcome.Text.TrimStart() is ['{' or '[', ..] ? JsonNode.Parse(outcome.Text) : JsonValue.Create(outcome.Text);
+        }
+        catch (JsonException)
+        {
+            return JsonValue.Create(outcome.Text);
         }
     }
 

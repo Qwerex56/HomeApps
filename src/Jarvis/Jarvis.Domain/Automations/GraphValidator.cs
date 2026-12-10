@@ -9,7 +9,9 @@ public static class GraphValidator
     public const int MaxJsonLength = 32 * 1024;
 
     private static readonly string[] Types =
-        [GraphNode.TriggerEvent, GraphNode.TriggerManual, GraphNode.TriggerSchedule, GraphNode.Condition, FlowAction.McpTool, FlowAction.Notification, FlowAction.WebhookCall];
+        [GraphNode.TriggerEvent, GraphNode.TriggerManual, GraphNode.TriggerSchedule, GraphNode.Condition, GraphNode.Filter, FlowAction.McpTool, FlowAction.Notification, FlowAction.WebhookCall, GraphNode.Output];
+
+    private static readonly string[] Roots = ["trigger", "input", "nodes", "now", "household", "me"];
 
     public static IReadOnlyList<GraphError> Validate(AutomationGraph? graph, AutomationKind kind = AutomationKind.Automation)
     {
@@ -61,7 +63,7 @@ public static class GraphValidator
                 : [new GraphError(null, message)]);
         }
 
-        if (!graph.Nodes.Any(n => n.Type is FlowAction.McpTool or FlowAction.Notification or FlowAction.WebhookCall))
+        if (!graph.Nodes.Any(n => n.Type is FlowAction.McpTool or FlowAction.Notification or FlowAction.WebhookCall or GraphNode.Output))
         {
             errors.Add(new GraphError(null, "A flow needs at least one action."));
         }
@@ -114,7 +116,65 @@ public static class GraphValidator
             errors.AddRange(graph.Nodes.Where(n => !reached.Contains(n.Id)).Select(n => new GraphError(n.Id, "This node is part of a loop or cannot be reached.")));
         }
 
+        foreach (var output in graph.Nodes.Where(n => n.Type == GraphNode.Output))
+        {
+            if (graph.Manual is null)
+            {
+                errors.Add(new GraphError(output.Id, "Only a manual automation has an output."));
+            }
+            else if (graph.Edges.Any(e => e.From == output.Id))
+            {
+                errors.Add(new GraphError(output.Id, "Nothing comes after an output."));
+            }
+        }
+
+        if (errors.Count == 0)
+        {
+            errors.AddRange(ExpressionErrors(graph));
+        }
+
         return errors;
+    }
+
+    /// <summary>automations 2.22: every expression parses, and names only what is there before its node runs.</summary>
+    private static IEnumerable<GraphError> ExpressionErrors(AutomationGraph graph)
+    {
+        var earlier = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in graph.Levels().SelectMany(l => l))
+        {
+            if (Problem(node, earlier) is { } problem)
+            {
+                yield return new GraphError(node.Id, problem);
+            }
+
+            earlier.Add(node.Id);
+        }
+    }
+
+    private static string? Problem(GraphNode node, HashSet<string> earlier)
+    {
+        try
+        {
+            foreach (var expression in NodeExpressions.Of(node))
+            {
+                var root = (string)expression.Path[0];
+                if (!Roots.Contains(root))
+                {
+                    return $"Unknown data \"{expression.Text}\".";
+                }
+
+                if (root == "nodes" && (expression.Path.Count < 2 || expression.Path[1] is not string id || !earlier.Contains(id)))
+                {
+                    return $"\"{expression.Text}\" names no block that runs before this one.";
+                }
+            }
+
+            return null;
+        }
+        catch (ExpressionException exception)
+        {
+            return exception.Message;
+        }
     }
 
     private static bool ConfigIsValid(GraphNode node)
@@ -132,6 +192,8 @@ public static class GraphValidator
                 GraphNode.TriggerManual => config.Deserialize<ManualTriggerConfig>(FlowDefinition.Json)?.IsValid() == true,
                 GraphNode.TriggerSchedule => config.Deserialize<ScheduleConfig>(FlowDefinition.Json)?.IsValid() == true,
                 GraphNode.Condition => FlowDefinition.IsValidCondition(config.Deserialize<FlowCondition>(FlowDefinition.Json)),
+                GraphNode.Filter => FlowDefinition.IsValidFilter(config.Deserialize<FilterConfig>(FlowDefinition.Json)),
+                GraphNode.Output => FlowDefinition.IsValidOutput(config.Deserialize<OutputConfig>(FlowDefinition.Json)),
                 _ => FlowDefinition.IsValidAction(AutomationGraph.ActionOf(node)),
             };
         }

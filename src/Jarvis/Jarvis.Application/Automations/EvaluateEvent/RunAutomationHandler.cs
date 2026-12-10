@@ -12,7 +12,8 @@ using Jarvis.Domain.Events;
 namespace Jarvis.Application.Automations.EvaluateEvent;
 
 internal sealed class RunAutomationHandler(
-    IAutomationRepository automations, IHouseholdCeilings ceilings, AutomationRunner runner, IAutomationThrottle throttle)
+    IAutomationRepository automations, IHouseholdCeilings ceilings, AutomationRunner runner, IAutomationThrottle throttle,
+    TimeProvider time)
     : ICommandHandler<RunAutomationCommand>
 {
     public async Task<Result> Handle(RunAutomationCommand command, CancellationToken cancellationToken)
@@ -56,7 +57,8 @@ internal sealed class RunAutomationHandler(
             return Result.Ok();
         }
 
-        if (!GraphExecutor.HasWork(graph, signal.Data))
+        var context = RunContext.Start(signal, AutomationSchedules.Zone(zone), time.GetUtcNow());
+        if (!GraphExecutor.HasWork(graph, signal, context.Scope))
         {
             return Result.Ok();
         }

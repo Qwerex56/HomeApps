@@ -7,6 +7,7 @@ using Jarvis.Application.Automations.RunManual;
 using Jarvis.Application.Gateway;
 using Jarvis.Application.ToolCalls.CheckRun;
 using Jarvis.Application.ToolCalls.RecordCall;
+using Jarvis.Domain.Automations;
 using Jarvis.Infrastructure.Automations;
 using MediatR;
 using ModelContextProtocol.Protocol;
@@ -119,6 +120,11 @@ internal sealed class AutomationsTool(Caller caller, ISender sender, AutomationE
         if (run.Error is not null)
         {
             text.Append(' ').Append(run.Error);
+        }
+
+        if (run.Outputs.Count > 0)
+        {
+            text.Append(" Outputs: ").Append(JsonSerializer.Serialize(run.Outputs, FlowDefinition.Json));
         }
 
         var result = ToolResult.Text(text.ToString());
