@@ -126,6 +126,176 @@ public sealed class AutomationExpressionUnitTests : IDisposable
         Assert.Contains("64 KB", Assert.Single(_world.Automations.Runs).Error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_single_expression_argument_keeps_its_type_and_an_embedded_one_is_text()
+    {
+        _world.Tools.Add("set_target", ToolSourceKind.HomeMix, readOnly: true, household: _world.Home);
+        var automation = Save(
+            ("typed", "mcp_tool", """{"tool":"set_target","args":{"target":"{{trigger.data.t}}"}}"""),
+            ("text", "mcp_tool", """{"tool":"set_target","args":{"label":"Cel {{trigger.data.t}}"}}"""));
+
+        await _world.RunAsync(automation, _world.Signal("""{"t":21.5}"""));
+
+        var typed = JsonDocument.Parse(_world.Tools.Calls.Single(c => c.Arguments!.Contains("target")).Arguments!);
+        Assert.Equal(JsonValueKind.Number, typed.RootElement.GetProperty("target").ValueKind);
+        Assert.Equal(21.5, typed.RootElement.GetProperty("target").GetDouble());
+        var text = JsonDocument.Parse(_world.Tools.Calls.Single(c => c.Arguments!.Contains("label")).Arguments!);
+        Assert.Equal("Cel 21.5", text.RootElement.GetProperty("label").GetString());
+    }
+
+    [Fact]
+    public async Task A_missing_argument_field_fails_the_block_and_the_tool_is_not_called()
+    {
+        _world.Tools.Add("set_target", ToolSourceKind.HomeMix, readOnly: true, household: _world.Home);
+        var automation = Save(("set", "mcp_tool", """{"tool":"set_target","args":{"target":"{{trigger.data.nope}}"}}"""));
+
+        await _world.RunAsync(automation, _world.Signal());
+
+        var run = Assert.Single(_world.Automations.Runs);
+        Assert.Equal(AutomationRunStatus.Failed, run.Status);
+        Assert.Contains("trigger.data.nope", run.Error, StringComparison.Ordinal);
+        Assert.Empty(_world.Tools.Calls);
+    }
+
+    [Fact]
+    public async Task A_default_fills_a_missing_argument_with_a_number()
+    {
+        _world.Tools.Add("set_target", ToolSourceKind.HomeMix, readOnly: true, household: _world.Home);
+        var automation = Save(("set", "mcp_tool", """{"tool":"set_target","args":{"target":"{{trigger.data.nope | default 5}}"}}"""));
+
+        await _world.RunAsync(automation, _world.Signal());
+
+        Assert.Equal(AutomationRunStatus.Succeeded, Assert.Single(_world.Automations.Runs).Status);
+        var args = JsonDocument.Parse(Assert.Single(_world.Tools.Calls).Arguments!);
+        Assert.Equal(5, args.RootElement.GetProperty("target").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(2000, true)]
+    [InlineData(2001, false)]
+    public async Task A_tool_argument_stops_at_2000_characters(int length, bool sent)
+    {
+        _world.Tools.Add("set_target", ToolSourceKind.HomeMix, readOnly: true, household: _world.Home);
+        var automation = Save(("set", "mcp_tool", """{"tool":"set_target","args":{"label":"{{trigger.data.long}}"}}"""));
+
+        await _world.RunAsync(automation, _world.Signal($$"""{"long":"{{new string('x', length)}}"}"""));
+
+        var run = Assert.Single(_world.Automations.Runs);
+        Assert.Equal(sent ? AutomationRunStatus.Succeeded : AutomationRunStatus.Failed, run.Status);
+        Assert.Equal(sent, _world.Tools.Calls.Count == 1);
+    }
+
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public async Task A_notification_title_stops_at_100_characters(int length, bool sent)
+    {
+        var automation = Save(("a", "notify", Notify("{{trigger.data.long}}", _world.Admin)));
+
+        await _world.RunAsync(automation, _world.Signal($$"""{"long":"{{new string('x', length)}}"}"""));
+
+        Assert.Equal(sent ? AutomationRunStatus.Succeeded : AutomationRunStatus.Failed, Assert.Single(_world.Automations.Runs).Status);
+        Assert.Equal(sent, _world.Bus.Published.OfType<HomeApps.Contracts.Notifications.NotificationRequested>().Any());
+    }
+
+    [Theory]
+    [InlineData(500, true)]
+    [InlineData(501, false)]
+    public async Task A_notification_body_stops_at_500_characters(int length, bool sent)
+    {
+        var automation = Save(("a", "notify", JsonSerializer.Serialize(new FlowNotify([_world.Admin], "Tytuł", "{{trigger.data.long}}"), FlowDefinition.Json)));
+
+        await _world.RunAsync(automation, _world.Signal($$"""{"long":"{{new string('x', length)}}"}"""));
+
+        Assert.Equal(sent ? AutomationRunStatus.Succeeded : AutomationRunStatus.Failed, Assert.Single(_world.Automations.Runs).Status);
+    }
+
+    [Fact]
+    public async Task Text_without_expressions_and_single_braces_is_sent_exactly_as_written()
+    {
+        var automation = Save(("a", "notify", Notify("Ustawienia {rozmiar} i {x}", _world.Admin)));
+
+        await _world.RunAsync(automation, _world.Signal());
+
+        Assert.Equal(AutomationRunStatus.Succeeded, Assert.Single(_world.Automations.Runs).Status);
+        Assert.Equal("Ustawienia {rozmiar} i {x}", Assert.Single(_world.Bus.Published.OfType<HomeApps.Contracts.Notifications.NotificationRequested>()).Title);
+    }
+
+    [Theory]
+    [InlineData("{{trigger.data.name | truncate abc}}")]
+    [InlineData("{{trigger.data.t | upper 3}}")]
+    public void A_function_with_a_wrong_argument_type_is_refused_at_save(string title)
+    {
+        var graph = Graph(("then_1", "notify", Notify(title)));
+
+        Assert.Equal("then_1", Assert.Single(GraphValidator.Validate(graph)).NodeId);
+    }
+
+    [Fact]
+    public void A_condition_with_more_than_ten_rules_is_refused_at_save()
+    {
+        var rules = Enumerable.Range(0, 11).Select(i => new FlowRule($"f{i}", "eq", JsonElement.Parse("1"))).ToArray();
+        var graph = Graph(("if_1", "condition", JsonSerializer.Serialize(new FlowCondition("and", rules), FlowDefinition.Json)));
+
+        Assert.Equal("if_1", Assert.Single(GraphValidator.Validate(graph)).NodeId);
+    }
+
+    [Fact]
+    public void A_number_compared_with_text_holds_nothing_and_does_not_throw()
+    {
+        var condition = new FlowCondition("and", [new FlowRule("temperature", "lt", JsonElement.Parse("19"))]);
+
+        Assert.False(FlowDefinition.Holds(condition, JsonElement.Parse("""{"temperature":"zimno"}""")));
+    }
+
+    [Fact]
+    public async Task A_filter_over_500_input_items_fails_its_block()
+    {
+        _world.Tools.Add("todo_list", ToolSourceKind.HomeMix, readOnly: true, household: _world.Home);
+        _world.Tools.Answer = _ => Task.FromResult(new ToolOutcome("ok", false, JsonSerializer.SerializeToElement(new { items = Enumerable.Range(0, 501).Select(i => new { done = false }) })));
+        var automation = Save(
+            ("read", "mcp_tool", """{"tool":"todo_list"}"""),
+            ("open", "filter", """{"list":"{{nodes.read.result.items}}","op":"and","rules":[{"field":"done","cmp":"eq","value":false}]}"""));
+
+        await _world.RunAsync(automation, _world.Signal());
+
+        var run = Assert.Single(_world.Automations.Runs);
+        Assert.Equal(AutomationRunStatus.PartialFailure, run.Status);
+        Assert.Contains("500", run.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_filter_keeps_500_input_items_and_never_stops_the_flow_when_nothing_matches()
+    {
+        _world.Tools.Add("todo_list", ToolSourceKind.HomeMix, readOnly: true, household: _world.Home);
+        _world.Tools.Answer = _ => Task.FromResult(new ToolOutcome("ok", false, JsonSerializer.SerializeToElement(new { items = Enumerable.Range(0, 500).Select(i => new { done = true }) })));
+        var automation = Save(
+            ("read", "mcp_tool", """{"tool":"todo_list"}"""),
+            ("open", "filter", """{"list":"{{nodes.read.result.items}}","op":"and","rules":[{"field":"done","cmp":"eq","value":false}]}"""),
+            ("tell", "notify", Notify("Zostało: {{nodes.open.count}}", _world.Admin)));
+
+        await _world.RunAsync(automation, _world.Signal());
+
+        Assert.Equal(AutomationRunStatus.Succeeded, Assert.Single(_world.Automations.Runs).Status);
+        Assert.Equal("Zostało: 0", Assert.Single(_world.Bus.Published.OfType<HomeApps.Contracts.Notifications.NotificationRequested>()).Title);
+    }
+
+    [Fact]
+    public async Task A_filter_returns_at_most_100_items_and_the_history_says_it_was_cut()
+    {
+        _world.Tools.Add("todo_list", ToolSourceKind.HomeMix, readOnly: true, household: _world.Home);
+        _world.Tools.Answer = _ => Task.FromResult(new ToolOutcome("ok", false, JsonSerializer.SerializeToElement(new { items = Enumerable.Range(0, 150).Select(i => new { done = false }) })));
+        var automation = Save(
+            ("read", "mcp_tool", """{"tool":"todo_list"}"""),
+            ("open", "filter", """{"list":"{{nodes.read.result.items}}","op":"and","rules":[{"field":"done","cmp":"eq","value":false}]}"""));
+
+        await _world.RunAsync(automation, _world.Signal());
+
+        var run = Assert.Single(_world.Automations.Runs);
+        Assert.Equal(AutomationRunStatus.Succeeded, run.Status);
+        Assert.Contains("100", run.Summary ?? run.Error ?? string.Empty, StringComparison.Ordinal);
+    }
+
     private static string Notify(string title, Guid? user = null) =>
         JsonSerializer.Serialize(new FlowNotify([user ?? Guid.NewGuid()], title, "b"), FlowDefinition.Json);
 
