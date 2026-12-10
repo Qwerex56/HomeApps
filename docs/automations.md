@@ -29,7 +29,7 @@ An automation has **exactly one trigger**. A scene has **one or more triggers**,
 
 - **Event** (`Zdarzenie`): a message from the household's event bus, for example a device changed state or a task was
   completed. You pick the source and the event from the catalog. For a device value you pick a field and when to fire:
-  `przy każdym zdarzeniu` (every event), `gdy wartość się zmieni` (when the value changes), `gdy wartość wzrośnie lub
+  `przy każdym zdarzeniu` (every event), `gdy wartość się zmieni` (when the value changes), `gdy wzrośnie lub
   dopiero wykryto` (when it rises or is first seen), `gdy spadnie lub przestanie` (when it falls or stops). You can limit
   the trigger to **hours** (`Tylko w godzinach`, from/to).
 - **Manual** (`Ręczny`): you start it yourself, with the **Run** button (`Wykonaj`) or from JARVIS. It can ask for up to
