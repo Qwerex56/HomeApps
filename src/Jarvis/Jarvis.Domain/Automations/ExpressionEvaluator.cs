@@ -30,6 +30,17 @@ public static class ExpressionEvaluator
         return Element(text.ToString());
     }
 
+    /// <summary>
+    /// The side of a condition: one expression alone that has no value gives <c>null</c>, so the comparison decides (2.13).
+    /// A longer text still needs all of its values.
+    /// </summary>
+    /// <exception cref="ExpressionException">As <see cref="Evaluate"/>, except for a lone expression without a value.</exception>
+    public static JsonElement? EvaluateOrNull(string template, ExpressionScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return ExpressionParser.Parse(template) is [{ Expression: { } only }] ? Find(only, scope) : Evaluate(template, scope);
+    }
+
     /// <summary>A value as it reads inside a text.</summary>
     public static string Text(JsonElement value) => value.ValueKind switch
     {
@@ -38,7 +49,10 @@ public static class ExpressionEvaluator
         _ => value.GetRawText(),
     };
 
-    private static JsonElement Value(Expression expression, ExpressionScope scope)
+    private static JsonElement Value(Expression expression, ExpressionScope scope) =>
+        Find(expression, scope) ?? throw new ExpressionException($"Brak wartości „{expression.Text}”.");
+
+    private static JsonElement? Find(Expression expression, ExpressionScope scope)
     {
         var value = Resolve(scope.Data, expression.Path);
         foreach (var function in expression.Functions)
@@ -54,7 +68,7 @@ public static class ExpressionEvaluator
             }
         }
 
-        return value ?? throw new ExpressionException($"Brak wartości „{expression.Text}”.");
+        return value;
     }
 
     /// <summary>A dot is first part of a name (devices namespace their values) and only then a path.</summary>
@@ -140,7 +154,15 @@ public static class ExpressionEvaluator
             case "ago":
                 return Element(Ago(scope.Now - AsTime(value, name)));
             case "plusMinutes":
-                return Element(AsTime(value, name).AddMinutes(argument.GetDouble()).ToString("O", CultureInfo.InvariantCulture));
+                var from = AsTime(value, name);
+                try
+                {
+                    return Element(from.AddMinutes(argument.GetDouble()).ToString("O", CultureInfo.InvariantCulture));
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    throw new ExpressionException($"Funkcja „{name}” dała datę spoza zakresu.");
+                }
         }
 
         if (value.ValueKind != JsonValueKind.Array)

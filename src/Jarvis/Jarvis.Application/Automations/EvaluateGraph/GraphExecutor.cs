@@ -19,7 +19,7 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
 
     /// <summary>
     /// Whether, for this event's data, any other block is reached or a condition says "no" because a number met text or an
-    /// expression has no value: a flow with nothing to do leaves no run.
+    /// expression cannot be worked out: a flow with nothing to do leaves no run.
     /// </summary>
     public static bool HasWork(AutomationGraph graph, AutomationSignal signal, ExpressionScope scope)
     {
@@ -135,9 +135,9 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
     private static Func<FlowRule, (JsonElement? Left, JsonElement Right)> Reader(AutomationSignal signal, ExpressionScope scope) =>
         rule => (
             ExpressionParser.HasExpression(rule.Field)
-                ? ExpressionEvaluator.Evaluate(rule.Field, scope)
+                ? ExpressionEvaluator.EvaluateOrNull(rule.Field, scope)
                 : FlowDefinition.Value(signal.Data, rule.Field),
-            NodeRenderer.Value(rule.Value, scope));
+            rule.Cmp == "isEmpty" ? rule.Value : NodeRenderer.Value(rule.Value, scope));
 
     private static NodeExecutionResult Condition(GraphNode node, AutomationSignal signal, ExpressionScope scope)
     {
