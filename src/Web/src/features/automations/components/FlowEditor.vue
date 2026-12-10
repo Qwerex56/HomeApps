@@ -9,6 +9,7 @@ import Select from 'primevue/select'
 import FormField from '@/shared/components/FormField.vue'
 import { useSubmit } from '@/shared/composables/useSubmit'
 import {
+  type AutomationWarning,
   automationsApi,
   type Automation,
   type AutomationCatalog,
@@ -36,6 +37,13 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ saved: []; cancel: [] }>()
 const { t } = useI18n()
+
+// 2.28: gone fields at their block; every reference outside the trigger is in a condition today.
+const triggerId = props.automation?.graph.nodes.find((n) => n.type.startsWith('trigger_'))?.id
+const triggerWarnings = (props.automation?.warnings ?? []).filter((w) => w.nodeId === triggerId)
+const conditionWarnings = (props.automation?.warnings ?? []).filter((w) => w.nodeId !== triggerId)
+const fieldGone = (w: AutomationWarning) =>
+  t('automations.fieldGone', { field: w.field, source: [w.source, w.sourceVersion].filter(Boolean).join(' ') })
 
 // The editor works on its own copy; it is created anew for every automation.
 const start: FlowForm | null = props.automation ? (JSON.parse(JSON.stringify(flowOf(props.automation))) as FlowForm) : null
@@ -169,6 +177,7 @@ function newAction(): FlowAction {
 
     <fieldset class="flex flex-col gap-2">
       <legend class="mb-1 font-semibold">{{ t('automations.when') }}</legend>
+      <Message v-for="w in triggerWarnings" :key="w.field" severity="warn" :closable="false" data-test="trigger-warning">{{ fieldGone(w) }}</Message>
       <Select v-model="kind" :options="kinds" option-label="label" option-value="value" :aria-label="t('automations.triggerKind.label')" />
       <ScheduleFields v-if="kind === 'schedule'" v-model="schedule" />
       <template v-if="kind === 'manual'">
@@ -200,6 +209,9 @@ function newAction(): FlowAction {
 
     <fieldset class="flex flex-col gap-2">
       <legend class="mb-1 font-semibold">{{ t('automations.if') }}</legend>
+      <Message v-for="w in conditionWarnings" :key="`${w.nodeId}:${w.field}`" severity="warn" :closable="false" data-test="condition-warning">
+        {{ fieldGone(w) }}
+      </Message>
       <Select v-if="rules.length > 1" v-model="op" :options="operators" option-label="label" option-value="value" :aria-label="t('automations.join')" />
       <div v-for="(rule, index) in rules" :key="index" class="flex flex-wrap gap-2">
         <Select v-if="fields.length" v-model="rule.field" :options="fields" option-label="label" option-value="value" :placeholder="t('automations.field')" class="flex-1" />
