@@ -102,6 +102,26 @@ public sealed class AutomationJarvisUnitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_trial_uses_up_the_same_daily_limit_as_a_real_run()
+    {
+        _world.Usage.Limits = new AutomationJarvisLimits(1, 20, 30, null);
+
+        var trial = await RunAsync(new FlowJarvis("a"), dryRun: true);
+        var real = await RunAsync(new FlowJarvis("a"));
+
+        Assert.Equal(AutomationRunStatus.Succeeded, trial.Status);
+        Assert.Single(_world.Brain.Requests);
+        Assert.Equal(AutomationRunStatus.Failed, real.Status);
+        Assert.True(real.OnlyDailyLimit);
+    }
+
+    [Fact]
+    public void Default_limits_are_50_per_household_and_20_per_account()
+    {
+        Assert.Equal(new AutomationJarvisLimits(50, 20, 30, null), AutomationJarvisLimits.Default);
+    }
+
+    [Fact]
     public async Task A_spent_budget_leaves_out_only_the_servers_model()
     {
         _world.Usage.Limits = new AutomationJarvisLimits(50, 20, 30, 0m);
