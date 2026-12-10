@@ -426,6 +426,56 @@ public sealed class AutomationExpressionUnitTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("{{trigger.data.x}}", "isEmpty", """{}""", true)]
+    [InlineData("{{trigger.data.x}}", "isEmpty", """{"x":null}""", true)]
+    [InlineData("{{trigger.data.x}}", "isEmpty", """{"x":1}""", false)]
+    [InlineData("{{trigger.data.x}}", "eq", """{"other":1}""", false)]
+    [InlineData("{{trigger.data.x}}", "neq", """{"x":null}""", false)]
+    public async Task A_condition_on_a_value_that_is_not_there_compares_instead_of_failing(
+        string field, string cmp, string data, bool holds)
+    {
+        var automation = Define(Conditional(field, cmp, "\"a\""));
+
+        await _world.RunAsync(automation, _world.Signal(data));
+
+        // A plain "no" with nothing behind it leaves no run.
+        Assert.Equal(holds ? [AutomationRunStatus.Succeeded] : [], _world.Automations.Runs.Select(r => r.Status));
+    }
+
+    [Fact]
+    public async Task A_root_condition_on_the_household_name_knows_it_before_the_run()
+    {
+        var automation = Define(Conditional("{{household.name}}", "eq", "\"Dom Kowalskich\""));
+
+        await _world.RunAsync(automation, _world.Signal());
+
+        Assert.Equal(AutomationRunStatus.Succeeded, Assert.Single(_world.Automations.Runs).Status);
+    }
+
+    [Fact]
+    public async Task A_date_pushed_out_of_range_leaves_a_failed_run()
+    {
+        var automation = Save(("a", "notify", Notify("{{trigger.data.at | plusMinutes 10000}}", _world.Admin)));
+
+        await _world.RunAsync(automation, _world.Signal("""{"at":"9999-12-31T00:00:00Z"}"""));
+
+        Assert.Equal(AutomationRunStatus.Failed, Assert.Single(_world.Automations.Runs).Status);
+    }
+
+    private AutomationGraph Conditional(string field, string cmp, string value)
+    {
+        var graph = Graph(
+            ("if", "condition", $$"""{"op":"and","rules":[{"field":"{{field}}","cmp":"{{cmp}}","value":{{value}}}]}"""),
+            ("tell", "notify", Notify("Tak", _world.Admin)));
+        graph = graph with
+        {
+            Edges = [new GraphEdge("a", "trigger", GraphEdge.Out, "if"), new GraphEdge("b", "if", GraphEdge.True, "tell")],
+        };
+        Assert.Empty(GraphValidator.Validate(graph));
+        return graph;
+    }
+
     private static AutomationGraph Manual(params (string Id, string Type, string Config)[] nodes)
     {
         var graph = Graph(nodes);
