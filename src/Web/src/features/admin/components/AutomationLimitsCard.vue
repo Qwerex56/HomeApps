@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useToast } from 'primevue/usetoast'
@@ -24,11 +24,15 @@ const { data: limits, isPending, isError, error } = useQuery({
   queryFn: () => llmSettingsApi.automationLimits(),
 })
 
-const householdDaily = ref(50)
-const accountDaily = ref(20)
-const timeoutSeconds = ref(30)
+// A cleared InputNumber gives null.
+const householdDaily = ref<number | null>(50)
+const accountDaily = ref<number | null>(20)
+const timeoutSeconds = ref<number | null>(30)
 const dailyBudgetUsd = ref<number | null>(null)
 const busy = ref(false)
+const incomplete = computed(
+  () => householdDaily.value == null || accountDaily.value == null || timeoutSeconds.value == null,
+)
 
 watch(
   limits,
@@ -43,12 +47,13 @@ watch(
 )
 
 async function save() {
+  if (incomplete.value) return
   busy.value = true
   try {
     const saved = await llmSettingsApi.saveAutomationLimits({
-      householdDaily: householdDaily.value,
-      accountDaily: accountDaily.value,
-      timeoutSeconds: timeoutSeconds.value,
+      householdDaily: householdDaily.value!,
+      accountDaily: accountDaily.value!,
+      timeoutSeconds: timeoutSeconds.value!,
       dailyBudgetUsd: dailyBudgetUsd.value,
     })
     queryClient.setQueryData(llmSettingsKeys.automationLimits, saved)
@@ -86,7 +91,7 @@ async function save() {
           <InputNumber v-model="dailyBudgetUsd" :min="0" :max="100000" :max-fraction-digits="4" :disabled="!session.isOwner" />
         </label>
         <p v-if="!session.isOwner" class="text-xs text-muted-color">{{ t('admin.jarvis.limits.ownerOnly') }}</p>
-        <Button v-else type="submit" :label="t('admin.jarvis.save')" :loading="busy" class="self-start" />
+        <Button v-else type="submit" :label="t('admin.jarvis.save')" :loading="busy" :disabled="incomplete" class="self-start" />
       </form>
     </template>
   </Card>
