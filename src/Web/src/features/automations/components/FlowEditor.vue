@@ -113,6 +113,11 @@ function setTrigger(type: GraphNode['type']) {
   const node = selected.value && isTrigger(selected.value) ? selected.value : trigger.value
   selectedId.value = node.id
   if (node.type === type) return
+  const other = scene && type === 'trigger_manual' ? triggersOf(graph.value).find((n) => n.type === type) : undefined
+  if (other) {
+    selectedId.value = other.id
+    return
+  }
   change(updateNode(graph.value, { ...node, type, config: triggerConfig(type, scope) }))
 }
 

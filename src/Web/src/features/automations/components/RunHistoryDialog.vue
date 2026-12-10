@@ -48,11 +48,12 @@ const error = computed(() => runs.error.value ?? log.error.value)
     <ul v-else class="flex flex-col divide-y divide-surface-200 dark:divide-surface-700">
       <li v-for="run in runs.data.value" :key="run.id" class="py-2 text-sm">
         <p class="font-medium">{{ d(new Date(run.startedAt), 'long') }} · {{ t(`automations.run.${run.status}`) }}</p>
-        <p v-if="run.triggeredVia" class="text-muted-color">
+        <p v-if="run.triggeredVia && !run.parentRunId" class="text-muted-color">
           {{ t(`automations.via.${run.triggeredVia}`) }}<template v-if="run.triggeredByUserId && who(run.triggeredByUserId)">: {{ who(run.triggeredByUserId) }}</template>
         </p>
         <p v-if="run.parentRunId" class="text-muted-color" data-test="from-scene">
-          {{ run.parentName ? t('automations.fromScene', { name: run.parentName }) : t('automations.via.scene') }}
+          {{ run.parentName ? t('automations.fromScene', { name: run.parentName }) : t('automations.via.scene')
+          }}<template v-if="run.triggeredByUserId && who(run.triggeredByUserId)">: {{ who(run.triggeredByUserId) }}</template>
           <Button
             v-if="run.parentAutomationId && reachable?.includes(run.parentAutomationId)"
             :label="t('automations.openHistory')"
