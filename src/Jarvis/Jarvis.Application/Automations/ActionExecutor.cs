@@ -73,6 +73,50 @@ internal sealed class ActionExecutor(
         return (status, Joined(done.Concat(skipped)), Joined(errors), data);
     }
 
+    /// <summary>
+    /// automations 2.17, 2.29: a tool Jarvis asks for, under every check, log and brake of an action. A household named by
+    /// the model is dropped: the flow's own household (or, in an account's flow, that account) is the only one reached.
+    /// </summary>
+    /// <returns>What to tell the model, and the line for the step's summary.</returns>
+    public async Task<(string Answer, string? Note)> CallForJarvisAsync(
+        Automation automation, AutomationTool tool, string arguments, IReadOnlyList<AutomationTool> offered, HouseholdCeiling? ceiling,
+        bool satellite, bool dryRun, CancellationToken cancellationToken)
+    {
+        JsonObject? parsed;
+        try
+        {
+            parsed = JsonNode.Parse(string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            parsed = null;
+        }
+
+        if (parsed is null)
+        {
+            return ("Błąd: argumenty muszą być obiektem JSON.", null);
+        }
+
+        foreach (var name in parsed.Select(p => p.Key).Where(FlowAction.IsHouseholdKey).ToList())
+        {
+            parsed.Remove(name);
+        }
+
+        if (automation.HouseholdId is null && tool.Kind == ToolSourceKind.HomeMix)
+        {
+            parsed["household"] = FlowAction.MyAccount;
+        }
+
+        var done = new List<string>();
+        var skipped = new List<string>();
+        var errors = new List<string>();
+        var data = await ToolAsync(
+            automation, new FlowAction(FlowAction.McpTool, tool.Name, JsonSerializer.SerializeToElement(parsed)), offered, ceiling,
+            satellite, dryRun, done, skipped, errors, cancellationToken);
+        var note = Joined(done.Concat(skipped).Concat(errors));
+        return (data is null ? $"Błąd: {note}" : data["result"]?.ToJsonString() ?? "null", note);
+    }
+
     private async Task<JsonObject?> NotifyAsync(
         Automation automation, FlowNotify notify, AutomationSignal signal, List<string> done, List<string> errors,
         CancellationToken cancellationToken)

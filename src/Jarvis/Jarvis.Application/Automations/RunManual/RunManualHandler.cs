@@ -2,6 +2,7 @@ using System.Text.Json;
 using FluentResults;
 using HomeApps.BuildingBlocks.Application.Messaging;
 using Jarvis.Application.Abstractions;
+using Jarvis.Application.Automations.EvaluateGraph;
 using Jarvis.Application.Gateway;
 using Jarvis.Domain.Automations;
 using Jarvis.Domain.Events;
@@ -13,7 +14,8 @@ namespace Jarvis.Application.Automations.RunManual;
 /// approved with (2.8).
 /// </summary>
 internal sealed class RunManualHandler(
-    AutomationAccess access, IHouseholdCeilings ceilings, AutomationRunner runner, IAutomationThrottle throttle, TimeProvider time)
+    AutomationAccess access, IHouseholdCeilings ceilings, AutomationRunner runner, IAutomationThrottle throttle, JarvisNode jarvis,
+    TimeProvider time)
     : ICommandHandler<RunManualCommand, AutomationRunResultView>
 {
     public async Task<Result<AutomationRunResultView>> Handle(RunManualCommand command, CancellationToken cancellationToken)
@@ -39,6 +41,11 @@ internal sealed class RunManualHandler(
         if (graph.Manual!.Resolve(command.Inputs) is not { } inputs)
         {
             return Result.Fail(AutomationErrors.InvalidInputs);
+        }
+
+        if (graph.StartsOnlyWithJarvis() && await jarvis.IsUsedUpAsync(automation, cancellationToken))
+        {
+            return Result.Fail(AutomationErrors.JarvisDailyLimit);
         }
 
         if (!throttle.TryRun(automation.Id))

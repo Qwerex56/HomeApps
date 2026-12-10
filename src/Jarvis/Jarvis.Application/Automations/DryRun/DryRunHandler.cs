@@ -14,7 +14,8 @@ namespace Jarvis.Application.Automations.DryRun;
 
 internal sealed class DryRunHandler(
     AutomationAccess access, IHouseholdCeilings ceilings, AutomationRunner runner, GraphExecutor executor,
-    AutomationSchedules schedules, IAutomationThrottle throttle, ISender sender, TimeProvider time)
+    AutomationSchedules schedules, IAutomationThrottle throttle, ISender sender, JarvisNode jarvis,
+    TimeProvider time)
     : ICommandHandler<DryRunCommand, AutomationRunResultView>
 {
     public async Task<Result<AutomationRunResultView>> Handle(DryRunCommand command, CancellationToken cancellationToken)
@@ -81,6 +82,11 @@ internal sealed class DryRunHandler(
 
         var now = time.GetUtcNow();
         var trial = Automation.Trial(saved, scope, command.HouseholdId, command.UserId, graph, now);
+        if (graph.StartsOnlyWithJarvis() && await jarvis.IsUsedUpAsync(trial, cancellationToken))
+        {
+            return Result.Fail(AutomationErrors.JarvisDailyLimit);
+        }
+
         var ceiling = command.HouseholdId is { } household ? await ceilings.GetAsync(household, cancellationToken) : null;
         var people = await runner.PeopleAsync(trial, graph, command.UserId, "app", cancellationToken);
         var context = RunContext.Start(signal.Value, await schedules.ZoneAsync(trial, cancellationToken), now, people);

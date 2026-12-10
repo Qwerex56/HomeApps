@@ -83,7 +83,10 @@ public static class DependencyInjection
         services.AddScoped<IScopedModelCleanup, ScopedModelCleanup>();
         services.AddScoped<ScopedLlmSettingsService>();
         services.AddScoped<IModelChainResolver, ModelChainResolver>();
-        services.AddScoped<IAssistantBrain, OpenAiChatBrain>();
+        services.AddScoped<OpenAiChatBrain>();
+        services.AddScoped<IAssistantBrain>(sp => sp.GetRequiredService<OpenAiChatBrain>());
+        services.AddScoped<IAutomationBrainRunner, AutomationBrainRunner>();
+        services.AddScoped<IAutomationJarvisUsageRepository, JarvisAutomationUsageRepository>();
         services.AddHttpClient<OpenAiModelHealthCheck>()
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddHostedService(sp => sp.GetRequiredService<OpenAiModelHealthCheck>());

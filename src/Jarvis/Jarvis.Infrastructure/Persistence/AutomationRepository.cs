@@ -61,9 +61,12 @@ internal sealed class AutomationRepository(JarvisDbContext db) : IAutomationRepo
     public Task ForgetTimeZoneAsync(Guid userId, CancellationToken cancellationToken) =>
         db.AccountTimeZones.Where(z => z.UserId == userId).ExecuteDeleteAsync(cancellationToken);
 
-    public Task ForgetRunsOfUserAsync(Guid userId, CancellationToken cancellationToken) =>
-        db.AutomationRuns.Where(r => r.TriggeredByUserId == userId)
+    public async Task ForgetRunsOfUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await db.AutomationRuns.Where(r => r.TriggeredByUserId == userId)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.TriggeredByUserId, (Guid?)null), cancellationToken);
+        await db.JarvisAutomationUsages.Where(u => u.Scope == EventScope.Account && u.ScopeId == userId).ExecuteDeleteAsync(cancellationToken);
+    }
 
     public void Add(Automation automation) => db.Automations.Add(automation);
 

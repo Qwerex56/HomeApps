@@ -180,7 +180,7 @@ public sealed class AutomationTriggerUnitTests : IDisposable
         var time = new FixedTime(AutomationWorld.Now);
         throttle ??= new AutomationThrottle(_cache, time);
         var given = inputs is null ? null : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(inputs);
-        return new RunManualHandler(_world.Access, _world.Ceilings, _world.Runner(throttle, time), throttle, time)
+        return new RunManualHandler(_world.Access, _world.Ceilings, _world.Runner(throttle, time), throttle, _world.Jarvis(throttle, time), time)
             .Handle(new RunManualCommand(user, automation.Id, given), CancellationToken.None);
     }
 

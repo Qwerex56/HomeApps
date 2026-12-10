@@ -10,7 +10,7 @@ namespace Jarvis.Application.Automations.EvaluateGraph;
 /// another. A node that fails stops its own branch only; the rest goes on. Work goes through <see cref="ActionExecutor"/>,
 /// so every rule of the first version (gateway checks, ceilings, throttle, log) holds for each node.
 /// </summary>
-internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
+internal sealed class GraphExecutor(ActionExecutor actions, JarvisNode jarvis, TimeProvider time)
 {
     internal static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(15);
     internal static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(60);
@@ -101,6 +101,15 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
                 else if (node.Type == GraphNode.Output)
                 {
                     result = Output(node, context, outputs);
+                }
+                else if (node.Type == FlowAction.AskJarvis)
+                {
+                    var asked = NodeRenderer.Action(AutomationGraph.ActionOf(node)!, context.Scope).Jarvis!;
+                    var answer = await jarvis.RunAsync(automation, asked, ceiling, signal.Satellite, dryRun, left, cancellationToken);
+                    var error = answer.Data is not null && !context.TryAdd(node.Id, answer.Data) ? TooMuchData : answer.Error;
+                    result = new NodeExecutionResult(
+                        node, error is null ? AutomationRunStatus.Succeeded : AutomationRunStatus.Failed, answer.Summary,
+                        error is null ? null : $"{Name(node)}: {error}", TimeSpan.Zero, GraphEdge.Out, DailyLimit: answer.DailyLimit);
                 }
                 else
                 {
@@ -220,10 +229,14 @@ internal sealed class GraphExecutor(ActionExecutor actions, TimeProvider time)
             : work.Count == 0 || work.Any(r => r.Status == AutomationRunStatus.Skipped) ? AutomationRunStatus.Skipped
             : AutomationRunStatus.Succeeded;
 
-        // An output's values stay in its step, which only those who may edit read; the run's summary does not repeat them.
+        // An output's values and Jarvis's words stay in their step, which only those who may edit read; the run's summary
+        // does not repeat them.
+        var errors = results.Where(r => r.Error is not null).ToList();
         return new GraphRunResult(
-            status, Joined(work.Where(r => r.Node.Type != GraphNode.Output).Select(r => r.Summary)),
-            Joined(results.Select(r => r.Error)), [.. results.Select(r => r.ToStep())], outputs);
+            status, Joined(work.Where(r => r.Node.Type != GraphNode.Output)
+                .Select(r => r.Node.Type != FlowAction.AskJarvis ? r.Summary : r.Error is null ? "Zapytano Jarvisa" : null)),
+            Joined(results.Select(r => r.Error)), [.. results.Select(r => r.ToStep())], outputs,
+            errors.Count > 0 && errors.All(r => r.DailyLimit));
     }
 
     private static string Name(GraphNode node) => node.Label ?? node.Id;

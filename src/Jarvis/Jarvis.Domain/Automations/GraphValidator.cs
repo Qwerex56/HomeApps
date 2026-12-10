@@ -9,7 +9,7 @@ public static class GraphValidator
     public const int MaxJsonLength = 32 * 1024;
 
     private static readonly string[] Types =
-        [GraphNode.TriggerEvent, GraphNode.TriggerManual, GraphNode.TriggerSchedule, GraphNode.Condition, GraphNode.Filter, FlowAction.McpTool, FlowAction.Notification, FlowAction.WebhookCall, GraphNode.Output];
+        [GraphNode.TriggerEvent, GraphNode.TriggerManual, GraphNode.TriggerSchedule, GraphNode.Condition, GraphNode.Filter, FlowAction.McpTool, FlowAction.Notification, FlowAction.WebhookCall, FlowAction.AskJarvis, GraphNode.Output];
 
     private static readonly string[] Roots = ["trigger", "input", "nodes", "now", "household", "me"];
 
@@ -63,7 +63,7 @@ public static class GraphValidator
                 : [new GraphError(null, message)]);
         }
 
-        if (!graph.Nodes.Any(n => n.Type is FlowAction.McpTool or FlowAction.Notification or FlowAction.WebhookCall or GraphNode.Output))
+        if (!graph.Nodes.Any(n => n.Type is FlowAction.McpTool or FlowAction.Notification or FlowAction.WebhookCall or FlowAction.AskJarvis or GraphNode.Output))
         {
             errors.Add(new GraphError(null, "A flow needs at least one action."));
         }

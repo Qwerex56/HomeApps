@@ -144,10 +144,9 @@ public sealed class AutomationDryRunUnitTests : IDisposable
     {
         var time = new FixedTime(AutomationWorld.Now);
         var throttle = new AutomationThrottle(_cache, time);
-        var executor = new GraphExecutor(
-            new ActionExecutor(_world.Tools, _world.Webhooks, _world.Ceilings, _world.Roles, _world.Calls, throttle, _world.Bus, time), time);
+        var executor = _world.Executor(throttle, time);
         return new DryRunHandler(
-            _world.Access, _world.Ceilings, _world.Runner(throttle, time), executor, _world.Schedules(time), throttle, sender ?? _world.Sender, time);
+            _world.Access, _world.Ceilings, _world.Runner(throttle, time), executor, _world.Schedules(time), throttle, sender ?? _world.Sender, _world.Jarvis(throttle, time), time);
     }
 
     /// <summary>Answers the one query a trial sends, with the real handler of the bus history.</summary>

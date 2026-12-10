@@ -36,7 +36,8 @@ internal sealed class DisableAutomationsHandler(IAutomationRepository automation
             return true;
         }
 
-        bool Uses(FlowAction action) => action.Tool?.StartsWith($"{addon}_", StringComparison.Ordinal) == true;
+        bool Owns(string? tool) => tool?.StartsWith($"{addon}_", StringComparison.Ordinal) == true;
+        bool Uses(FlowAction action) => Owns(action.Tool) || action.Jarvis?.Tools.Any(Owns) == true;
 
         // A person's own add-on: of a household's automation only what calls it on that person's account is concerned.
         if (command.UserId is { } user && automation.Scope == EventScope.Household)

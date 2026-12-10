@@ -2,18 +2,20 @@ using System.Text.Json;
 
 namespace Jarvis.Domain.Automations;
 
-/// <param name="Kind"><c>mcp_tool</c>, <c>notify</c> or <c>webhook</c>.</param>
+/// <param name="Kind"><c>mcp_tool</c>, <c>notify</c>, <c>webhook</c> or <c>ask_jarvis</c>.</param>
 /// <param name="Tool">The tool's name at the gateway, for <c>mcp_tool</c>.</param>
 public sealed record FlowAction(
     string Kind,
     string? Tool = null,
     JsonElement? Args = null,
     FlowNotify? Notify = null,
-    FlowWebhook? Webhook = null)
+    FlowWebhook? Webhook = null,
+    FlowJarvis? Jarvis = null)
 {
     public const string McpTool = "mcp_tool";
     public const string Notification = "notify";
     public const string WebhookCall = "webhook";
+    public const string AskJarvis = "ask_jarvis";
 
     /// <summary>How a person's own account is named in an add-on tool's <c>household</c> argument.</summary>
     public const string MyAccount = "my account";

@@ -63,6 +63,23 @@ public sealed class LlmSettingsStore(JarvisDbContext db, IDataProtectionProvider
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<AutomationJarvisLimits> AutomationLimitsAsync(CancellationToken cancellationToken) =>
+        (await db.LlmSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == JarvisLlmSettings.SingleId, cancellationToken))
+            ?.AutomationLimits ?? AutomationJarvisLimits.Default;
+
+    public async Task SaveAutomationLimitsAsync(AutomationJarvisLimits limits, CancellationToken cancellationToken)
+    {
+        var row = await db.LlmSettings.FirstOrDefaultAsync(s => s.Id == JarvisLlmSettings.SingleId, cancellationToken);
+        if (row is null)
+        {
+            row = new JarvisLlmSettings();
+            db.LlmSettings.Add(row);
+        }
+
+        row.SetAutomationLimits(limits);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     /// <summary><paramref name="apiKey"/>: <c>null</c> keeps the stored key, an empty string removes it.</summary>
     public async Task SaveAsync(string baseUrl, string model, string? apiKey, int timeoutSeconds, CancellationToken cancellationToken)
     {

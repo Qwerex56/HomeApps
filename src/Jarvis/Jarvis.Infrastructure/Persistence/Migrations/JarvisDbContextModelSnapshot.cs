@@ -259,6 +259,30 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                     b.ToTable("CatalogSamples", (string)null);
                 });
 
+            modelBuilder.Entity("Jarvis.Domain.Automations.JarvisAutomationUsage", b =>
+                {
+                    b.Property<string>("Scope")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("DateUtc")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("EstimatedCostUsd")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)");
+
+                    b.HasKey("Scope", "ScopeId", "DateUtc");
+
+                    b.ToTable("JarvisAutomationUsages", (string)null);
+                });
+
             modelBuilder.Entity("Jarvis.Domain.Conversations.Conversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -642,10 +666,26 @@ namespace Jarvis.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<int>("AutomationAccountDailyLimit")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(20);
+
+                    b.Property<int>("AutomationHouseholdDailyLimit")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(50);
+
+                    b.Property<int>("AutomationTimeoutSeconds")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30);
+
                     b.Property<string>("BaseUrl")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<decimal?>("DailyBudgetUsd")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)");
 
                     b.Property<string>("Model")
                         .IsRequired()
