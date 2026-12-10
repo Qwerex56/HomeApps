@@ -86,17 +86,32 @@ public static class FlowDefinition
             && FitsField(n.Title, MaxNotifyTitleLength) && FitsField(n.Body, MaxNotifyBodyLength),
         FlowAction.WebhookCall => action.Webhook is { Url.Length: > 0 and <= 512 } w
             && !ExpressionParser.HasExpression(w.Url) && (w.Body is null || FitsField(w.Body, MaxArgumentLength)),
+        FlowAction.AskJarvis => IsValidJarvis(action.Jarvis),
         _ => false,
     };
+
+    private static bool IsValidJarvis(FlowJarvis? jarvis) =>
+        jarvis is not null && !string.IsNullOrWhiteSpace(jarvis.Prompt) && FitsField(jarvis.Prompt, FlowJarvis.MaxPromptLength)
+        && jarvis.Tools.Count <= FlowJarvis.MaxTools && jarvis.Tools.All(t => !string.IsNullOrWhiteSpace(t))
+        && jarvis.Tools.Distinct(StringComparer.Ordinal).Count() == jarvis.Tools.Count
+        && jarvis.ResponseSchema is not { Count: 0 or > FlowJarvis.MaxFields }
+        && (jarvis.ResponseSchema?.All(f => IsFieldName(f.Key) && f.Value is "string" or "number" or "boolean") ?? true);
+
+    /// <summary>Plain letters, so an expression can name the field.</summary>
+    private static bool IsFieldName(string name) =>
+        name.Length is > 0 and <= FlowJarvis.MaxFieldLength && char.IsAsciiLetter(name[0])
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>A text with expressions is measured once it is filled in (2.25), not as written.</summary>
     private static bool FitsField(string text, int limit) => ExpressionParser.HasExpression(text) || text.Length <= limit;
 
     /// <summary>
     /// household-events 2.26: every action concerns only <paramref name="userId"/>: a notification to them alone, a tool of
-    /// their account's add-on, or their own webhook.
+    /// their account's add-on, or their own webhook. Jarvis in a household's flow is never self only (it reads the
+    /// household and spends its daily calls); in an account's flow (<paramref name="household"/> false) he is while he
+    /// may change only through add-on tools of that account.
     /// </summary>
-    public static bool IsSelfOnly(FlowActions actions, Guid userId, Func<string, bool> isAddonTool)
+    public static bool IsSelfOnly(FlowActions actions, Guid userId, Func<string, bool> isAddonTool, bool household = true)
     {
         ArgumentNullException.ThrowIfNull(actions);
         ArgumentNullException.ThrowIfNull(isAddonTool);
@@ -104,6 +119,7 @@ public static class FlowDefinition
         {
             FlowAction.Notification => a.Notify is { } n && n.UserIds.Count == 1 && n.UserIds[0] == userId,
             FlowAction.McpTool => IsOwnAccountTool(a, isAddonTool),
+            FlowAction.AskJarvis => !household && a.Jarvis!.Tools.All(isAddonTool),
             _ => true,
         });
     }

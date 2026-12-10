@@ -15,6 +15,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
 import { useSessionStore } from '@/features/auth/session'
+import AutomationLimitsCard from '../components/AutomationLimitsCard.vue'
 import { llmSettingsApi, llmSettingsKeys, type LlmCheck } from '../llmSettings'
 
 // D14: the model connection of JARVIS, set by an administrator. The key field stays empty: empty keeps the stored key.
@@ -113,74 +114,77 @@ async function test() {
 </script>
 
 <template>
-  <Card>
-    <template #title>{{ t('admin.jarvis.title') }}</template>
-    <template #subtitle>{{ t('admin.jarvis.subtitle') }}</template>
-    <template #content>
-      <Skeleton v-if="isPending" height="10rem" />
-      <Message v-else-if="isError" severity="error" :closable="false">{{ errorMessage(toProblem(loadError)) }}</Message>
-      <form v-else class="flex max-w-xl flex-col gap-4" @submit.prevent="save">
-        <label class="flex flex-col gap-1">
-          <span class="text-sm">{{ t('admin.jarvis.baseUrl') }}</span>
-          <InputText v-model="baseUrl" placeholder="https://api.openai.com/v1" />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-sm">{{ t('admin.jarvis.model') }}</span>
-          <InputText v-model="model" />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-sm">{{ t('admin.jarvis.apiKey') }}</span>
-          <Password
-            v-model="apiKey"
-            :feedback="false"
-            toggle-mask
-            fluid
-            autocomplete="off"
-            :placeholder="settings?.apiKeySet ? t('admin.jarvis.keyKept') : ''"
-          />
-          <Button
-            v-if="settings?.apiKeySet"
-            type="button"
-            :label="t('admin.jarvis.removeKey')"
-            text
-            size="small"
-            class="self-start"
-            :disabled="busy"
-            @click="removeKey"
-          />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span class="text-sm">{{ t('admin.jarvis.timeout') }}</span>
-          <InputNumber v-model="timeoutSeconds" :min="1" :max="120" show-buttons />
-        </label>
-        <label class="flex items-center justify-between gap-3">
-          <span class="text-sm">{{ t('admin.jarvis.allowScopedModels') }}</span>
-          <ToggleSwitch
-            v-model="allowScopedModels"
-            input-id="allow-scoped-models"
-            :disabled="!session.isOwner || busy"
-          />
-        </label>
-        <p v-if="!session.isOwner" class="text-xs text-muted-color">{{ t('admin.jarvis.allowScopedModelsOwnerOnly') }}</p>
-        <div class="flex flex-wrap gap-2">
-          <Button type="submit" :label="t('admin.jarvis.save')" :loading="busy" />
-          <Button
-            type="button"
-            :label="t('admin.jarvis.test')"
-            severity="secondary"
-            outlined
-            :disabled="busy"
-            @click="test"
-          />
-        </div>
-        <Message v-if="result?.ok" severity="success" :closable="false">{{ t('admin.jarvis.testOk') }}</Message>
-        <Message v-else-if="result && result.toolsSupported === false && (!result.error || result.error === 'tools not supported')" severity="error" :closable="false">
-          {{ t('admin.jarvis.toolsNotSupported') }}
-        </Message>
-        <Message v-else-if="result" severity="error" :closable="false">
-          {{ t('admin.jarvis.testFailed', { error: result.error ?? '' }) }}
-        </Message>
-      </form>
-    </template>
-  </Card>
+  <div class="flex flex-col gap-4">
+    <Card>
+      <template #title>{{ t('admin.jarvis.title') }}</template>
+      <template #subtitle>{{ t('admin.jarvis.subtitle') }}</template>
+      <template #content>
+        <Skeleton v-if="isPending" height="10rem" />
+        <Message v-else-if="isError" severity="error" :closable="false">{{ errorMessage(toProblem(loadError)) }}</Message>
+        <form v-else class="flex max-w-xl flex-col gap-4" @submit.prevent="save">
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">{{ t('admin.jarvis.baseUrl') }}</span>
+            <InputText v-model="baseUrl" placeholder="https://api.openai.com/v1" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">{{ t('admin.jarvis.model') }}</span>
+            <InputText v-model="model" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">{{ t('admin.jarvis.apiKey') }}</span>
+            <Password
+              v-model="apiKey"
+              :feedback="false"
+              toggle-mask
+              fluid
+              autocomplete="off"
+              :placeholder="settings?.apiKeySet ? t('admin.jarvis.keyKept') : ''"
+            />
+            <Button
+              v-if="settings?.apiKeySet"
+              type="button"
+              :label="t('admin.jarvis.removeKey')"
+              text
+              size="small"
+              class="self-start"
+              :disabled="busy"
+              @click="removeKey"
+            />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">{{ t('admin.jarvis.timeout') }}</span>
+            <InputNumber v-model="timeoutSeconds" :min="1" :max="120" show-buttons />
+          </label>
+          <label class="flex items-center justify-between gap-3">
+            <span class="text-sm">{{ t('admin.jarvis.allowScopedModels') }}</span>
+            <ToggleSwitch
+              v-model="allowScopedModels"
+              input-id="allow-scoped-models"
+              :disabled="!session.isOwner || busy"
+            />
+          </label>
+          <p v-if="!session.isOwner" class="text-xs text-muted-color">{{ t('admin.jarvis.allowScopedModelsOwnerOnly') }}</p>
+          <div class="flex flex-wrap gap-2">
+            <Button type="submit" :label="t('admin.jarvis.save')" :loading="busy" />
+            <Button
+              type="button"
+              :label="t('admin.jarvis.test')"
+              severity="secondary"
+              outlined
+              :disabled="busy"
+              @click="test"
+            />
+          </div>
+          <Message v-if="result?.ok" severity="success" :closable="false">{{ t('admin.jarvis.testOk') }}</Message>
+          <Message v-else-if="result && result.toolsSupported === false && (!result.error || result.error === 'tools not supported')" severity="error" :closable="false">
+            {{ t('admin.jarvis.toolsNotSupported') }}
+          </Message>
+          <Message v-else-if="result" severity="error" :closable="false">
+            {{ t('admin.jarvis.testFailed', { error: result.error ?? '' }) }}
+          </Message>
+        </form>
+      </template>
+    </Card>
+    <AutomationLimitsCard />
+  </div>
 </template>

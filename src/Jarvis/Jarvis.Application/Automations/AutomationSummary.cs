@@ -11,6 +11,7 @@ internal static class AutomationSummary
 {
     /// <summary>Leaves room for the names around it in a chat message of 4000 characters.</summary>
     public const int MaxLength = 3600;
+    private const int MaxPromptShown = 300;
     private const string More = "… (całość w panelu Automatyzacje)";
 
     public static string Of(Automation automation)
@@ -70,8 +71,16 @@ internal static class AutomationSummary
     {
         FlowAction.Notification => $"powiadomienie „{action.Notify!.Title}” (osób: {action.Notify.UserIds.Count})",
         FlowAction.WebhookCall => $"webhook do {(Uri.TryCreate(action.Webhook!.Url, UriKind.Absolute, out var url) ? url.Host : "?")}",
+        FlowAction.AskJarvis => Jarvis(action.Jarvis!),
         _ => $"{action.Tool}{Arguments(action)}",
     };
+
+    private static string Jarvis(FlowJarvis jarvis)
+    {
+        var prompt = jarvis.Prompt.Length <= MaxPromptShown ? jarvis.Prompt : jarvis.Prompt[..MaxPromptShown] + "…";
+        var may = jarvis.Tools.Count == 0 ? "tylko czyta" : $"może zmieniać: {string.Join(", ", jarvis.Tools)}";
+        return $"zapytaj Jarvisa „{prompt}” ({may})";
+    }
 
     private static string? Arguments(FlowAction action)
     {

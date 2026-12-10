@@ -237,7 +237,7 @@ public sealed class Automation
     public void Observe(string? triggerState) => LastTriggerStateJson = triggerState;
 
     /// <summary>Keeps the outcome of a run; <c>true</c> when this failure switched the flow off (2.29).</summary>
-    public bool Ran(AutomationRunStatus status, string? error, DateTimeOffset now)
+    public bool Ran(AutomationRunStatus status, string? error, DateTimeOffset now, bool onlyDailyLimit = false)
     {
         LastRunAt = now;
         LastError = Cut(error);
@@ -250,7 +250,7 @@ public sealed class Automation
             Enabled = false;
             NextRunAt = null;
         }
-        else if (status is AutomationRunStatus.Failed or AutomationRunStatus.PartialFailure && ++ConsecutiveFailures >= FailureLimit)
+        else if (!onlyDailyLimit && status is AutomationRunStatus.Failed or AutomationRunStatus.PartialFailure && ++ConsecutiveFailures >= FailureLimit)
         {
             Enabled = false;
             DisabledByFailures = true;

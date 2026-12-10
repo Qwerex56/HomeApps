@@ -77,6 +77,10 @@ public sealed record AutomationGraph(int Version, IReadOnlyList<GraphNode> Nodes
         }
     }
 
+    /// <summary>Whether every way from the trigger begins with Jarvis: without him nothing of the flow can run.</summary>
+    public bool StartsOnlyWithJarvis() =>
+        Levels() is [var first, ..] && first.All(n => n.Type == FlowAction.AskJarvis);
+
     public IEnumerable<GraphNode> Below(string nodeId, string port) =>
         Edges.Where(e => e.From == nodeId && e.FromPort == port)
             .Select(e => Nodes.FirstOrDefault(n => n.Id == e.To)).OfType<GraphNode>()
@@ -102,9 +106,15 @@ public sealed record AutomationGraph(int Version, IReadOnlyList<GraphNode> Nodes
                 config.TryGetProperty("args", out var args) ? args : null),
             FlowAction.Notification => new FlowAction(FlowAction.Notification, Notify: config.Deserialize<FlowNotify>(FlowDefinition.Json)),
             FlowAction.WebhookCall => new FlowAction(FlowAction.WebhookCall, Webhook: config.Deserialize<FlowWebhook>(FlowDefinition.Json)),
+            FlowAction.AskJarvis => new FlowAction(FlowAction.AskJarvis, Jarvis: Sorted(config.Deserialize<FlowJarvis>(FlowDefinition.Json))),
             _ => null,
         };
     }
+
+    /// <summary>The fields by name, so a confirmation does not depend on the order the database gives them back in.</summary>
+    private static FlowJarvis? Sorted(FlowJarvis? jarvis) => jarvis?.ResponseSchema is { } schema
+        ? jarvis with { ResponseSchema = new SortedDictionary<string, string>(schema.ToDictionary(), StringComparer.Ordinal) }
+        : jarvis;
 
     /// <summary>
     /// Every action of the graph in running order; <c>Then</c> are those that do not sit below a "false" way out of a
@@ -158,6 +168,7 @@ public sealed record AutomationGraph(int Version, IReadOnlyList<GraphNode> Nodes
     {
         FlowAction.Notification => Config(action.Notify),
         FlowAction.WebhookCall => Config(action.Webhook),
+        FlowAction.AskJarvis => Config(action.Jarvis),
         _ => Config(new { tool = action.Tool, args = action.Args }),
     };
 }

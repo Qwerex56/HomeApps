@@ -58,7 +58,8 @@ internal sealed class AutomationRunner(
         var context = RunContext.Start(signal, await schedules.ZoneAsync(automation, cancellationToken), started, people);
         var result = await executor.RunAsync(automation, graph, signal, ceiling, context, cancellationToken);
         var (run, disabled) = await FinishAsync(
-            automation, signal, result.Status, result.Summary, result.Error, started, result.Steps, by, via, cancellationToken, result.Outputs);
+            automation, signal, result.Status, result.Summary, result.Error, started, result.Steps, by, via, cancellationToken, result.Outputs,
+            result.OnlyDailyLimit);
         if (disabled)
         {
             await AutomationNotices.TellAsync(
@@ -71,13 +72,13 @@ internal sealed class AutomationRunner(
     private async Task<(AutomationRun Run, bool Disabled)> FinishAsync(
         Automation automation, AutomationSignal signal, AutomationRunStatus status, string? summary, string? error,
         DateTimeOffset started, IReadOnlyList<RunStepRecord> steps, Guid? by, string? via, CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null)
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, bool onlyDailyLimit = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var now = time.GetUtcNow();
         var run = AutomationRun.Record(automation.Id, signal.EventId, status, summary, error, started, now, steps, by, via, outputs);
         automations.AddRun(run);
-        var disabled = automation.Ran(status, error, now);
+        var disabled = automation.Ran(status, error, now, onlyDailyLimit);
         await AnnounceAsync(automation, signal, status, now, cancellationToken);
         return (run, disabled);
     }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using HomeApps.Contracts.Households;
+using Jarvis.Application;
 using Jarvis.Application.Abstractions;
 using Jarvis.Application.Automations;
 using Jarvis.Application.Automations.EvaluateEvent;
@@ -12,11 +13,12 @@ using Jarvis.Domain.Events;
 using Jarvis.Infrastructure.Automations;
 using Jarvis.Infrastructure.Events;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace Jarvis.Api.Tests;
 
 /// <summary>A household with an admin, a Member and a thermostat, and the S5 handlers over fakes: no database, no network.</summary>
-internal sealed class AutomationWorld : IDisposable
+internal sealed class AutomationWorld : IDisposable, IModelChainResolver
 {
     public const string Thermostat = "device_therm_set";
 
@@ -67,8 +69,30 @@ internal sealed class AutomationWorld : IDisposable
     public AutomationSchedules Schedules(TimeProvider? clock = null) => new(Automations, Ceilings, clock ?? new FixedTime(Now));
 
     public AutomationRunner Runner(IAutomationThrottle throttle, TimeProvider time) => new(
-        Automations, Roles, Tools, new GraphExecutor(new ActionExecutor(Tools, Webhooks, Ceilings, Roles, Calls, throttle, Bus, time), time),
-        Bus, Sender, Schedules(time), time);
+        Automations, Roles, Tools, Executor(throttle, time), Bus, Sender, Schedules(time), time);
+
+    public FakeAutomationBrain Brain { get; } = new();
+
+    public FakeJarvisUsage Usage { get; } = new();
+
+    public FakeRunRepository AssistantRuns { get; } = new();
+
+    public AssistantOptions Assistant { get; } = new();
+
+    public IReadOnlyList<ResolvedModelTarget> Models { get; set; } =
+        [new ResolvedModelTarget(ScopeKind.Server, "http://model.test/v1", "test", null, TimeSpan.FromSeconds(15), null, true)];
+
+    public ActionExecutor Actions(IAutomationThrottle throttle, TimeProvider time) =>
+        new(Tools, Webhooks, Ceilings, Roles, Calls, throttle, Bus, time);
+
+    public JarvisNode Jarvis(IAutomationThrottle throttle, TimeProvider time) => new(
+        this, Brain, new FakeBrain(), Usage, AssistantRuns, Tools, Actions(throttle, time), Options.Create(Assistant), time);
+
+    public GraphExecutor Executor(IAutomationThrottle throttle, TimeProvider time) =>
+        new(Actions(throttle, time), Jarvis(throttle, time), time);
+
+    public Task<IReadOnlyList<ResolvedModelTarget>> ResolveAsync(Guid userId, Guid? householdId, bool anonymousSatellite, CancellationToken cancellationToken) =>
+        Task.FromResult(Models);
 
     public Automation Add(Guid author, params FlowAction[] actions) => Add(author, Temperature(), Cold(), actions);
 

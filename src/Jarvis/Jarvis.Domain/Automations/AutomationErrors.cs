@@ -35,6 +35,8 @@ public static class AutomationErrors
 
     public static Error RateLimited => new AppError("jarvis.rate_limited", "This automation ran too often; try again in a minute.", ErrorKind.TooManyRequests);
 
+    public static Error JarvisDailyLimit => new AppError("jarvis.jarvis_daily_limit", "The daily limit of Jarvis in automations is used up.", ErrorKind.TooManyRequests);
+
     public static Error SampleMutatingForbidden => new AppError("jarvis.sample_mutating_forbidden", "A sample is taken only with a tool that reads.", ErrorKind.Validation);
 
     public static Error ToolNotFound => new AppError("jarvis.tool_not_found", "There is no such tool here.", ErrorKind.NotFound);

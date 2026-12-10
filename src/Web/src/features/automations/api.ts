@@ -25,15 +25,25 @@ export interface FlowCondition {
   rules: FlowRule[]
 }
 
+export type JarvisFieldType = 'string' | 'number' | 'boolean'
+
+/** automations 2.16: `allowedTools` are the changing tools Jarvis may use; reading ones need no choice. */
+export interface JarvisSettings {
+  prompt: string
+  allowedTools?: string[]
+  responseSchema?: Record<string, JarvisFieldType> | null
+}
+
 export interface FlowAction {
   /** The block's id in the graph, kept so expressions such as `nodes.then_1.result` stay true. */
   id?: string
-  kind: 'mcp_tool' | 'notify' | 'webhook' | 'filter' | 'output'
+  kind: 'mcp_tool' | 'notify' | 'webhook' | 'filter' | 'output' | 'ask_jarvis'
   tool?: string | null
   args?: Record<string, unknown> | null
   notify?: { userIds: string[]; title: string; body: string } | null
   webhook?: { url: string; body?: string | null } | null
   filter?: { list: string; op: 'and' | 'or'; rules: FlowRule[] } | null
+  jarvis?: JarvisSettings | null
   output?: { values: Record<string, unknown> } | null
 }
 
@@ -70,7 +80,7 @@ export interface RunResult {
 
 export interface GraphNode {
   id: string
-  type: 'trigger_event' | 'trigger_manual' | 'trigger_schedule' | 'condition' | 'filter' | 'mcp_tool' | 'notify' | 'webhook' | 'output'
+  type: 'trigger_event' | 'trigger_manual' | 'trigger_schedule' | 'condition' | 'filter' | 'mcp_tool' | 'notify' | 'webhook' | 'output' | 'ask_jarvis'
   label?: string | null
   position: { x: number; y: number }
   config: Record<string, unknown>

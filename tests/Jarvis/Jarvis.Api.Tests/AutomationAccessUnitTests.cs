@@ -92,7 +92,7 @@ public sealed class AutomationAccessUnitTests : IDisposable
         var time = new FixedTime(AutomationWorld.Now);
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var throttle = new AutomationThrottle(cache, time);
-        var handler = new RunManualHandler(_world.Access, _world.Ceilings, _world.Runner(throttle, time), throttle, time);
+        var handler = new RunManualHandler(_world.Access, _world.Ceilings, _world.Runner(throttle, time), throttle, _world.Jarvis(throttle, time), time);
 
         Assert.True(automation.SetEnabled(true, AutomationWorld.Now).IsFailed);
         foreach (var user in new[] { _world.Member, _world.Admin, _other })

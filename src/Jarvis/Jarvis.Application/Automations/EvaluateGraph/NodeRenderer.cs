@@ -17,6 +17,10 @@ internal static class NodeRenderer
                 Body = Field(action.Notify.Body, "treść powiadomienia", FlowDefinition.MaxNotifyBodyLength, scope),
             },
         },
+        FlowAction.AskJarvis => action with
+        {
+            Jarvis = action.Jarvis! with { Prompt = Field(action.Jarvis.Prompt, "polecenie dla Jarvisa", FlowJarvis.MaxPromptLength, scope, required: true) },
+        },
         FlowAction.WebhookCall => action.Webhook!.Body is { } body
             ? action with { Webhook = action.Webhook with { Body = Field(body, "treść webhooka", FlowDefinition.MaxArgumentLength, scope) } }
             : action,

@@ -5,4 +5,4 @@ namespace Jarvis.Application.Automations.EvaluateGraph;
 
 internal sealed record GraphRunResult(
     AutomationRunStatus Status, string? Summary, string? Error, IReadOnlyList<RunStepRecord> Steps,
-    IReadOnlyDictionary<string, JsonElement> Outputs);
+    IReadOnlyDictionary<string, JsonElement> Outputs, bool OnlyDailyLimit = false);

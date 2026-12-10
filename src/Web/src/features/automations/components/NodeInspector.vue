@@ -16,6 +16,7 @@ import type {
   FlowRule,
   FlowTrigger,
   GraphNode,
+  JarvisSettings,
   ManualInputParam,
   RunStep,
   ScheduleSettings,
@@ -24,6 +25,7 @@ import { actionOf, COMPARISONS, configOf, ruleValue } from '../flow'
 import { catalogTrigger, isTrigger, triggerOf, typedRules } from '../graph'
 import ActionEditor from './ActionEditor.vue'
 import DataTreePicker from './DataTreePicker.vue'
+import JarvisFields from './JarvisFields.vue'
 import ManualTriggerFields from './ManualTriggerFields.vue'
 import ScheduleFields from './ScheduleFields.vue'
 
@@ -225,6 +227,15 @@ function insert(expression: string) {
         </div>
         <Button :label="t('automations.addRule')" icon="pi pi-plus" text class="self-start" @click="set({ rules: [...condition.rules, { field: '', cmp: 'eq', value: '' }] })" />
       </template>
+
+      <JarvisFields
+        v-else-if="node.type === 'ask_jarvis'"
+        :key="node.id"
+        :model-value="config as unknown as JarvisSettings"
+        :catalog="catalog.actions"
+        @update:model-value="(jarvis: JarvisSettings) => emit('update', { ...node, config: { ...jarvis } })"
+        @remove="emit('remove')"
+      />
 
       <ActionEditor
         v-else

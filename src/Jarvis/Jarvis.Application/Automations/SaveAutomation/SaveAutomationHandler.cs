@@ -73,7 +73,7 @@ internal sealed class SaveAutomationHandler(
             return Result.Fail(AutomationErrors.Invalid);
         }
 
-        var listed = actions.All.Any(a => a.Kind == FlowAction.McpTool)
+        var listed = actions.All.Any(a => a.Kind == FlowAction.McpTool || a.Jarvis?.Tools.Count > 0)
             ? (await tools.ListAsync(command.UserId, "automation:save", cancellationToken)).ToDictionary(t => t.Name, StringComparer.Ordinal)
             : [];
         var needsConfirmation = false;
@@ -107,6 +107,22 @@ internal sealed class SaveAutomationHandler(
 
                 needsConfirmation = true;
             }
+            else if (action.Kind == FlowAction.AskJarvis)
+            {
+                // 2.17: choosing a tool for Jarvis is the consent, so no confirmation is asked for.
+                foreach (var name in action.Jarvis!.Tools)
+                {
+                    if (name == FlowJarvis.RunTool || (listed.TryGetValue(name, out var chosen) && chosen is { Kind: ToolSourceKind.Core, ReadOnly: false }))
+                    {
+                        return Result.Fail(AutomationErrors.ActionNeverAllowed);
+                    }
+
+                    if (chosen is null || !CatalogToolFilter.InScope(chosen, automation.HouseholdId))
+                    {
+                        return Result.Fail(AutomationErrors.Invalid);
+                    }
+                }
+            }
             else if (automation.HouseholdId is { } household)
             {
                 foreach (var recipient in action.Notify!.UserIds)
@@ -124,7 +140,7 @@ internal sealed class SaveAutomationHandler(
         // An admin's save runs as that admin, never as someone else; "self only" is judged for whom it runs as.
         var admin = role >= HouseholdRole.Admin;
         var effective = admin ? command.UserId : automation.AuthorUserId;
-        var selfOnly = FlowDefinition.IsSelfOnly(actions, effective, IsAddonTool);
+        var selfOnly = FlowDefinition.IsSelfOnly(actions, effective, IsAddonTool, automation.Scope == EventScope.Household);
         if (automation.Scope == EventScope.Account && !selfOnly)
         {
             return Result.Fail(EventErrors.Forbidden);

@@ -29,6 +29,7 @@ internal sealed partial class Agent(
     IHouseholdCeilings ceilings,
     IHouseholdDevices householdDevices,
     IModelChainResolver chains,
+    IAutomationJarvisUsageRepository usage,
     ILogger<Agent> logger)
 {
     public async Task<AnswerView> RunAsync(AskCommand command, Guid? streamId, CancellationToken cancellationToken)
@@ -148,10 +149,11 @@ internal sealed partial class Agent(
             return (Answers.SwitchedOff, [], false);
         }
 
-        if (settings.DailyBudgetUsd is { } budget && chain.Exists(t => t.Kind == ScopeKind.Server))
+        // automations 2.18: the Owner's saved budget wins over the configured one; its day is the UTC day.
+        if (chain.Exists(t => t.Kind == ScopeKind.Server)
+            && ((await usage.LimitsAsync(cancellationToken)).DailyBudgetUsd ?? settings.DailyBudgetUsd) is { } budget)
         {
-            var local = time.GetLocalNow();
-            var midnight = new DateTimeOffset(local.Date, local.Offset);
+            var midnight = new DateTimeOffset(time.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero);
             if (await runs.CostSinceAsync(midnight, cancellationToken) >= budget)
             {
                 budgetSpent = true;

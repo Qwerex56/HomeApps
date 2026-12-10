@@ -66,18 +66,33 @@ internal sealed partial class OpenAiChatBrain(
         }
 
         await using var client = gateway!;
-        var messages = new JsonArray
+        var messages = Messages(request.SystemPrompt, request.Prompt);
+        var readOnly = tools.Where(t => t.ProtocolTool.Annotations?.ReadOnlyHint == true).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        await foreach (var said in LoopAsync(
+            chain, messages, ToolList(tools), readOnly, (name, arguments, ct) => CallAsync(client, name, arguments, ct),
+            settings.MaxTurns, cancellationToken))
         {
-            new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
-            new JsonObject { ["role"] = "user", ["content"] = request.Prompt },
-        };
-        var toolList = ToolList(tools);
+            yield return said;
+        }
+    }
+
+    internal static JsonArray Messages(string system, string prompt) =>
+    [
+        new JsonObject { ["role"] = "system", ["content"] = system },
+        new JsonObject { ["role"] = "user", ["content"] = prompt },
+    ];
+
+    /// <summary>The tool loop itself, whoever offers and carries out the tools.</summary>
+    internal async IAsyncEnumerable<BrainEvent> LoopAsync(
+        IReadOnlyList<ResolvedModelTarget> chain, JsonArray messages, JsonArray toolList, IReadOnlySet<string> readOnly,
+        Func<string, string, CancellationToken, Task<string>> callTool, int maxTurns,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         var answer = new StringBuilder();
         var done = new Dictionary<string, string>();
-        var readOnly = tools.Where(t => t.ProtocolTool.Annotations?.ReadOnlyHint == true).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         ResolvedModelTarget? active = null;
         string? note = null;
-        for (var turn = 0; turn < Math.Max(1, settings.MaxTurns); turn++)
+        for (var turn = 0; turn < Math.Max(1, maxTurns); turn++)
         {
             var calls = new SortedDictionary<int, ToolCallBuilder>();
             var text = new StringBuilder();
@@ -190,7 +205,7 @@ internal sealed partial class OpenAiChatBrain(
                 }
                 else
                 {
-                    content = await CallAsync(client, call, cancellationToken);
+                    content = await callTool(call.Name, call.Arguments.ToString(), cancellationToken);
                     if (!readOnly.Contains(call.Name) && !content.StartsWith("Błąd:", StringComparison.Ordinal))
                     {
                         done[key] = content;
@@ -225,19 +240,22 @@ internal sealed partial class OpenAiChatBrain(
         return await McpClient.CreateAsync(transport, cancellationToken: cancellationToken);
     }
 
-    private static JsonArray ToolList(IList<McpClientTool> tools)
+    private static JsonArray ToolList(IList<McpClientTool> tools) =>
+        ToolList(tools.Select(t => (t.Name, (string?)t.Description, t.JsonSchema)));
+
+    internal static JsonArray ToolList(IEnumerable<(string Name, string? Description, JsonElement Schema)> tools)
     {
         var list = new JsonArray();
-        foreach (var tool in tools)
+        foreach (var (name, description, schema) in tools)
         {
             list.Add(new JsonObject
             {
                 ["type"] = "function",
                 ["function"] = new JsonObject
                 {
-                    ["name"] = tool.Name,
-                    ["description"] = tool.Description,
-                    ["parameters"] = JsonNode.Parse(tool.JsonSchema.GetRawText()),
+                    ["name"] = name,
+                    ["description"] = description,
+                    ["parameters"] = JsonNode.Parse(schema.GetRawText()),
                 },
             });
         }
@@ -264,14 +282,14 @@ internal sealed partial class OpenAiChatBrain(
         _ => node?.DeepClone(),
     };
 
-    private static async Task<string> CallAsync(McpClient client, ToolCallBuilder call, CancellationToken cancellationToken)
+    private static async Task<string> CallAsync(McpClient client, string name, string json, CancellationToken cancellationToken)
     {
         try
         {
-            var arguments = call.Arguments.Length == 0
+            var arguments = json.Length == 0
                 ? new Dictionary<string, object?>()
-                : JsonSerializer.Deserialize<Dictionary<string, object?>>(call.Arguments.ToString()) ?? [];
-            var result = await client.CallToolAsync(call.Name, arguments, cancellationToken: cancellationToken);
+                : JsonSerializer.Deserialize<Dictionary<string, object?>>(json) ?? [];
+            var result = await client.CallToolAsync(name, arguments, cancellationToken: cancellationToken);
             var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(b => b.Text));
             return result.IsError == true ? $"Błąd: {text}" : text;
         }

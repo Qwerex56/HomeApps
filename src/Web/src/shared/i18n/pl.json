@@ -268,7 +268,9 @@
       "not_pending_approval": "Ta automatyzacja nie czeka już na zgodę.",
       "invalid_inputs": "Nieprawidłowe parametry uruchomienia.",
       "automation_disabled": "Ta automatyzacja jest wyłączona.",
-      "rate_limited": "Za dużo uruchomień. Spróbuj za minutę."
+      "rate_limited": "Za dużo uruchomień. Spróbuj za minutę.",
+      "jarvis_daily_limit": "Wyczerpany dzienny limit Jarvisa w automatyzacjach.",
+      "automation_limits": "Limity są poza dozwolonym zakresem."
     },
     "devices": {
       "name_taken": "W tym domu jest już urządzenie o tej nazwie.",
@@ -632,7 +634,16 @@
       "testFailed": "Model nie odpowiada: {error}",
       "toolsNotSupported": "Model nie obsługuje wywoływania narzędzi",
       "allowScopedModels": "Pozwól domom i kontom używać własnych modeli",
-      "allowScopedModelsOwnerOnly": "Tylko Owner serwera może zmienić to ustawienie."
+      "allowScopedModelsOwnerOnly": "Tylko Owner serwera może zmienić to ustawienie.",
+      "limits": {
+        "title": "Jarvis w automatyzacjach",
+        "subtitle": "Dzienne limity bloku „Zapytaj Jarvisa”.",
+        "household": "Wywołania dziennie na dom",
+        "account": "Wywołania dziennie na konto",
+        "timeout": "Limit czasu bloku (s)",
+        "budget": "Dzienny budżet modelu serwera (USD, puste: z konfiguracji serwera)",
+        "ownerOnly": "Limity zmienia tylko właściciel serwera."
+      }
     },
     "about": {
       "title": "O serwerze",
@@ -1480,7 +1491,8 @@
       "mcp_tool": "Urządzenie lub narzędzie",
       "notify": "Powiadomienie",
       "webhook": "Webhook",
-      "output": "Wynik"
+      "output": "Wynik",
+      "ask_jarvis": "Zapytaj Jarvisa"
     },
     "palette": {
       "label": "Paleta bloków",
@@ -1500,6 +1512,14 @@
       "temperature": "Gdy temperatura spadnie",
       "daily": "Codziennie o 8:00 wyślij mi",
       "button": "Przycisk: kilka akcji naraz"
+    },
+    "jarvis": {
+      "prompt": "Polecenie dla Jarvisa",
+      "tools": "Jarvis może zmieniać",
+      "toolsHint": "Odczytywać może zawsze. Zaznaczenie narzędzia jest zgodą: Jarvis użyje go bez pytania.",
+      "fields": "Pola odpowiedzi (opcjonalnie)",
+      "fieldsHint": "Nazwy bez polskich znaków. Odpowiedź bez tych pól kończy blok błędem.",
+      "addField": "Dodaj pole"
     }
   }
 }

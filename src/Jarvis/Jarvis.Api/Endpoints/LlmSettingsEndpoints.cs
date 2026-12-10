@@ -6,6 +6,7 @@ using HomeApps.BuildingBlocks.Api.Results;
 using HomeApps.BuildingBlocks.Application.Abstractions;
 using HomeApps.BuildingBlocks.Domain.Errors;
 using Jarvis.Api.Requests;
+using Jarvis.Domain.Settings;
 using Jarvis.Infrastructure.Brain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
@@ -29,6 +30,9 @@ internal sealed class LlmSettingsEndpoints : IEndpoint
         "jarvis.llm_length", "The URL, the model name or the key is too long.", ErrorKind.Validation);
     private static readonly AppError KeyRequired = new(
         "jarvis.llm_key_required", "The address points to another host: enter the API key again, the stored one is not sent there.", ErrorKind.Validation);
+
+    private static readonly AppError InvalidLimits = new(
+        "jarvis.automation_limits", "The limits of Jarvis in automations are out of range.", ErrorKind.Validation);
 
     private const int MaxUrlLength = 500;
     private const int MaxModelLength = 200;
@@ -106,6 +110,29 @@ internal sealed class LlmSettingsEndpoints : IEndpoint
             return HttpResults.Ok(await store.GetAsync(ct));
         })
         .Produces<LlmSettingsView>();
+
+        // automations 2.18: admins read the limits of "Ask Jarvis" blocks, only the server Owner changes them.
+        settings.MapGet("/automation-limits", async (HttpContext http, ICurrentUser user, IOptions<JwtOptions> jwt, LlmSettingsStore store, CancellationToken ct) =>
+            IsAdmin(http, user, jwt.Value) ? HttpResults.Ok(await store.AutomationLimitsAsync(ct)) : Result.Fail(Forbidden).ToHttpResult())
+            .Produces<AutomationJarvisLimits>();
+
+        settings.MapPut("/automation-limits", async (SaveAutomationLimitsRequest body, HttpContext http, ICurrentUser user, IOptions<JwtOptions> jwt, LlmSettingsStore store, CancellationToken ct) =>
+        {
+            if (!IsAdmin(http, user, jwt.Value) || !user.Roles.Any(r => string.Equals(r, "Owner", StringComparison.OrdinalIgnoreCase)))
+            {
+                return Result.Fail(Forbidden).ToHttpResult();
+            }
+
+            var limits = new AutomationJarvisLimits(body.HouseholdDaily, body.AccountDaily, body.TimeoutSeconds, body.DailyBudgetUsd);
+            if (!limits.IsValid())
+            {
+                return Result.Fail(InvalidLimits).ToHttpResult();
+            }
+
+            await store.SaveAutomationLimitsAsync(limits, ct);
+            return HttpResults.Ok(await store.AutomationLimitsAsync(ct));
+        })
+        .Produces<AutomationJarvisLimits>();
 
         settings.MapPost("/test", async (HttpContext http, ICurrentUser user, IOptions<JwtOptions> jwt, LlmSettingsStore store, OpenAiModelHealthCheck check, CancellationToken ct) =>
             IsAdmin(http, user, jwt.Value) ? HttpResults.Ok(await check.CheckAsync(await store.CurrentAsync(ct), ct)) : Result.Fail(Forbidden).ToHttpResult())

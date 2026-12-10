@@ -9,8 +9,15 @@ internal sealed class RunRepository(JarvisDbContext db) : IRunRepository
     public Task<AssistantRun?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Runs.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
 
-    public async Task<decimal> CostSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
-        await db.Runs.Where(r => r.StartedAt >= since && r.CostUsd != null && (r.ModelSource == null || r.ModelSource == "Server")).SumAsync(r => r.CostUsd!.Value, cancellationToken);
+    public async Task<decimal> CostSinceAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        // Npgsql takes only UTC.
+        var from = since.ToUniversalTime();
+        var talks = await db.Runs.Where(r => r.StartedAt >= from && r.CostUsd != null && (r.ModelSource == null || r.ModelSource == "Server")).SumAsync(r => r.CostUsd!.Value, cancellationToken);
+        // automations 2.18: the server's model asked by automations spends the same budget; their days are UTC days.
+        var day = DateOnly.FromDateTime(from.UtcDateTime);
+        return talks + await db.JarvisAutomationUsages.Where(u => u.DateUtc >= day).SumAsync(u => u.EstimatedCostUsd, cancellationToken);
+    }
 
     public void Add(AssistantRun run) => db.Runs.Add(run);
 

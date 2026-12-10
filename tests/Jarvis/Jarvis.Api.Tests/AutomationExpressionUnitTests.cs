@@ -491,7 +491,7 @@ public sealed class AutomationExpressionUnitTests : IDisposable
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var time = new FixedTime(AutomationWorld.Now);
         var throttle = new AutomationThrottle(cache, time);
-        return await new RunManualHandler(_world.Access, _world.Ceilings, _world.Runner(throttle, time), throttle, time)
+        return await new RunManualHandler(_world.Access, _world.Ceilings, _world.Runner(throttle, time), throttle, _world.Jarvis(throttle, time), time)
             .Handle(new RunManualCommand(_world.Admin, automation.Id, JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(inputs)), CancellationToken.None);
     }
 

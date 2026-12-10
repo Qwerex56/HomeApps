@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<AutomationSchedules>();
         services.AddScoped<AutomationRunner>();
         services.AddScoped<ActionExecutor>();
+        services.AddScoped<Jarvis.Application.Automations.EvaluateGraph.JarvisNode>();
         services.AddScoped<Jarvis.Application.Automations.EvaluateGraph.GraphExecutor>();
         return services;
     }
