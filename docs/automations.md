@@ -1,7 +1,7 @@
 # Automations and scenes
 
 An **automation** is a small flow that the server runs for you without an open page: it starts from one trigger, checks
-conditions, and then does things. A **scene** is a manual flow that runs several saved automations one after another,
+conditions, and then does things. A **scene** is a flow that runs several saved manual automations one after another,
 passing their results on. Both are built in the **Automations** panel (`Automatyzacje`), in your account and in each
 household. This guide is for people who use them. For the API and the graph format, see
 [automations-developer.md](automations-developer.md).
@@ -16,7 +16,7 @@ shows the blocks as a canvas on a computer and as a list on a phone.
 | Block | What it does | Ports |
 | --- | --- | --- |
 | **Trigger** (`Wyzwalacz`) | Starts the flow: an event, a manual start or a time | one output |
-| **Condition** (`Jeśli`) | Checks comparisons, joined with "all" (AND) or "any" (OR) | `then` and `else` |
+| **Condition** (`Jeżeli`) | Checks comparisons, joined with "all" (AND) or "any" (OR) | `tak` (yes) and `nie` (no) |
 | **Filter** (`Filtr`) | Keeps the items of a list that match (for example the results of an earlier block) | one output |
 | **Action** (`Akcja`) | Calls a tool, sends a notification, calls a webhook or asks JARVIS | one output |
 | **Ask Jarvis** (`Zapytaj Jarvisa`) | Asks the server's model a question and gets back fields you named | one output |
@@ -45,8 +45,9 @@ An automation has **exactly one trigger**. A scene has **one or more triggers**,
 Comparisons: `<`, `<=`, `>`, `>=`, `=`, `≠`, `zawiera` (contains), `nie zawiera` (does not contain), `zaczyna się od`
 (starts with), `jest puste` (is empty), `jest na liście` (is in the list). A condition holds up to 10 comparisons.
 
-A condition that compares a number with text is a mistake: the run is recorded as skipped. A missing field is not the
-same thing: a comparison with a missing field does not hold, and a branch with nothing on it simply ends.
+A comparison of a number with text does not hold and the condition answers `nie` with the reason. The run is recorded as
+`pominięty` (skipped) only when the `nie` branch has no blocks and nothing else happens. A missing field simply does not
+hold.
 
 A filter takes a list (for example `Lista, np. wynik wcześniejszego bloku`), keeps the items that match, and goes on
 with at most **100** of them. It accepts at most **500** items as input; a longer list fails the run.
@@ -54,8 +55,7 @@ with at most **100** of them. It accepts at most **500** items as input; a longe
 ### Expressions
 
 Fields accept `{{ ... }}` expressions that read the trigger's data, earlier blocks and the run's inputs, for example
-`{{trigger.data.temperature}}`. Functions you can use: `default`, `round`, `div`, `plusMinutes`, `first`, `last`,
-`count`, `min`, `max`, `avg`, `sum`, `sort`, `pluck`, `join`. Expressions cannot run code; anything else is refused when
+`{{trigger.data.temperature}}`. Functions you can use: `upper`, `lower`, `trim`, `truncate`, `abs`, `round`, `default`, `add`, `sub`, `mul`, `div`, `plusMinutes`, `ago`, `date`, `count`, `first`, `last`, `sum`, `min`, `max`, `avg`, `sort`, `join`, `pluck`. Expressions cannot run code; anything else is refused when
 you save.
 
 ### Actions
@@ -67,7 +67,9 @@ you save.
   (`Odbiorcy`).
 - **Webhook** (`Wyślij webhook`): a POST to an HTTPS address, with an optional body.
 - **Ask Jarvis** (`Zapytaj Jarvisa`): a prompt (up to 4000 characters, expressions allowed), a list of tools JARVIS may
-  use (up to 20; you confirm them once), and the fields you want back, for example `decision: boolean, reason: string`.
+  use (up to 20; choosing a tool is the consent, so there is no extra confirmation), and the fields you want back, for
+  example `decision: boolean, reason: string` (up to 10 fields: text, number or yes/no). JARVIS cannot be given the
+  `automations_run` tool or a core tool that changes things.
   The answer is available to later blocks under the names you gave. It uses the server's model and the daily limits
   described below.
 
@@ -76,12 +78,12 @@ you save.
 | Who | Creates automations | Runs them | Notes |
 | --- | --- | --- | --- |
 | Owner or Admin of a household | for the household or for themselves | yes | household automations run at once |
-| Member | only "for me" automations (their own notifications, data, account add-ons) | their own; household ones after an admin's approval | "for me" automations run at once |
+| Member | "for me" automations (their own notifications, data, account add-ons) and household ones (a household one that touches the home waits for an admin) | their own, and approved household manual automations unless "Uruchamiają tylko admini" (only admins run) is set | "for me" automations run at once |
 | Guest | none | manual automations marked **"Dla gości"** (for guests) | sees only those |
 
 Rules that apply to everyone:
 
-- **Admin approval.** A Member's household automation that touches the home (a device, a plugin, a household add-on,
+- **Admin approval.** A Member's household automation that touches the home (a device, a plugin or a household add-on)
   waits as **"Czeka na zgodę admina"** (waiting for an admin's approval) until an Admin approves or rejects it. Admins
   see the request in the panel and, with the Chat plugin, as a card in "Dom".
 - **"Uruchamiają tylko admini"** (only admins run it): the automation can be run by admins only, even when a Member

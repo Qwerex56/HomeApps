@@ -50,13 +50,15 @@ A flow is stored as JSON in `Automations.GraphJson` (migration `AddAutomationGra
 | `mcp_tool` | `tool`, `args?` (string arguments at most 2000 characters) |
 | `notify` | `userIds`, `title` (at most 100), `body` (at most 500) |
 | `webhook` | `url` (HTTPS, public address), `body?` |
-| `ask_jarvis` | `prompt` (at most 4000), `allowedTools?` (at most 20), `responseSchema?` object of field name to `boolean` or `string` |
+| `ask_jarvis` | `prompt` (at most 4000), `allowedTools?` (at most 20), `responseSchema?` object of field name to `string`, `number` or `boolean` (at most 10 fields) |
 | `output` | `values`: object of name to expression; becomes the run's `outputs` |
 | `automation_call` | `automationId` (guid), `inputs?` (object; values may be expressions). Scenes only |
 
-Expressions are `{{ path }}` placeholders. Roots: `trigger.data.<field>`, `nodes.<id>.data…` (earlier blocks), the
-run's inputs, and in a scene `nodes.<callId>.status` and `nodes.<callId>.result.<output>`. Functions: `default`,
-`round`, `div`, `plusMinutes`, `first`, `last`, `count`, `min`, `max`, `avg`, `sum`, `sort`, `pluck`, `join`.
+Expressions are `{{ path }}` placeholders. Roots (`RunContext`): `trigger` (`data`, `source`, `type`, `summary`, `at`, `by`,
+`via`, `slot`), `input` (the manual run's parameters), `nodes` (the blocks that ran, see below), `now`, `household.name`
+and `me.name`. Each block writes under `nodes.<id>`: `mcp_tool` gives `result`; `notify` gives `sent`; `webhook` gives
+`status`; `ask_jarvis` gives `text` and `json.<field>`; `filter` gives `items` and `count`; `automation_call` gives `status`
+and `result.<output>`; `output` writes its values under `nodes.<id>.<name>`. Functions (24): `upper`, `lower`, `trim`, `truncate`, `abs`, `round`, `default`, `add`, `sub`, `mul`, `div`, `plusMinutes`, `ago`, `date`, `count`, `first`, `last`, `sum`, `min`, `max`, `avg`, `sort`, `join`, `pluck`.
 Filters read at most 500 items and emit at most 100 (`{items, count}`). The run's data is capped at **64 KB**.
 
 ### Validation at save
@@ -68,10 +70,13 @@ the error metadata, so the editor can mark the block:
   scope;
 - a scene may contain only `condition`, `filter` and `automation_call`; `automation_call` is allowed only in a scene;
 - every `automation_call` names a **manual** automation of the same scope, that is not a scene, and its `inputs` fit
-  that automation's parameters (`SceneParameters`); a missing or mismatched target is a warning on read, not a save error;
-- `ask_jarvis.allowedTools` is checked against the tools the author may use (`ToolScope`, `AutomationPermissions`); a
-  tool that changes something needs the confirmation flag on save (`confirmActions`), otherwise the save answers
-  `409 jarvis.confirmation_required`.
+  that automation's parameters (`SceneParameters`); a target that is missing, not manual, a scene, of another scope, not listed for you, or whose parameters do not fit is
+  rejected on save with `400 jarvis.invalid_automation` and the `nodeId`. If a saved target is later deleted or its parameters
+  change, the list shows a read-time warning (`AutomationWarnings.OfScene`) instead;
+- `ask_jarvis.allowedTools`: choosing a tool is the consent, so the save asks for no confirmation (`confirmActions` does not
+  apply). Each tool must pass `CatalogToolFilter.InScope` for the automation's household or account; `automations_run` and a
+  core tool that changes something are refused with `400 jarvis.action_never_allowed`, an unknown or out-of-scope tool
+  with `400 jarvis.invalid_automation`.
 
 ## 2. Run results and the wire shapes
 
@@ -79,7 +84,7 @@ Enums are sent as their **PascalCase names** (the API uses `JsonStringEnumConver
 `"Scene"`, `ApprovalStatus` is `"Approved"`, `"Pending"` or `"Rejected"`, run statuses are listed below. Properties are
 camelCase.
 
-**Automation view** (`AutomationView`, from list, get and save):
+**Automation view** (`AutomationView`, from the list, `POST` and `PUT` responses):
 `id`, `scope`, `householdId?`, `authorUserId`, `effectiveUserId`, `name`, `kind`, `enabled`, `approvalStatus`,
 `approvalReason?`, `graph`, `allowMembersToRun`, `allowGuests`, `disabledByFailures`, `lastRunAt?`, `lastRunStatus?`,
 `lastError?`, `updatedAt`, `canRun`, `canEdit`, and `warnings[]`. The list endpoint adds `warnings` per item.
@@ -119,9 +124,9 @@ household automation belongs to; omit it for "for me" automations.
 | Method and path | Body or query | Result | Errors that matter |
 | --- | --- | --- | --- |
 | `GET /catalog` | `householdId?`, `kind?` (`automation` or `scene`, any case) | `AutomationCatalogView` | |
-| `POST /catalog/sample` | `{householdId?, tool, args?}` | a sample of a tool's answer (`SampleSchema`) | `400 jarvis.sample_mutating_forbidden` (tool changes something), `404 jarvis.tool_not_found`, `502 jarvis.tool_unreachable` |
+| `POST /catalog/sample` | `{householdId?, tool, args?}` | a sample of a tool's answer (`SampleSchemaView`) | `400 jarvis.sample_mutating_forbidden` (tool changes something), `404 jarvis.tool_not_found`, `502 jarvis.tool_unreachable` |
 | `GET /` | `householdId?`, `kind?` | `AutomationView[]` with `warnings` | |
-| `POST /` | `SaveAutomationRequest` | `201 Created` with `Location`, `AutomationView` | `400` validation with `nodeId`, `409 jarvis.confirmation_required` |
+| `POST /` | `SaveAutomationRequest` | `201 Created` with `Location`, `AutomationView` | `400` validation with `nodeId`; `409 jarvis.confirmation_required` when a tool action needs `confirmActions` |
 | `PUT /{id}` | `SaveAutomationRequest` with `expectedUpdatedAt` | `AutomationView` | `409 concurrency.conflict` when the automation changed since `expectedUpdatedAt` |
 | `PATCH /{id}/enabled` | `{enabled}` | `AutomationView` | `409 jarvis.awaiting_approval` when the automation waits for approval |
 | `POST /{id}/decide` | `{approve, reason?, expectedUpdatedAt?}` | `AutomationView` | `409 jarvis.not_pending_approval`, `409 concurrency.conflict` |
@@ -144,7 +149,7 @@ Other error codes from `AutomationErrors`: `jarvis.invalid_automation` (400), `j
 
 `GET /jarvis/api/v1/admin/llm-settings/automation-limits` (admin) and `PUT` (Owner of the server only) with
 `{householdDaily, accountDaily, timeoutSeconds, dailyBudgetUsd?}`. Defaults: 50 and 20 questions a day, 30 seconds
-(provisional), no budget. Daily counts are kept per UTC day in the `JarvisAutomationUsage` table; a budget applies to chat too.
+(provisional), no budget. Daily counts are kept per UTC day in the `JarvisAutomationUsages` table; a budget applies to chat too.
 
 ## 4. Limits and timing
 
@@ -192,7 +197,7 @@ apps with a token that may act for the person:
 - it runs a **manual** automation or scene as the calling person and returns the run's `status` and `outputs` (or the
   refusal reason);
 - it is refused when the caller is an automation itself (an automation or scene acting through the gateway);
-- a connected app may call it, but a household's read-only ceiling still blocks what the run changes.
+- a connected app may call it. A household whose JARVIS is read-only refuses `automations_run` for that household before any block runs.
 
 ## 7. HomeApps + n8n
 
@@ -204,10 +209,21 @@ name or id and the inputs. To read what it may see, use the events history and s
 [events-external.md](events-external.md)). The event gateway never accepts publishes from apps
 (`403 jarvis.external_publish_forbidden`).
 
-**HomeApps calls n8n.** Use an automation's **webhook** block, or a household event webhook (`/jarvis/events/webhooks`,
-`eventsWebhook` consent, HMAC-SHA256 signed, retried 5 times). Both require an HTTPS address. The same SSRF guard that
-refuses private and internal addresses applies to automation webhooks, so an n8n instance on the same Docker network
-is not reachable by its internal name: publish it on a public HTTPS address through the reverse proxy.
+**HomeApps calls n8n.** There are two different webhooks, and they differ in security:
+
+- an automation's **webhook block** sends an **unsigned** JSON `POST` (`Content-Type: application/json`, body from
+  expressions) with no custom headers. Use it only with an n8n Webhook node that has *Authentication: None* and a
+  secret path (or a reverse-proxy rule) as the only protection;
+- a household **event webhook** (`/jarvis/events/webhooks`, consent `eventsWebhook`, one approved HTTPS host) is
+  **HMAC-SHA256 signed** and retried 5 times; verify the signature in n8n before trusting the payload.
+
+Both need an HTTPS address. The SSRF guard that refuses private and internal addresses applies to both, so an n8n instance
+on the same Docker network is not reachable by its internal name: publish it on a public HTTPS address through the
+reverse proxy.
+
+n8n Webhook node gotchas: set the method to `POST`; for the automation block choose *Authentication: None* (the block
+sends no HMAC or custom auth header); set the body to *Using JSON*. For the event webhook, the host must be the approved
+one and the app must hold the events consent, or nothing is delivered.
 
 Suggested split: keep triggers, conditions and device actions in HomeApps (they run on the server, check rights and
 show in the action log), and send heavy or third-party steps to n8n through one webhook. Keep n8n credentials outside
@@ -225,7 +241,8 @@ the automation definitions.
   `AutomationBrainRunner`, `HomeMixCatalogClient`), migrations `AddAutomationGraphV2`, `AddCatalogSamples`,
   `AddJarvisAutomationUsage`.
 - Web: `src/Web/src/features/automations/` (`flow.ts` for the graph, `components/FlowEditor.vue`,
-  `components/SceneCallFields.vue`, `components/AutomationLimitsCard.vue`); labels in `src/shared/i18n/pl.json`.
+  `components/SceneCallFields.vue`); the admin limits card is `src/Web/src/features/admin/components/AutomationLimitsCard.vue`;
+  labels are in `src/Web/src/shared/i18n/pl.json`.
 
 ## 9. Differences from the ADR
 

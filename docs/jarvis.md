@@ -230,9 +230,10 @@ and is read with the reader's own rights.
   same checks as JARVIS's tools and show up in the action log with the automation's name. A block times out after 15 s
   (Ask Jarvis: the Owner's setting, 30 s by default), a whole automation after 60 s and a scene after 120 s. A loop guard,
   a rate limit of 5 runs a minute and 5 failures in a row switch or stop an automation.
-- **Who may create them.** Admin and Owner: for the household or for themselves. Member: only "for me" automations
-  (their own notifications, data and account add-ons), which run at once; a household automation of a Member that touches
-  the home waits as `Pending` until an Admin approves or rejects it on the Automations panel
+- **Who may create them.** Admin and Owner: for the household or for themselves. Member: "for me" automations
+  (their own notifications, data and account add-ons), which run at once, and household automations; a Member's household
+  automation that touches the home (a device, a plugin or a household add-on) waits as `Pending` until an Admin approves
+  or rejects it on the Automations panel
   (`POST /jarvis/api/v1/automations/{id}/decide`, `409 jarvis.not_pending_approval` when already decided or the request
   is older than the last save). Guest: no automations, but may run the manual ones marked "for guests". Admins are
   notified; with the Chat plugin on they get an Approve/Reject card in "Dom" too (see
