@@ -9,7 +9,7 @@ import { i18n } from '@/shared/i18n'
 import { householdsApi, type Household } from '../api'
 import HouseholdPage from '../pages/HouseholdPage.vue'
 
-// household-events 2.26 / D9: a Guest never sees the Automations tab and cannot open it by its address.
+// automations 2.32: a Guest has the Automations tab (what is for guests); someone without a role does not.
 vi.mock('@/features/plugins/registry', () => ({
   useHouseholdPlugins: () => ({ enabled: ref([]) }),
   localized: (value: unknown) => String(value),
@@ -65,8 +65,15 @@ afterEach(() => {
 })
 
 describe('household automations tab (2.26)', () => {
-  it('sends a Guest from the automations address back to the main page', async () => {
+  it('keeps a Guest on the automations tab', async () => {
     const { router, wrapper } = await openAutomationsAs('Guest')
+
+    expect(router.currentRoute.value.name).toBe('household-automations')
+    expect(wrapper.html()).toContain(i18n.global.t('households.tabs.automations'))
+  })
+
+  it('sends someone outside the household back to the main page', async () => {
+    const { router, wrapper } = await openAutomationsAs('')
 
     expect(router.currentRoute.value.name).toBe('household-members')
     expect(wrapper.html()).not.toContain(i18n.global.t('households.tabs.automations'))

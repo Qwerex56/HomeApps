@@ -35,9 +35,38 @@ export interface FlowAction {
 
 export type AutomationKind = 'Automation' | 'Scene'
 
+export type InputType = 'text' | 'number' | 'boolean' | 'choice'
+
+/** automations 2.6: one question a manual run asks; without a default it must be answered. */
+export interface ManualInputParam {
+  name: string
+  type: InputType
+  label?: string | null
+  default?: string | number | boolean | null
+  options?: string[] | null
+}
+
+export type ScheduleMode = 'daily' | 'weekly' | 'interval'
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
+export interface ScheduleSettings {
+  mode: ScheduleMode
+  time?: string | null
+  days?: Weekday[] | null
+  everyMinutes?: number | null
+}
+
+export interface RunResult {
+  runId: string
+  status: RunStatus
+  outputs: Record<string, unknown>
+  steps: RunStep[]
+  error?: string | null
+}
+
 export interface GraphNode {
   id: string
-  type: 'trigger_event' | 'condition' | 'mcp_tool' | 'notify' | 'webhook'
+  type: 'trigger_event' | 'trigger_manual' | 'trigger_schedule' | 'condition' | 'mcp_tool' | 'notify' | 'webhook'
   label?: string | null
   position: { x: number; y: number }
   config: Record<string, unknown>
@@ -76,6 +105,8 @@ export interface Automation {
   lastRunStatus: RunStatus | null
   lastError: string | null
   updatedAt: string
+  canRun: boolean
+  canEdit: boolean
 }
 
 export type RunStatus = 'Succeeded' | 'Failed' | 'Skipped' | 'Rejected' | 'PartialFailure'
@@ -96,6 +127,8 @@ export interface AutomationRun {
   startedAt: string
   finishedAt: string
   steps: RunStep[]
+  triggeredByUserId?: string | null
+  triggeredVia?: 'app' | 'jarvis' | 'schedule' | null
 }
 
 export interface EventField {
@@ -193,6 +226,9 @@ export const automationsApi = {
   },
   async decide(id: string, approve: boolean, reason: string | null, expectedUpdatedAt: string) {
     return (await http.post<Automation>(`${base}/${id}/decide`, { approve, reason, expectedUpdatedAt })).data
+  },
+  async run(id: string, inputs: Record<string, unknown>) {
+    return (await http.post<RunResult>(`${base}/${id}/run`, { inputs }, { timeout: 120_000 })).data
   },
   async remove(id: string) {
     await http.delete(`${base}/${id}`)

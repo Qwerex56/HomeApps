@@ -41,6 +41,8 @@ function automation(name: string): Automation {
     lastRunStatus: null,
     lastError: null,
     updatedAt: '2026-12-01T10:00:00Z',
+    canRun: false,
+    canEdit: true,
   } as unknown as Automation
 }
 
@@ -67,15 +69,22 @@ afterEach(() => {
 })
 
 describe('Automatyzacje domu (2.26, 2.29)', () => {
-  it('never asks the server for a Guest household automations', async () => {
-    const list = vi.spyOn(automationsApi, 'list').mockResolvedValue([])
-    vi.spyOn(automationsApi, 'catalog').mockResolvedValue({ triggers: [], actions: [] } as never)
-    vi.spyOn(householdsApi, 'names').mockResolvedValue([])
+  it('gives a Guest only the list and the run button (2.32)', async () => {
+    const forGuests = { ...automation('Brama'), canRun: true, canEdit: false }
+    forGuests.graph = { version: 2, nodes: [{ id: 'trigger', type: 'trigger_manual', position: { x: 0, y: 0 }, config: { scope: 'Household' } }], edges: [] }
+    vi.spyOn(automationsApi, 'list').mockResolvedValue([forGuests])
+    const catalog = vi.spyOn(automationsApi, 'catalog')
+    const run = vi.spyOn(automationsApi, 'run').mockResolvedValue({ runId: 'r', status: 'Succeeded', outputs: {}, steps: [] })
 
-    render('Guest')
+    const wrapper = render('Guest')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(i18n.global.t('automations.new'))
+    expect(wrapper.find('[aria-label="' + i18n.global.t('automations.history') + '"]').exists()).toBe(false)
+    await wrapper.find('[data-test="run"]').trigger('click')
     await flushPromises()
 
-    expect(list).not.toHaveBeenCalled()
+    expect(catalog).not.toHaveBeenCalled()
+    expect(run).toHaveBeenCalledWith(forGuests.id, {})
   })
 
   it('lists a Member the household automations with their name', async () => {

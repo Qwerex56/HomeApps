@@ -7,21 +7,29 @@ import InputText from 'primevue/inputtext'
 import Tag from 'primevue/tag'
 import ToggleSwitch from 'primevue/toggleswitch'
 import type { Automation, CatalogAction } from '../api'
-import { describeAction, flowOf, stateOf } from '../flow'
+import { describeAction, flowOf, stateOf, triggerKindOf } from '../flow'
 
-const props = defineProps<{ automation: Automation; canDecide?: boolean; deciding?: boolean; catalog?: CatalogAction[] }>()
-const emit = defineEmits<{ toggle: [enabled: boolean]; edit: []; history: []; remove: []; decide: [approve: boolean, reason: string | null] }>()
+const props = defineProps<{ automation: Automation; canDecide?: boolean; deciding?: boolean; catalog?: CatalogAction[]; canHistory?: boolean }>()
+const emit = defineEmits<{ run: []; toggle: [enabled: boolean]; edit: []; history: []; remove: []; decide: [approve: boolean, reason: string | null] }>()
 const { t, d } = useI18n()
 
 const state = computed(() => stateOf(props.automation))
+const kind = computed(() => triggerKindOf(props.automation))
+const icons = { event: 'pi pi-bolt', manual: 'pi pi-play-circle', schedule: 'pi pi-clock' } as const
 const waits = computed(() => props.automation.approvalStatus === 'Pending')
 const reason = ref('')
 
 /** What an admin is asked to approve (2.27): the trigger, the comparisons and every action. */
 const flow = computed(() => {
-  const { trigger, condition, actions, elseActions } = flowOf(props.automation)
+  const { trigger, condition, actions, elseActions, manual, schedule } = flowOf(props.automation)
   const window = trigger.timeWindow ? ` ${trigger.timeWindow.from}–${trigger.timeWindow.to}` : ''
-  const lines = [`${t('automations.when')}: ${trigger.source} · ${trigger.eventType}${trigger.field ? ` (${trigger.field})` : ''}${window}`]
+  const when = manual
+    ? t('automations.triggerKind.manual')
+    : schedule
+      ? `${t(`automations.schedule.${schedule.mode}`)} ${schedule.days?.map((day) => t(`automations.days.${day}`)).join(', ') ?? ''} ${schedule.time ?? `${schedule.everyMinutes} min`}`
+      : `${trigger.source} · ${trigger.eventType}${trigger.field ? ` (${trigger.field})` : ''}${window}`
+  const lines = [`${t('automations.when')}: ${when}`]
+  if (manual && props.automation.allowGuests) lines.push(t('automations.allowGuests'))
   if (condition) {
     const rules = condition.rules.map((r) => `${r.field} ${r.cmp} ${String(r.value)}`)
     lines.push(`${t('automations.if')}: ${rules.join(` ${t(`automations.op.${condition.op}`)} `)}`)
@@ -43,13 +51,16 @@ const severity = { active: 'success', off: 'secondary', failed: 'danger', pendin
     <template #content>
       <div class="flex flex-wrap items-center gap-3">
         <ToggleSwitch
+          v-if="automation.canEdit"
           :model-value="automation.enabled"
           :disabled="automation.approvalStatus !== 'Approved'"
           :aria-label="t('automations.enabled')"
           @update:model-value="(value: boolean) => emit('toggle', value)"
         />
         <div class="min-w-0 flex-1">
-          <p class="font-semibold break-words">{{ automation.name }}</p>
+          <p class="font-semibold break-words">
+            <i :class="icons[kind]" class="mr-1" :title="t(`automations.triggerKind.${kind}`)" />{{ automation.name }}
+          </p>
           <p class="text-sm text-muted-color">
             <template v-if="automation.lastRunAt">
               {{ t('automations.lastRun', { when: d(new Date(automation.lastRunAt), 'long') }) }}
@@ -61,9 +72,18 @@ const severity = { active: 'success', off: 'secondary', failed: 'danger', pendin
           <p v-if="automation.lastError" class="text-sm break-words text-red-600 dark:text-red-400">{{ automation.lastError }}</p>
         </div>
         <Tag :value="t(`automations.state.${state}`)" :severity="severity[state]" />
-        <Button icon="pi pi-history" text severity="secondary" :aria-label="t('automations.history')" @click="emit('history')" />
-        <Button icon="pi pi-pencil" text severity="secondary" :aria-label="t('automations.edit')" @click="emit('edit')" />
-        <Button icon="pi pi-trash" text severity="danger" :aria-label="t('automations.delete')" @click="emit('remove')" />
+        <Button
+          v-if="automation.canRun"
+          :label="t('automations.execute')"
+          icon="pi pi-play"
+          size="small"
+          data-test="run"
+          :disabled="!automation.enabled || automation.approvalStatus !== 'Approved'"
+          @click="emit('run')"
+        />
+        <Button v-if="canHistory" icon="pi pi-history" text severity="secondary" :aria-label="t('automations.history')" @click="emit('history')" />
+        <Button v-if="automation.canEdit" icon="pi pi-pencil" text severity="secondary" :aria-label="t('automations.edit')" @click="emit('edit')" />
+        <Button v-if="automation.canEdit" icon="pi pi-trash" text severity="danger" :aria-label="t('automations.delete')" @click="emit('remove')" />
       </div>
       <div v-if="waits && canDecide" class="mt-3 flex flex-col gap-2">
         <ul class="text-sm break-words">
