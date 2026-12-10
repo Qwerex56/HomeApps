@@ -4,10 +4,10 @@ import { actionOf, areInputsComplete, areRulesDone, graphOf, isActionDone, isSch
 // automations 2.1, 2.2: what the canvas and the card list do to a graph. Every change gives a new graph.
 
 export type Port = GraphEdge['fromPort']
-export type StepType = 'condition' | 'filter' | 'mcp_tool' | 'notify' | 'webhook' | 'output'
+export type StepType = 'condition' | 'filter' | 'mcp_tool' | 'notify' | 'webhook' | 'output' | 'ask_jarvis'
 
 export const FLOW_TYPES: StepType[] = ['condition', 'filter']
-export const ACTION_TYPES: StepType[] = ['mcp_tool', 'notify', 'webhook', 'output']
+export const ACTION_TYPES: StepType[] = ['mcp_tool', 'ask_jarvis', 'notify', 'webhook', 'output']
 export const MAX_NODES = 30
 
 const COLUMN = 280
@@ -34,6 +34,7 @@ function newConfig(type: StepType, me: string): Record<string, unknown> {
   if (type === 'notify') return { userIds: [me], title: '', body: '' }
   if (type === 'webhook') return { url: '' }
   if (type === 'output') return { values: {} }
+  if (type === 'ask_jarvis') return { prompt: '', allowedTools: [] }
   return { tool: '', args: {} }
 }
 
@@ -197,6 +198,10 @@ export function dataOf(graph: AutomationGraph, id: string, catalog: AutomationCa
       const tool = catalog.actions.find((a) => a.tool === node.config.tool)
       entries.push({ path: `${base}.result`, label: tool?.title ?? node.id })
       entries.push(...schemaEntries((tool?.outputSchema ?? tool?.sampleSchema) as Schema | undefined, `${base}.result`))
+    } else if (node.type === 'ask_jarvis') {
+      entries.push({ path: `${base}.text`, label: `${base}.text` })
+      const fields = Object.keys((node.config.responseSchema as Record<string, string> | undefined) ?? {})
+      entries.push(...fields.map((name) => ({ path: `${base}.json.${name}`, label: name })))
     } else if (node.type === 'filter') {
       entries.push({ path: `${base}.items`, label: `${base}.items` }, { path: `${base}.count`, label: `${base}.count` })
     } else if (node.type === 'notify') {

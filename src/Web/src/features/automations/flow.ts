@@ -58,6 +58,10 @@ export function describeAction(action: FlowAction, catalog: CatalogAction[]) {
   if (action.kind === 'output') {
     return `output: ${Object.entries(action.output?.values ?? {}).map(([name, value]) => `${name}=${String(value)}`).join(', ')}`
   }
+  if (action.kind === 'ask_jarvis') {
+    const tools = (action.jarvis?.allowedTools ?? []).map((name) => catalog.find((c) => c.tool === name)?.title ?? name)
+    return [action.jarvis?.prompt ?? '', ...(tools.length ? [`(${tools.join(', ')})`] : [])].join(' ')
+  }
   if (action.kind === 'webhook') return `webhook: ${action.webhook?.url ?? ''}`
   if (action.kind === 'notify') return `${action.notify?.title ?? ''}`
   const title = catalog.find((c) => c.tool === action.tool)?.title ?? action.tool ?? ''
@@ -132,6 +136,7 @@ export function configOf(action: FlowAction): Record<string, unknown> {
   if (action.kind === 'webhook') return { ...action.webhook }
   if (action.kind === 'filter') return { ...action.filter }
   if (action.kind === 'output') return { ...action.output }
+  if (action.kind === 'ask_jarvis') return { ...action.jarvis }
   const config: Record<string, unknown> = { tool: action.tool }
   if (action.args) config.args = action.args
   return config
@@ -144,6 +149,7 @@ export function actionOf(node: GraphNode): FlowAction {
   if (node.type === 'webhook') return { id, kind: 'webhook', webhook: config as unknown as FlowAction['webhook'] }
   if (node.type === 'filter') return { id, kind: 'filter', filter: config as unknown as FlowAction['filter'] }
   if (node.type === 'output') return { id, kind: 'output', output: config as unknown as FlowAction['output'] }
+  if (node.type === 'ask_jarvis') return { id, kind: 'ask_jarvis', jarvis: config as unknown as FlowAction['jarvis'] }
   return { id, kind: 'mcp_tool', tool: config.tool as string, args: (config.args as Record<string, unknown> | undefined) ?? null }
 }
 
@@ -220,7 +226,7 @@ export function flowOf(automation: Pick<Automation, 'name' | 'graph'>): FlowForm
     next.forEach(({ edge, node }) => {
       seen.add(node.id)
       if (edge.fromPort === 'false' || otherwise.has(edge.from)) otherwise.add(node.id)
-      if (['notify', 'webhook', 'mcp_tool', 'filter', 'output'].includes(node.type)) {
+      if (['notify', 'webhook', 'mcp_tool', 'filter', 'output', 'ask_jarvis'].includes(node.type)) {
         ;(otherwise.has(node.id) ? rest : then).push(node)
       }
     })
@@ -258,7 +264,13 @@ export function isFormShaped(automation: Pick<Automation, 'name' | 'graph'>) {
   return shape(nodes.map((n) => n.id), edges, as) === shape(again.nodes.map((n) => n.id), again.edges, (id) => id)
 }
 
+export const JARVIS_FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/
+
 export function isActionDone(a: FlowAction) {
+  if (a.kind === 'ask_jarvis') {
+    const names = Object.keys(a.jarvis?.responseSchema ?? {})
+    return !!a.jarvis?.prompt.trim() && names.every((name) => JARVIS_FIELD_NAME.test(name))
+  }
   return a.kind === 'notify'
       ? !!a.notify?.userIds.length && !!a.notify.title.trim()
       : a.kind === 'webhook'
