@@ -62,8 +62,8 @@ internal sealed class JarvisNode(
 
             if ((limits.DailyBudgetUsd ?? options.Value.DailyBudgetUsd) is { } budget && chain.Exists(t => t.Kind == ScopeKind.Server))
             {
-                var local = time.GetLocalNow();
-                if (await runs.CostSinceAsync(new DateTimeOffset(local.Date, local.Offset), linked.Token) >= budget)
+                // The budget's day is the UTC day, as the usage rows are.
+                if (await runs.CostSinceAsync(new DateTimeOffset(time.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero), linked.Token) >= budget)
                 {
                     chain.RemoveAll(t => t.Kind == ScopeKind.Server);
                     if (chain.Count == 0)

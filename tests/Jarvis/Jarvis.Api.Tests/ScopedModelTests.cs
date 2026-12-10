@@ -357,14 +357,25 @@ public sealed class ScopedModelTests(JarvisFactory factory)
         Assert.Equal(Answers.BudgetSpent, onlyServer.Text);
     }
 
-    private async Task<Jarvis.Application.Common.AnswerView> AskAsync(IReadOnlyList<ResolvedModelTarget> chain, BrainFinished result)
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(0, true)]
+    public async Task The_owners_saved_budget_wins_over_the_configured_one(int saved, bool spent)
+    {
+        var answer = await AskAsync([Target(ScopeKind.Server)], new BrainFinished("x", "m", null, "Server", null), saved);
+
+        Assert.Equal(spent ? Answers.BudgetSpent : "x", answer.Text);
+    }
+
+    private async Task<Jarvis.Application.Common.AnswerView> AskAsync(
+        IReadOnlyList<ResolvedModelTarget> chain, BrainFinished result, decimal? saved = null)
     {
         var runs = new FakeRunRepository();
         runs.Add(Finished("Server", 5m, DateTimeOffset.UtcNow));
         var agent = new Agent(
             runs, new FakeToolCallRepository(), new NoSave(), new FakeDelegation(), new ScriptedBrain(result),
             Options.Create(new AssistantOptions { DailyBudgetUsd = 1m }), TimeProvider.System, new NoFeed(), new FakeCeilings(), new FakeHouseholdDevices(),
-            new FixedChain(chain), NullLogger<Agent>.Instance);
+            new FixedChain(chain), new FakeJarvisUsage { Limits = AutomationJarvisLimits.Default with { DailyBudgetUsd = saved } }, NullLogger<Agent>.Instance);
 
         return await agent.RunAsync(new AskCommand(_person, "cześć", null, "app", null, []), null, CancellationToken.None);
     }
