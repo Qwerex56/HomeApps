@@ -2,7 +2,7 @@ import { http } from '@/api/http'
 
 export type AutomationScope = 'Household' | 'Account'
 export type Edge = 'any' | 'changed' | 'roseTo' | 'fellTo'
-export type Comparison = 'lt' | 'lte' | 'gt' | 'gte' | 'eq' | 'neq' | 'contains'
+export type Comparison = 'lt' | 'lte' | 'gt' | 'gte' | 'eq' | 'neq' | 'contains' | 'notContains' | 'startsWith' | 'isEmpty' | 'inList'
 
 export interface FlowTrigger {
   scope: AutomationScope
@@ -26,11 +26,15 @@ export interface FlowCondition {
 }
 
 export interface FlowAction {
-  kind: 'mcp_tool' | 'notify' | 'webhook'
+  /** The block's id in the graph, kept so expressions such as `nodes.then_1.result` stay true. */
+  id?: string
+  kind: 'mcp_tool' | 'notify' | 'webhook' | 'filter' | 'output'
   tool?: string | null
   args?: Record<string, unknown> | null
   notify?: { userIds: string[]; title: string; body: string } | null
-  webhook?: { url: string } | null
+  webhook?: { url: string; body?: string | null } | null
+  filter?: { list: string; op: 'and' | 'or'; rules: FlowRule[] } | null
+  output?: { values: Record<string, unknown> } | null
 }
 
 export type AutomationKind = 'Automation' | 'Scene'
@@ -66,7 +70,7 @@ export interface RunResult {
 
 export interface GraphNode {
   id: string
-  type: 'trigger_event' | 'trigger_manual' | 'trigger_schedule' | 'condition' | 'mcp_tool' | 'notify' | 'webhook'
+  type: 'trigger_event' | 'trigger_manual' | 'trigger_schedule' | 'condition' | 'filter' | 'mcp_tool' | 'notify' | 'webhook' | 'output'
   label?: string | null
   position: { x: number; y: number }
   config: Record<string, unknown>

@@ -31,6 +31,14 @@ internal static class AutomationSummary
             text += $"; w przeciwnym razie: {string.Join("; ", flow.Else.Select(Describe))}";
         }
 
+        var outputs = graph.Nodes.Where(n => n.Type == GraphNode.Output && n.Config is not null)
+            .SelectMany(n => n.Config!.Value.Deserialize<OutputConfig>(FlowDefinition.Json)!.Values)
+            .Select(v => $"{v.Key}={v.Value}").ToList();
+        if (outputs.Count > 0)
+        {
+            text += $"; wynik dla uruchamiającego: {string.Join(", ", outputs)}";
+        }
+
         text = new string([.. text.Where(c => !char.IsControl(c))]);
         return text.Length <= MaxLength ? text : text[..(MaxLength - More.Length)] + More;
     }

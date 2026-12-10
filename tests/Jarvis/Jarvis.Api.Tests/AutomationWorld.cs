@@ -68,7 +68,7 @@ internal sealed class AutomationWorld : IDisposable
 
     public AutomationRunner Runner(IAutomationThrottle throttle, TimeProvider time) => new(
         Automations, Roles, Tools, new GraphExecutor(new ActionExecutor(Tools, Webhooks, Ceilings, Roles, Calls, throttle, Bus, time), time),
-        Bus, Sender, time);
+        Bus, Sender, Schedules(time), time);
 
     public Automation Add(Guid author, params FlowAction[] actions) => Add(author, Temperature(), Cold(), actions);
 
@@ -89,7 +89,7 @@ internal sealed class AutomationWorld : IDisposable
     {
         var time = clock ?? new FixedTime(Now);
         throttle ??= new AutomationThrottle(_cache, time);
-        return new RunAutomationHandler(Automations, Ceilings, Runner(throttle, time), throttle)
+        return new RunAutomationHandler(Automations, Ceilings, Runner(throttle, time), throttle, time)
             .Handle(new RunAutomationCommand(automation.Id, signal), CancellationToken.None);
     }
 

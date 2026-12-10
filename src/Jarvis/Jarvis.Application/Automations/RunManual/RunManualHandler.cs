@@ -57,11 +57,13 @@ internal sealed class RunManualHandler(
         var (_, entitled) = await runner.RightsAsync(automation, CancellationToken.None);
         AutomationRun run;
         IReadOnlyList<RunStepRecord> steps = [];
+        IReadOnlyDictionary<string, JsonElement> outputs = new Dictionary<string, JsonElement>();
         if (entitled)
         {
             var ceiling = automation.HouseholdId is { } household ? await ceilings.GetAsync(household, CancellationToken.None) : null;
-            (run, steps) = await runner.ExecuteAsync(
+            (run, var result) = await runner.ExecuteAsync(
                 automation, graph, signal, ceiling, command.UserId, command.Via, CancellationToken.None);
+            (steps, outputs) = (result.Steps, result.Outputs);
         }
         else
         {
@@ -70,7 +72,7 @@ internal sealed class RunManualHandler(
 
         var canEdit = AutomationPermissions.CanEdit(automation, command.UserId, role);
         return new AutomationRunResultView(
-            run.Id, run.Status.ToString(), new Dictionary<string, JsonElement>(),
+            run.Id, run.Status.ToString(), outputs,
             canEdit ? steps : [.. steps.Select(s => s with { Summary = null })], run.Error);
     }
 }

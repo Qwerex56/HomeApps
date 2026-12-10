@@ -13,14 +13,13 @@ import {
   automationsApi,
   type Automation,
   type AutomationCatalog,
-  type Comparison,
   type Edge,
   type FlowAction,
   type ManualInputParam,
   type SaveAutomation,
   type ScheduleSettings,
 } from '../api'
-import { describeAction, flowOf, graphOf, isComplete, MY_ACCOUNT, needsConfirmation, parseValue, type FlowForm, type TriggerKind } from '../flow'
+import { COMPARISONS, describeAction, flowOf, graphOf, isComplete, isFormShaped, MY_ACCOUNT, needsConfirmation, nextId, ruleValue, type FlowForm, type TriggerKind } from '../flow'
 import ActionEditor from './ActionEditor.vue'
 import ApprovalConfirmDialog from './ApprovalConfirmDialog.vue'
 import ManualTriggerFields from './ManualTriggerFields.vue'
@@ -67,7 +66,7 @@ const from = ref(start?.trigger.timeWindow?.from ?? '')
 const to = ref(start?.trigger.timeWindow?.to ?? '')
 const op = ref<'and' | 'or'>(start?.condition?.op ?? 'and')
 const rules = ref((start?.condition?.rules ?? []).map((r) => ({ field: r.field, cmp: r.cmp, value: String(r.value) })))
-const actions = ref<FlowAction[]>(start?.actions ?? [{ kind: 'notify', notify: { userIds: [props.me], title: '', body: '' } }])
+const actions = ref<FlowAction[]>(start?.actions ?? [{ id: 'then_1', kind: 'notify', notify: { userIds: [props.me], title: '', body: '' } }])
 const elseActions = ref<FlowAction[]>(start?.elseActions ?? [])
 
 const fields = computed(() =>
@@ -78,15 +77,12 @@ const fields = computed(() =>
       : [],
 )
 const edges = computed(() => (['any', 'changed', 'roseTo', 'fellTo'] as const).map((value) => ({ value, label: t(`automations.edge.${value}`) })))
-const comparisons: { value: Comparison; label: string }[] = [
-  { value: 'lt', label: '<' },
-  { value: 'lte', label: '<=' },
-  { value: 'gt', label: '>' },
-  { value: 'gte', label: '>=' },
-  { value: 'eq', label: '=' },
-  { value: 'neq', label: '≠' },
-  { value: 'contains', label: t('automations.contains') },
-]
+const comparisons = computed(() => COMPARISONS.map((value) => ({ value, label: t(`automations.compare.${value}`) })))
+// Braces are not written in messages, which would read them as their own placeholders.
+const expressionHint = computed(() =>
+  t('automations.expressionHint', { data: '{{trigger.data.temperature | round}}', input: '{{input.name}}', result: '{{nodes.then_1.result}}' }),
+)
+const formShaped = !props.automation || isFormShaped(props.automation)
 const operators = computed(() => (['and', 'or'] as const).map((value) => ({ value, label: t(`automations.op.${value}`) })))
 
 function current(): FlowForm {
@@ -106,7 +102,7 @@ function current(): FlowForm {
       timeWindow: from.value && to.value ? { from: from.value, to: to.value } : null,
     },
     condition: rules.value.length
-      ? { op: op.value, rules: rules.value.map((r) => ({ field: r.field, cmp: r.cmp, value: parseValue(r.value) })) }
+      ? { op: op.value, rules: rules.value.map((r) => ({ field: r.field, cmp: r.cmp, value: ruleValue(r.cmp, r.value) })) }
       : null,
     actions: actions.value,
     elseActions: rules.value.length ? elseActions.value : [],
@@ -128,7 +124,7 @@ function body(confirmActions: boolean): SaveAutomation {
   }
 }
 
-const complete = computed(() => isComplete(current()))
+const complete = computed(() => formShaped && isComplete(current()))
 const confirming = ref(false)
 const confirmLines = computed(() => [...actions.value, ...elseActions.value].map((a) => describeAction(a, props.catalog.actions)))
 const form = useSubmit()
@@ -161,14 +157,17 @@ async function save(confirmed: boolean) {
   if (ok || form.formError.value) confirming.value = false
 }
 
-function newAction(): FlowAction {
-  return { kind: 'notify', notify: { userIds: [props.me], title: '', body: '' } }
+function newAction(prefix: 'then' | 'else'): FlowAction {
+  const id = nextId(prefix, [...actions.value, ...elseActions.value].map((a) => a.id))
+  return { id, kind: 'notify', notify: { userIds: [props.me], title: '', body: '' } }
 }
 </script>
 
 <template>
   <form class="flex flex-col gap-4" novalidate @submit.prevent="save(false)">
     <Message v-if="form.formError.value" severity="error" :closable="false">{{ form.formError.value }}</Message>
+    <Message v-if="!formShaped" severity="warn" :closable="false" data-test="unsupported">{{ t('automations.unsupportedShape') }}</Message>
+    <p class="text-sm break-words text-muted-color" data-test="expression-hint">{{ expressionHint }}</p>
     <FormField id="automationName" :label="t('automations.name')" :errors="form.fieldErrors.value.name">
       <template #default="{ invalid }">
         <InputText id="automationName" v-model="name" :invalid="invalid" maxlength="100" />
@@ -214,10 +213,10 @@ function newAction(): FlowAction {
       </Message>
       <Select v-if="rules.length > 1" v-model="op" :options="operators" option-label="label" option-value="value" :aria-label="t('automations.join')" />
       <div v-for="(rule, index) in rules" :key="index" class="flex flex-wrap gap-2">
-        <Select v-if="fields.length" v-model="rule.field" :options="fields" option-label="label" option-value="value" :placeholder="t('automations.field')" class="flex-1" />
+        <Select v-if="fields.length" v-model="rule.field" editable :options="fields" option-label="label" option-value="value" :placeholder="t('automations.field')" class="flex-1" />
         <InputText v-else v-model="rule.field" :placeholder="t('automations.field')" class="flex-1" />
         <Select v-model="rule.cmp" :options="comparisons" option-label="label" option-value="value" :aria-label="t('automations.comparison')" />
-        <InputText v-model="rule.value" :placeholder="t('automations.value')" class="w-28" />
+        <InputText v-if="rule.cmp !== 'isEmpty'" v-model="rule.value" :placeholder="t('automations.value')" class="w-28" />
         <Button icon="pi pi-times" text severity="secondary" :aria-label="t('automations.remove')" @click="rules.splice(index, 1)" />
       </div>
       <Button :label="t('automations.addRule')" icon="pi pi-plus" text class="self-start" @click="rules.push({ field: field, cmp: 'eq', value: '' })" />
@@ -227,32 +226,34 @@ function newAction(): FlowAction {
       <legend class="mb-1 font-semibold">{{ t('automations.then') }}</legend>
       <ActionEditor
         v-for="(action, index) in actions"
-        :key="index"
+        :key="action.id"
         :model-value="action"
         :catalog="catalog.actions"
         :people="people"
         :me="me"
         :household-id="householdId"
+        :manual="kind === 'manual'"
         @update:model-value="(value) => (actions[index] = value)"
         @remove="actions.splice(index, 1)"
       />
-      <Button :label="t('automations.addAction')" icon="pi pi-plus" text class="self-start" @click="actions.push(newAction())" />
+      <Button :label="t('automations.addAction')" icon="pi pi-plus" text class="self-start" @click="actions.push(newAction('then'))" />
     </fieldset>
 
     <fieldset v-if="rules.length" class="flex flex-col gap-2">
       <legend class="mb-1 font-semibold">{{ t('automations.else') }}</legend>
       <ActionEditor
         v-for="(action, index) in elseActions"
-        :key="index"
+        :key="action.id"
         :model-value="action"
         :catalog="catalog.actions"
         :people="people"
         :me="me"
         :household-id="householdId"
+        :manual="kind === 'manual'"
         @update:model-value="(value) => (elseActions[index] = value)"
         @remove="elseActions.splice(index, 1)"
       />
-      <Button :label="t('automations.addAction')" icon="pi pi-plus" text class="self-start" @click="elseActions.push(newAction())" />
+      <Button :label="t('automations.addAction')" icon="pi pi-plus" text class="self-start" @click="elseActions.push(newAction('else'))" />
     </fieldset>
 
     <div class="flex justify-end gap-2">

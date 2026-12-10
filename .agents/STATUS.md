@@ -43,6 +43,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 | automations | AU-0 (graph v2 and lossless migration) | done (PR #106 merged; review 2 rounds, DA approved after 1 fix round; integration fixed migration Down; 4 baseline Jarvis.Api.Tests failures identical on master; 64 KB run-data cap deferred to AU-2; docs and retro after last stage) | feat/automations-au0 | specs/automation/automations-adr.md | 2026-12-08 |
 | automations | AU-1 (manual and scheduled triggers) | done (PR pending; review 2 rounds, DA approved after 1 fix round, integration ready with migration AddAutomationAuthorOnlyRun; 4 baseline Jarvis.Api.Tests failures; docs and retro after last stage) | feat/automations-au1 | specs/automation/automations-adr.md | 2026-12-10 |
 | automations | AU-3 (schema discovery, HomeApps only) | done (PR pending; review 2 rounds, DA approved on Claude; integration ready; 5 baseline test failures; AU-2 not done yet; plugin repos Todo/Chat/Notes wait for a kit package release; docs and retro after last stage) | feat/automations-au3 | specs/automation/automations-adr.md | 2026-12-10 |
+| automations | AU-2 (expressions, node results, filter and output blocks) | done (PR pending; review 2 rounds, DA approved after 1 fix round; no infra changes; AU-4 next; docs and retro after last stage) | feat/automations-au2 | specs/automation/automations-adr.md | 2026-12-10 |
 
 ## Decisions
 - 2026-11-21 (owner): agy roles run directly from the Coordinator, never through a Claude subagent. Devil's Advocate on agy uses `gemini-4-argon-<effort>`.
@@ -59,6 +60,7 @@ Written only by the Coordinator (agent teams). Read it first when a session star
 
 - 2026-12-08 (owner): automations AU-0: a branchless condition that says no records a Skipped run only for a type mismatch (number vs text), not for a missing field.
 - 2026-12-10 (owner): automations AU-1: without admin approval or with "my account" tools only the author runs an automation; only Admin+ sets "for guests" / "only admins run"; connected apps may call automations_run but the household read-only ceiling blocks them.
+- 2026-12-10 (owner): automations: build AU-2 before AU-4, as two separate PRs.
 
 ## Blockers
 - Argon quality as a gate, Haiku as developer and agy token measurement are not measured yet (pilots).

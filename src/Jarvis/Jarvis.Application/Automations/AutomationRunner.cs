@@ -14,7 +14,7 @@ namespace Jarvis.Application.Automations;
 /// <summary>What every run does, whichever trigger started it: the rights of now, the nodes, the history and the news.</summary>
 internal sealed class AutomationRunner(
     IAutomationRepository automations, IHouseholdRoles roles, IAutomationTools tools, GraphExecutor executor, IEventBus bus,
-    ISender sender, TimeProvider time)
+    ISender sender, AutomationSchedules schedules, TimeProvider time)
 {
     private const string RightsLost = "Osoba, z której prawami działa automatyzacja, nie ma już wymaganej roli w domu.";
 
@@ -49,34 +49,63 @@ internal sealed class AutomationRunner(
         return run;
     }
 
-    public async Task<(AutomationRun Run, IReadOnlyList<RunStepRecord> Steps)> ExecuteAsync(
+    public async Task<(AutomationRun Run, GraphRunResult Result)> ExecuteAsync(
         Automation automation, AutomationGraph graph, AutomationSignal signal, HouseholdCeiling? ceiling, Guid? by, string? via,
         CancellationToken cancellationToken)
     {
         var started = time.GetUtcNow();
-        var result = await executor.RunAsync(automation, graph, signal, ceiling, cancellationToken);
+        var people = await PeopleAsync(automation, graph, by, via, cancellationToken);
+        var context = RunContext.Start(signal, await schedules.ZoneAsync(automation, cancellationToken), started, people);
+        var result = await executor.RunAsync(automation, graph, signal, ceiling, context, cancellationToken);
         var (run, disabled) = await FinishAsync(
-            automation, signal, result.Status, result.Summary, result.Error, started, result.Steps, by, via, cancellationToken);
+            automation, signal, result.Status, result.Summary, result.Error, started, result.Steps, by, via, cancellationToken, result.Outputs);
         if (disabled)
         {
             await AutomationNotices.TellAsync(
                 automation, "Automatyzacja wyłączona po 5 błędach z rzędu", $"{automation.Name}: {result.Error}", roles, bus, cancellationToken);
         }
 
-        return (run, result.Steps);
+        return (run, result);
     }
 
     private async Task<(AutomationRun Run, bool Disabled)> FinishAsync(
         Automation automation, AutomationSignal signal, AutomationRunStatus status, string? summary, string? error,
-        DateTimeOffset started, IReadOnlyList<RunStepRecord> steps, Guid? by, string? via, CancellationToken cancellationToken)
+        DateTimeOffset started, IReadOnlyList<RunStepRecord> steps, Guid? by, string? via, CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, JsonElement>? outputs = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var now = time.GetUtcNow();
-        var run = AutomationRun.Record(automation.Id, signal.EventId, status, summary, error, started, now, steps, by, via);
+        var run = AutomationRun.Record(automation.Id, signal.EventId, status, summary, error, started, now, steps, by, via, outputs);
         automations.AddRun(run);
         var disabled = automation.Ran(status, error, now);
         await AnnounceAsync(automation, signal, status, now, cancellationToken);
         return (run, disabled);
+    }
+
+    /// <summary>
+    /// The names the flow asks for. "Me" is whoever started the run, else whom it runs as. A name that cannot be told is
+    /// left out, so a block that needs it fails like any missing value (2.24).
+    /// </summary>
+    public async Task<RunPeople> PeopleAsync(
+        Automation automation, AutomationGraph graph, Guid? by, string? via, CancellationToken cancellationToken)
+    {
+        var roots = graph.Nodes.SelectMany(NodeExpressions.TryOf).Select(e => (string)e.Path[0]).ToHashSet(StringComparer.Ordinal);
+        string? household = null;
+        string? name = null;
+        if (automation.HouseholdId is { } home)
+        {
+            try
+            {
+                household = roots.Contains("household") ? await roles.GetHouseholdNameAsync(home, cancellationToken) : null;
+                name = roots.Contains("me") ? await roles.GetNameAsync(home, by ?? automation.EffectiveUserId, cancellationToken) : null;
+            }
+            catch (HouseholdRolesUnavailableException)
+            {
+                // Said by the block that needs the name.
+            }
+        }
+
+        return new RunPeople(by, via, household, name);
     }
 
     /// <summary>2.38: the end of a run is itself an event, which another automation may wait for.</summary>

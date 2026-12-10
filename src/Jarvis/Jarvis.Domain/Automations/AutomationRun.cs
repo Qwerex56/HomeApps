@@ -35,7 +35,8 @@ public sealed class AutomationRun
     public static AutomationRun Record(
         Guid automationId, Guid triggerEventId, AutomationRunStatus status, string? summary, string? error,
         DateTimeOffset startedAt, DateTimeOffset finishedAt, IReadOnlyList<RunStepRecord>? steps = null,
-        Guid? triggeredByUserId = null, string? triggeredVia = null) => new()
+        Guid? triggeredByUserId = null, string? triggeredVia = null,
+        IReadOnlyDictionary<string, System.Text.Json.JsonElement>? outputs = null) => new()
     {
         Id = Guid.CreateVersion7(startedAt),
         AutomationId = automationId,
@@ -44,6 +45,7 @@ public sealed class AutomationRun
         Summary = Cut(summary),
         Error = Cut(error),
         StepsJson = steps is { Count: > 0 } ? System.Text.Json.JsonSerializer.Serialize(steps, FlowDefinition.Json) : null,
+        OutputsJson = outputs is { Count: > 0 } ? System.Text.Json.JsonSerializer.Serialize(outputs, FlowDefinition.Json) : null,
         TriggeredByUserId = triggeredByUserId,
         TriggeredVia = triggeredVia,
         StartedAt = startedAt,

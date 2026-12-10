@@ -1340,7 +1340,28 @@
       "or": "dowolny (LUB)"
     },
     "comparison": "Porównanie",
-    "contains": "zawiera",
+    "compare": {
+      "lt": "<",
+      "lte": "<=",
+      "gt": ">",
+      "gte": ">=",
+      "eq": "=",
+      "neq": "≠",
+      "contains": "zawiera",
+      "notContains": "nie zawiera",
+      "startsWith": "zaczyna się od",
+      "isEmpty": "jest puste",
+      "inList": "jest na liście"
+    },
+    "expressionHint": "W polach możesz wstawiać wartości, np. {data}, {input} albo {result}.",
+    "dataName": "Wynik tego bloku w kolejnych: {name}",
+    "unsupportedShape": "Ta automatyzacja ma układ bloków, którego ten formularz nie pokazuje w całości, więc nie można jej tu zapisać.",
+    "webhookBody": "Treść webhooka (opcjonalnie)",
+    "filterList": "Lista, np. wynik wcześniejszego bloku",
+    "filterField": "Pole elementu",
+    "outputName": "Nazwa",
+    "addOutput": "Dodaj wartość",
+    "outputs": "Wynik",
     "value": "Wartość",
     "addRule": "Dodaj porównanie",
     "then": "Wtedy",
@@ -1351,7 +1372,9 @@
     "kind": {
       "notify": "Wyślij powiadomienie",
       "mcp_tool": "Urządzenie lub narzędzie",
-      "webhook": "Wyślij webhook"
+      "webhook": "Wyślij webhook",
+      "filter": "Filtr",
+      "output": "Wynik"
     },
     "group": {
       "device": "Urządzenie",
