@@ -1,6 +1,6 @@
 {
   "name": "@home-apps/vue",
-  "version": "3.1.1",
+  "version": "3.2.0",
   "description": "Vue 3 composables and the HomeApps look for HomeMix add-ons (docs/homemix.md)",
   "license": "MIT",
   "type": "module",
@@ -19,8 +19,8 @@
     "build": "../../node_modules/.bin/tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@home-apps/css": "3.1.1",
-    "@home-apps/sdk": "3.1.1"
+    "@home-apps/css": "3.2.0",
+    "@home-apps/sdk": "3.2.0"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
