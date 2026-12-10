@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`; the tag builds the release and publishes the npm packages.
 
-## Unreleased
+## 3.2.0
 
 - **Automations 2.0 and scenes:** a graph editor (triggers by event, schedule or manual start with parameters; conditions,
   filters, tools, notifications, webhooks, "Ask Jarvis" with daily limits set by the server Owner, outputs), dry runs, and
