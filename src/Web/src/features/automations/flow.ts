@@ -110,12 +110,12 @@ function triggerNode(form: Omit<FlowForm, 'name'>): GraphNode {
   return { ...at, type: 'trigger_event', config: { ...form.trigger } }
 }
 
-function isScheduleComplete(schedule: ScheduleSettings) {
+export function isScheduleComplete(schedule: ScheduleSettings) {
   if (schedule.mode === 'interval') return Number.isInteger(schedule.everyMinutes) && schedule.everyMinutes! >= 5
   return !!schedule.time && (schedule.mode !== 'weekly' || !!schedule.days?.length)
 }
 
-function areInputsComplete(inputs: ManualInputParam[]) {
+export function areInputsComplete(inputs: ManualInputParam[]) {
   const names = inputs.map((i) => i.name.trim())
   return (
     names.every((n) => !!n) &&
@@ -127,7 +127,7 @@ function areInputsComplete(inputs: ManualInputParam[]) {
 const COLUMN = 280
 const ROW = 120
 
-function configOf(action: FlowAction): Record<string, unknown> {
+export function configOf(action: FlowAction): Record<string, unknown> {
   if (action.kind === 'notify') return { ...action.notify }
   if (action.kind === 'webhook') return { ...action.webhook }
   if (action.kind === 'filter') return { ...action.filter }
@@ -137,7 +137,7 @@ function configOf(action: FlowAction): Record<string, unknown> {
   return config
 }
 
-function actionOf(node: GraphNode): FlowAction {
+export function actionOf(node: GraphNode): FlowAction {
   const config = node.config as Record<string, unknown>
   const id = node.id
   if (node.type === 'notify') return { id, kind: 'notify', notify: config as unknown as FlowAction['notify'] }
@@ -258,9 +258,8 @@ export function isFormShaped(automation: Pick<Automation, 'name' | 'graph'>) {
   return shape(nodes.map((n) => n.id), edges, as) === shape(again.nodes.map((n) => n.id), again.edges, (id) => id)
 }
 
-export function isComplete(form: FlowForm) {
-  const done = (a: FlowAction) =>
-    a.kind === 'notify'
+export function isActionDone(a: FlowAction) {
+  return a.kind === 'notify'
       ? !!a.notify?.userIds.length && !!a.notify.title.trim()
       : a.kind === 'webhook'
         ? !!a.webhook?.url.trim()
@@ -269,6 +268,13 @@ export function isComplete(form: FlowForm) {
           : a.kind === 'output'
             ? Object.keys(a.output?.values ?? {}).length > 0 && Object.keys(a.output!.values).every((n) => !!n.trim())
             : !!a.tool
+}
+
+export function areRulesDone(rules: FlowCondition['rules']) {
+  return rules.every((r) => !!r.field && (r.cmp === 'isEmpty' || r.value !== ''))
+}
+
+export function isComplete(form: FlowForm) {
   return (
     !!form.name.trim() &&
     (form.manual
@@ -277,7 +283,7 @@ export function isComplete(form: FlowForm) {
         ? isScheduleComplete(form.schedule)
         : !!form.trigger.eventType) &&
     form.actions.length > 0 &&
-    [...form.actions, ...form.elseActions].every(done) &&
-    (!form.condition || form.condition.rules.every((r) => !!r.field && (r.cmp === 'isEmpty' || r.value !== '')))
+    [...form.actions, ...form.elseActions].every(isActionDone) &&
+    (!form.condition || areRulesDone(form.condition.rules))
   )
 }

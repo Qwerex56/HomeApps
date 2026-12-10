@@ -6,7 +6,7 @@ import Card from 'primevue/card'
 import InputText from 'primevue/inputtext'
 import Tag from 'primevue/tag'
 import ToggleSwitch from 'primevue/toggleswitch'
-import type { Automation, CatalogAction } from '../api'
+import type { Automation, CatalogAction, FlowCondition } from '../api'
 import { describeAction, flowOf, stateOf, triggerKindOf } from '../flow'
 
 const props = defineProps<{ automation: Automation; canDecide?: boolean; deciding?: boolean; catalog?: CatalogAction[]; canHistory?: boolean }>()
@@ -21,7 +21,7 @@ const reason = ref('')
 
 /** What an admin is asked to approve (2.27): the trigger, the comparisons and every action. */
 const flow = computed(() => {
-  const { trigger, condition, actions, elseActions, manual, schedule } = flowOf(props.automation)
+  const { trigger, actions, elseActions, manual, schedule } = flowOf(props.automation)
   const window = trigger.timeWindow ? ` ${trigger.timeWindow.from}–${trigger.timeWindow.to}` : ''
   const when = manual
     ? t('automations.triggerKind.manual')
@@ -30,7 +30,9 @@ const flow = computed(() => {
       : `${trigger.source} · ${trigger.eventType}${trigger.field ? ` (${trigger.field})` : ''}${window}`
   const lines = [`${t('automations.when')}: ${when}`]
   if (manual && props.automation.allowGuests) lines.push(t('automations.allowGuests'))
-  if (condition) {
+  // Every condition of the tree, not only the first.
+  for (const node of props.automation.graph.nodes.filter((n) => n.type === 'condition')) {
+    const condition = node.config as unknown as FlowCondition
     const rules = condition.rules.map((r) => `${r.field} ${r.cmp} ${String(r.value)}`)
     lines.push(`${t('automations.if')}: ${rules.join(` ${t(`automations.op.${condition.op}`)} `)}`)
   }

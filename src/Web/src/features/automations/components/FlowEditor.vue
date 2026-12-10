@@ -1,29 +1,37 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from 'primevue/button'
-import Checkbox from 'primevue/checkbox'
+import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
-import Select from 'primevue/select'
 import FormField from '@/shared/components/FormField.vue'
+import { errorMessage } from '@/api/errorMessage'
+import { toProblem } from '@/api/problem'
 import { useSubmit } from '@/shared/composables/useSubmit'
 import {
-  type AutomationWarning,
   automationsApi,
   type Automation,
   type AutomationCatalog,
-  type Edge,
-  type FlowAction,
-  type ManualInputParam,
+  type AutomationGraph,
+  type AutomationRun,
+  type GraphNode,
+  type RunResult,
   type SaveAutomation,
-  type ScheduleSettings,
 } from '../api'
-import { COMPARISONS, describeAction, flowOf, graphOf, isComplete, isFormShaped, MY_ACCOUNT, needsConfirmation, nextId, ruleValue, type FlowForm, type TriggerKind } from '../flow'
-import ActionEditor from './ActionEditor.vue'
+import { describeAction, MY_ACCOUNT, needsConfirmation } from '../flow'
+import { actionsOf, addNode, connect, emptyGraph, isGraphDone, MAX_NODES, removeNode, triggerOf, updateNode, type Port, type StepType } from '../graph'
+import { useNodeTitle } from '../useNodeTitle'
+import { useWide } from '../useWide'
 import ApprovalConfirmDialog from './ApprovalConfirmDialog.vue'
-import ManualTriggerFields from './ManualTriggerFields.vue'
-import ScheduleFields from './ScheduleFields.vue'
+import DryRunBanner from './DryRunBanner.vue'
+import MobileFlowList from './MobileFlowList.vue'
+import NodeInspector from './NodeInspector.vue'
+import NodePalette from './NodePalette.vue'
+import NodeSettingsDrawer from './NodeSettingsDrawer.vue'
+
+// The canvas and its library are fetched only when someone looks at it.
+const FlowCanvas = defineAsyncComponent(() => import('./FlowCanvas.vue'))
 
 const props = defineProps<{
   catalog: AutomationCatalog
@@ -33,89 +41,103 @@ const props = defineProps<{
   me: string
   /** Only an admin of the household says who else may run a manual automation. */
   isAdmin?: boolean
+  /** A new automation started from a template. */
+  template?: { name: string; graph: AutomationGraph } | null
+  /** A past run to look at: nothing can be changed then (2.37). */
+  run?: AutomationRun | null
 }>()
-const emit = defineEmits<{ saved: []; cancel: [] }>()
-const { t } = useI18n()
+const emit = defineEmits<{ saved: []; cancel: []; dirty: [value: boolean]; sampled: []; execute: []; history: []; reload: [] }>()
+const { t, d } = useI18n()
+const { title } = useNodeTitle()
+const wide = useWide()
 
-// 2.28: gone fields at their block; every reference outside the trigger is in a condition today.
-const triggerId = props.automation?.graph.nodes.find((n) => n.type.startsWith('trigger_'))?.id
-const triggerWarnings = (props.automation?.warnings ?? []).filter((w) => w.nodeId === triggerId)
-const conditionWarnings = (props.automation?.warnings ?? []).filter((w) => w.nodeId !== triggerId)
-const fieldGone = (w: AutomationWarning) =>
-  t('automations.fieldGone', { field: w.field, source: [w.source, w.sourceVersion].filter(Boolean).join(' ') })
+const scope = props.householdId ? 'Household' : 'Account'
+const copy = <T,>(value: T) => JSON.parse(JSON.stringify(value)) as T
 
 // The editor works on its own copy; it is created anew for every automation.
-const start: FlowForm | null = props.automation ? (JSON.parse(JSON.stringify(flowOf(props.automation))) as FlowForm) : null
-
-const name = ref(start?.name ?? '')
-const key = (trigger: { source: string; eventType: string; deviceId?: string | null }) =>
-  `${trigger.source}|${trigger.eventType}|${trigger.deviceId ?? ''}`
-const kind = ref<TriggerKind>(start?.manual ? 'manual' : start?.schedule ? 'schedule' : 'event')
-const kinds = computed(() => (['event', 'manual', 'schedule'] as const).map((value) => ({ value, label: t(`automations.triggerKind.${value}`) })))
-const inputs = ref<ManualInputParam[]>(start?.manual?.inputs ?? [])
-const schedule = ref<ScheduleSettings>(start?.schedule ?? { mode: 'daily', time: '08:00' })
-const adminOnlyRun = ref(props.automation ? !props.automation.allowMembersToRun : false)
+const graph = ref<AutomationGraph>(copy(props.automation?.graph ?? props.template?.graph ?? emptyGraph(scope, props.me)))
+const name = ref(props.automation?.name ?? props.template?.name ?? '')
+const adminOnlyRun = ref(props.automation ? props.automation.allowMembersToRun === false : false)
 const allowGuests = ref(props.automation?.allowGuests ?? false)
-const triggerKey = ref(start && kind.value === 'event' ? key(start.trigger) : '')
-const triggers = computed(() => props.catalog.triggers.map((c) => ({ value: key(c), label: `${c.sourceName} → ${c.title}` })))
-const picked = computed(() => props.catalog.triggers.find((c) => key(c) === triggerKey.value))
 
-const field = ref(start?.trigger.field ?? '')
-const edge = ref<Edge>(start?.trigger.edge ?? 'any')
-const from = ref(start?.trigger.timeWindow?.from ?? '')
-const to = ref(start?.trigger.timeWindow?.to ?? '')
-const op = ref<'and' | 'or'>(start?.condition?.op ?? 'and')
-const rules = ref((start?.condition?.rules ?? []).map((r) => ({ field: r.field, cmp: r.cmp, value: String(r.value) })))
-const actions = ref<FlowAction[]>(start?.actions ?? [{ id: 'then_1', kind: 'notify', notify: { userIds: [props.me], title: '', body: '' } }])
-const elseActions = ref<FlowAction[]>(start?.elseActions ?? [])
+const snapshot = () => JSON.stringify([name.value, graph.value, adminOnlyRun.value, allowGuests.value])
+const initial = snapshot()
+const dirty = computed(() => snapshot() !== initial)
+watch(dirty, (value) => emit('dirty', value))
 
-const fields = computed(() =>
-  kind.value === 'manual'
-    ? inputs.value.filter((i) => i.name).map((i) => ({ value: i.name, label: i.label || i.name }))
-    : kind.value === 'event'
-      ? (picked.value?.fields ?? []).map((f) => ({ value: f.name, label: f.title }))
-      : [],
-)
-const edges = computed(() => (['any', 'changed', 'roseTo', 'fellTo'] as const).map((value) => ({ value, label: t(`automations.edge.${value}`) })))
-const comparisons = computed(() => COMPARISONS.map((value) => ({ value, label: t(`automations.compare.${value}`) })))
-// Braces are not written in messages, which would read them as their own placeholders.
-const expressionHint = computed(() =>
-  t('automations.expressionHint', { data: '{{trigger.data.temperature | round}}', input: '{{input.name}}', result: '{{nodes.then_1.result}}' }),
-)
-const formShaped = !props.automation || isFormShaped(props.automation)
-const operators = computed(() => (['and', 'or'] as const).map((value) => ({ value, label: t(`automations.op.${value}`) })))
+const selectedId = ref<string | null>(null)
+const selected = computed(() => graph.value.nodes.find((n) => n.id === selectedId.value))
+const trigger = computed(() => triggerOf(graph.value)!)
+const manual = computed(() => trigger.value.type === 'trigger_manual')
+const previewing = ref(false)
 
-function current(): FlowForm {
-  const scope = props.householdId ? 'Household' : 'Account'
-  const trigger = picked.value ?? start?.trigger
-  return {
-    name: name.value.trim(),
-    manual: kind.value === 'manual' ? { inputs: inputs.value } : null,
-    schedule: kind.value === 'schedule' ? schedule.value : null,
-    trigger: {
-      scope,
-      source: trigger?.source ?? '',
-      eventType: trigger?.eventType ?? '',
-      deviceId: trigger?.deviceId ?? null,
-      field: field.value || null,
-      edge: field.value ? edge.value : null,
-      timeWindow: from.value && to.value ? { from: from.value, to: to.value } : null,
-    },
-    condition: rules.value.length
-      ? { op: op.value, rules: rules.value.map((r) => ({ field: r.field, cmp: r.cmp, value: ruleValue(r.cmp, r.value) })) }
-      : null,
-    actions: actions.value,
-    elseActions: rules.value.length ? elseActions.value : [],
-  }
+/** What the server said about single blocks at the last try or save. */
+const problems = ref<{ nodeId?: string; message: string }[]>([])
+const invalid = computed(() => problems.value.flatMap((p) => (p.nodeId ? [p.nodeId] : [])))
+const errorsOf = (id: string) => problems.value.filter((p) => p.nodeId === id).map((p) => p.message)
+const nodeName = (id: string) => {
+  const node = graph.value.nodes.find((n) => n.id === id)
+  return node ? title(node) : id
+}
+
+const trying = ref(false)
+const tried = ref<RunResult | null>(null)
+const sample = ref<Record<string, unknown> | null>(null)
+const busyTrying = ref(false)
+const tryError = ref('')
+const steps = computed(() => props.run?.steps ?? tried.value?.steps ?? null)
+
+function change(next: AutomationGraph) {
+  graph.value = next
+  problems.value = []
+  tried.value = null
+}
+
+function add(parent: string, port: Port, type: StepType) {
+  if (graph.value.nodes.length >= MAX_NODES) return
+  const added = addNode(graph.value, parent, port, type, props.me)
+  change(added.graph)
+  selectedId.value = added.id
+}
+
+/** The palette adds under the chosen block, else under the trigger. */
+const parent = computed(() => selected.value ?? trigger.value)
+
+function setTrigger(type: GraphNode['type']) {
+  const node = trigger.value
+  selectedId.value = node.id
+  if (node.type === type) return
+  const config =
+    type === 'trigger_manual' ? { scope, inputs: [] } : type === 'trigger_schedule' ? { scope, mode: 'daily', time: '08:00' } : { scope, source: '', eventType: '' }
+  change(updateNode(graph.value, { ...node, type, config }))
+}
+
+function move(id: string, position: { x: number; y: number }) {
+  const node = graph.value.nodes.find((n) => n.id === id)
+  if (node) graph.value = updateNode(graph.value, { ...node, position })
+}
+
+function link(from: string, port: Port, to: string) {
+  const next = connect(graph.value, from, port, to)
+  if (next) change(next)
+}
+
+function remove(id: string) {
+  selectedId.value = null
+  change(removeNode(graph.value, id))
+}
+
+/** The graph as it is saved: the trigger says whose flow it is. */
+function current(): AutomationGraph {
+  return updateNode(graph.value, { ...trigger.value, config: { ...trigger.value.config, scope } })
 }
 
 function body(confirmActions: boolean): SaveAutomation {
-  const flow = current()
   return {
-    scope: props.householdId ? 'Household' : 'Account',
+    scope,
     householdId: props.householdId,
-    name: flow.name,
-    graph: graphOf(flow),
+    name: name.value.trim(),
+    graph: current(),
     kind: props.automation?.kind,
     allowMembersToRun: !adminOnlyRun.value,
     allowGuests: allowGuests.value,
@@ -124,28 +146,31 @@ function body(confirmActions: boolean): SaveAutomation {
   }
 }
 
-const complete = computed(() => formShaped && isComplete(current()))
+const complete = computed(() => !!name.value.trim() && isGraphDone(graph.value))
 const confirming = ref(false)
-const confirmLines = computed(() => [...actions.value, ...elseActions.value].map((a) => describeAction(a, props.catalog.actions)))
+const conflict = ref(false)
+const confirmLines = computed(() => actionsOf(graph.value).map((a) => describeAction(a, props.catalog.actions)))
 const form = useSubmit()
 
 async function save(confirmed: boolean) {
-  const request = body(confirmed)
-  const flow = current()
-  if (!confirmed && needsConfirmation([...flow.actions, ...flow.elseActions], props.catalog.actions)) {
+  const actions = actionsOf(graph.value)
+  if (!confirmed && needsConfirmation(actions, props.catalog.actions)) {
     confirming.value = true
     return
   }
+  problems.value = []
+  conflict.value = false
+  const request = body(confirmed)
   const ok = await form.submit(
     () => (props.automation ? automationsApi.update(props.automation.id, request) : automationsApi.create(request)),
     (problem) => {
-      const actsOnMyAccount = [...flow.actions, ...flow.elseActions].some((a) => a.args?.household === MY_ACCOUNT)
-      if (problem.code === 'jarvis.forbidden' && actsOnMyAccount) {
+      problems.value = problem.errors.filter((e) => e.nodeId)
+      if (problem.code === 'jarvis.forbidden' && actions.some((a) => a.args?.household === MY_ACCOUNT)) {
         form.formError.value = t('automations.myAccountForbidden')
         return true
       }
       if (problem.code === 'concurrency.conflict') {
-        form.formError.value = t('automations.conflict')
+        conflict.value = true
         return true
       }
       if (problem.code !== 'jarvis.confirmation_required') return false
@@ -154,112 +179,174 @@ async function save(confirmed: boolean) {
     },
   )
   if (ok) emit('saved')
-  if (ok || form.formError.value) confirming.value = false
+  if (ok || form.formError.value || conflict.value) confirming.value = false
 }
 
-function newAction(prefix: 'then' | 'else'): FlowAction {
-  const id = nextId(prefix, [...actions.value, ...elseActions.value].map((a) => a.id))
-  return { id, kind: 'notify', notify: { userIds: [props.me], title: '', body: '' } }
+async function tryOut(request: { sampleEventId?: string; inputs?: Record<string, unknown> }, data: Record<string, unknown>) {
+  busyTrying.value = true
+  tryError.value = ''
+  problems.value = []
+  tried.value = null
+  try {
+    sample.value = data
+    tried.value = await automationsApi.dryRun({
+      automationId: props.automation?.id,
+      householdId: props.householdId,
+      scope,
+      kind: props.automation?.kind,
+      graph: current(),
+      ...request,
+    })
+  } catch (error) {
+    const problem = toProblem(error)
+    problems.value = problem.errors.filter((e) => e.nodeId)
+    tryError.value = errorMessage(problem)
+  } finally {
+    busyTrying.value = false
+  }
 }
+
+/** 2.35: the real thing only for what is saved, approved and switched on. */
+const runnable = computed(() => !!props.automation?.canRun && props.automation.enabled && props.automation.approvalStatus === 'Approved')
 </script>
 
 <template>
-  <form class="flex flex-col gap-4" novalidate @submit.prevent="save(false)">
-    <Message v-if="form.formError.value" severity="error" :closable="false">{{ form.formError.value }}</Message>
-    <Message v-if="!formShaped" severity="warn" :closable="false" data-test="unsupported">{{ t('automations.unsupportedShape') }}</Message>
-    <p class="text-sm break-words text-muted-color" data-test="expression-hint">{{ expressionHint }}</p>
-    <FormField id="automationName" :label="t('automations.name')" :errors="form.fieldErrors.value.name">
-      <template #default="{ invalid }">
-        <InputText id="automationName" v-model="name" :invalid="invalid" maxlength="100" />
-      </template>
-    </FormField>
-
-    <fieldset class="flex flex-col gap-2">
-      <legend class="mb-1 font-semibold">{{ t('automations.when') }}</legend>
-      <Message v-for="w in triggerWarnings" :key="w.field" severity="warn" :closable="false" data-test="trigger-warning">{{ fieldGone(w) }}</Message>
-      <Select v-model="kind" :options="kinds" option-label="label" option-value="value" :aria-label="t('automations.triggerKind.label')" />
-      <ScheduleFields v-if="kind === 'schedule'" v-model="schedule" />
-      <template v-if="kind === 'manual'">
-        <ManualTriggerFields v-model="inputs" />
-        <template v-if="householdId && isAdmin">
-          <label class="flex items-center gap-2 text-sm"><Checkbox v-model="adminOnlyRun" binary />{{ t('automations.adminOnlyRun') }}</label>
-          <label class="flex items-center gap-2 text-sm"><Checkbox v-model="allowGuests" binary />{{ t('automations.allowGuests') }}</label>
-        </template>
-      </template>
-      <Select
-        v-if="kind === 'event'"
-        v-model="triggerKey"
-        :options="triggers"
-        option-label="label"
-        option-value="value"
-        filter
-        :placeholder="t('automations.trigger')"
-      />
-      <div v-if="kind === 'event' && (fields.length || field)" class="flex flex-wrap gap-2">
-        <Select v-model="field" :options="fields" option-label="label" option-value="value" show-clear :placeholder="t('automations.field')" class="flex-1" />
-        <Select v-if="field" v-model="edge" :options="edges" option-label="label" option-value="value" :aria-label="t('automations.edgeLabel')" />
-      </div>
-      <div v-if="kind === 'event'" class="flex flex-wrap items-center gap-2 text-sm">
-        <span>{{ t('automations.hours') }}</span>
-        <InputText v-model="from" type="time" :aria-label="t('automations.from')" />
-        <InputText v-model="to" type="time" :aria-label="t('automations.to')" />
-      </div>
-    </fieldset>
-
-    <fieldset class="flex flex-col gap-2">
-      <legend class="mb-1 font-semibold">{{ t('automations.if') }}</legend>
-      <Message v-for="w in conditionWarnings" :key="`${w.nodeId}:${w.field}`" severity="warn" :closable="false" data-test="condition-warning">
-        {{ fieldGone(w) }}
+  <form class="flex h-full min-h-0 flex-col gap-3" novalidate @submit.prevent="save(false)">
+    <Message v-if="run" severity="info" :closable="false" data-test="run-view">
+      {{ t('automations.runView', { when: d(new Date(run.startedAt), 'long'), status: t(`automations.run.${run.status}`) }) }}
+    </Message>
+    <template v-else>
+      <Message v-if="conflict" severity="warn" :closable="false" data-test="conflict">
+        {{ t('automations.conflict') }}
+        <Button :label="t('automations.reload')" size="small" text @click="emit('reload')" />
       </Message>
-      <Select v-if="rules.length > 1" v-model="op" :options="operators" option-label="label" option-value="value" :aria-label="t('automations.join')" />
-      <div v-for="(rule, index) in rules" :key="index" class="flex flex-wrap gap-2">
-        <Select v-if="fields.length" v-model="rule.field" editable :options="fields" option-label="label" option-value="value" :placeholder="t('automations.field')" class="flex-1" />
-        <InputText v-else v-model="rule.field" :placeholder="t('automations.field')" class="flex-1" />
-        <Select v-model="rule.cmp" :options="comparisons" option-label="label" option-value="value" :aria-label="t('automations.comparison')" />
-        <InputText v-if="rule.cmp !== 'isEmpty'" v-model="rule.value" :placeholder="t('automations.value')" class="w-28" />
-        <Button icon="pi pi-times" text severity="secondary" :aria-label="t('automations.remove')" @click="rules.splice(index, 1)" />
+      <Message v-if="form.formError.value" severity="error" :closable="false">{{ form.formError.value }}</Message>
+      <div class="flex flex-wrap items-end gap-2">
+        <div class="min-w-48 flex-1">
+          <FormField id="automationName" :label="t('automations.name')" :errors="form.fieldErrors.value.name">
+            <template #default="{ invalid: wrong }">
+              <InputText id="automationName" v-model="name" :invalid="wrong" maxlength="100" />
+            </template>
+          </FormField>
+        </div>
+        <Button :label="t('automations.dryRun.title')" icon="pi pi-eye" severity="secondary" :disabled="!isGraphDone(graph)" data-test="try" @click="trying = true" />
+        <Button v-if="runnable" :label="t('automations.executeReally')" icon="pi pi-play" severity="secondary" :disabled="dirty" @click="emit('execute')" />
+        <Button v-if="automation" icon="pi pi-history" text severity="secondary" :aria-label="t('automations.history')" @click="emit('history')" />
+        <Button v-if="!wide" icon="pi pi-sitemap" text severity="secondary" :aria-label="t('automations.preview')" @click="previewing = true" />
       </div>
-      <Button :label="t('automations.addRule')" icon="pi pi-plus" text class="self-start" @click="rules.push({ field: field, cmp: 'eq', value: '' })" />
-    </fieldset>
-
-    <fieldset class="flex flex-col gap-2">
-      <legend class="mb-1 font-semibold">{{ t('automations.then') }}</legend>
-      <ActionEditor
-        v-for="(action, index) in actions"
-        :key="action.id"
-        :model-value="action"
-        :catalog="catalog.actions"
-        :people="people"
-        :me="me"
+      <DryRunBanner
+        v-if="trying"
+        :key="`${trigger.type}:${JSON.stringify(trigger.config)}`"
+        :graph="graph"
+        :catalog="catalog"
         :household-id="householdId"
-        :manual="kind === 'manual'"
-        @update:model-value="(value) => (actions[index] = value)"
-        @remove="actions.splice(index, 1)"
+        :result="tried"
+        :busy="busyTrying"
+        @start="tryOut"
+        @close="(trying = false), (tried = null), (tryError = '')"
       />
-      <Button :label="t('automations.addAction')" icon="pi pi-plus" text class="self-start" @click="actions.push(newAction('then'))" />
-    </fieldset>
+      <Message v-if="tryError" severity="error" :closable="false">{{ tryError }}</Message>
+    </template>
 
-    <fieldset v-if="rules.length" class="flex flex-col gap-2">
-      <legend class="mb-1 font-semibold">{{ t('automations.else') }}</legend>
-      <ActionEditor
-        v-for="(action, index) in elseActions"
-        :key="action.id"
-        :model-value="action"
-        :catalog="catalog.actions"
-        :people="people"
-        :me="me"
-        :household-id="householdId"
-        :manual="kind === 'manual'"
-        @update:model-value="(value) => (elseActions[index] = value)"
-        @remove="elseActions.splice(index, 1)"
-      />
-      <Button :label="t('automations.addAction')" icon="pi pi-plus" text class="self-start" @click="elseActions.push(newAction('else'))" />
-    </fieldset>
-
-    <div class="flex justify-end gap-2">
-      <Button :label="t('common.cancel')" text severity="secondary" @click="emit('cancel')" />
-      <Button type="submit" :label="t('automations.save')" :loading="form.busy.value" :disabled="!complete" />
+    <div v-if="wide" class="flex min-h-96 flex-1 gap-3">
+      <NodePalette v-if="!run" class="w-48 shrink-0 overflow-y-auto" :parent="parent" :manual="manual" :full="graph.nodes.length >= MAX_NODES" @add="(type, port) => add(parent.id, port, type)" @trigger="setTrigger" />
+      <div class="min-w-0 flex-1 rounded-md border border-surface-200 dark:border-surface-700">
+        <FlowCanvas
+          :graph="graph"
+          :actions="catalog.actions"
+          :selected="selectedId"
+          :invalid="invalid"
+          :steps="steps"
+          :readonly="!!run"
+          @select="(id: string) => (selectedId = id)"
+          @move="move"
+          @connect="link"
+        />
+      </div>
+      <aside v-if="!run" class="w-80 shrink-0 overflow-y-auto">
+        <NodeInspector
+          v-if="selected"
+          :key="selected.id"
+          v-model:admin-only-run="adminOnlyRun"
+          v-model:allow-guests="allowGuests"
+          :graph="graph"
+          :node="selected"
+          :catalog="catalog"
+          :people="people"
+          :me="me"
+          :household-id="householdId"
+          :is-admin="isAdmin"
+          :warnings="automation?.warnings?.filter((w) => w.nodeId === selected!.id)"
+          :errors="errorsOf(selected.id)"
+          :steps="steps"
+          :sample="sample"
+          @update="(node: GraphNode) => change(updateNode(graph, node))"
+          @remove="remove(selected!.id)"
+          @sampled="emit('sampled')"
+        />
+        <p v-else class="text-sm text-muted-color">{{ t('automations.pickBlock') }}</p>
+      </aside>
     </div>
+    <div v-else class="min-h-0 flex-1 overflow-y-auto">
+      <MobileFlowList
+        :graph="graph"
+        :actions="catalog.actions"
+        :invalid="invalid"
+        :warnings="automation?.warnings"
+        :steps="steps"
+        :readonly="!!run"
+        @select="(id: string) => !run && (selectedId = id)"
+        @add="add"
+      />
+    </div>
+
+    <ul v-if="problems.length" class="text-sm text-red-600 dark:text-red-400" data-test="problems">
+      <li v-for="(problem, index) in problems" :key="index">
+        <button type="button" class="text-left" @click="selectedId = problem.nodeId ?? null">{{ nodeName(problem.nodeId!) }}: {{ problem.message }}</button>
+      </li>
+    </ul>
+    <div class="flex justify-end gap-2">
+      <Button :label="run ? t('automations.dryRun.close') : t('common.cancel')" text severity="secondary" @click="emit('cancel')" />
+      <Button v-if="!run" type="submit" :label="t('automations.save')" :loading="form.busy.value" :disabled="!complete" />
+    </div>
+
+    <NodeSettingsDrawer v-if="!wide && selected && !run" :title="title(selected)" @close="selectedId = null">
+      <NodeInspector
+        :key="selected.id"
+        v-model:admin-only-run="adminOnlyRun"
+        v-model:allow-guests="allowGuests"
+        :graph="graph"
+        :node="selected"
+        :catalog="catalog"
+        :people="people"
+        :me="me"
+        :household-id="householdId"
+        :is-admin="isAdmin"
+        :warnings="automation?.warnings?.filter((w) => w.nodeId === selected!.id)"
+        :errors="errorsOf(selected.id)"
+        :steps="steps"
+        :sample="sample"
+        @update="(node: GraphNode) => change(updateNode(graph, node))"
+        @remove="remove(selected!.id)"
+        @sampled="emit('sampled')"
+      />
+      <template v-if="selected.type.startsWith('trigger_')">
+        <p class="mt-4 font-semibold">{{ t('automations.triggerKind.label') }}</p>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            v-for="type in (['trigger_event', 'trigger_manual', 'trigger_schedule'] as const)"
+            :key="type"
+            :label="t(`automations.node.${type}`)"
+            size="small"
+            :outlined="selected.type !== type"
+            @click="setTrigger(type)"
+          />
+        </div>
+      </template>
+    </NodeSettingsDrawer>
+    <Dialog v-if="previewing" visible modal :header="t('automations.preview')" class="h-[80dvh] w-full" content-class="h-full" @update:visible="previewing = false">
+      <FlowCanvas :graph="graph" :actions="catalog.actions" :steps="steps" readonly />
+    </Dialog>
 
     <ApprovalConfirmDialog :visible="confirming" :lines="confirmLines" :busy="form.busy.value" @confirm="save(true)" @cancel="confirming = false" />
   </form>

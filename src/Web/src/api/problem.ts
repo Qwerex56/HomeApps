@@ -9,7 +9,7 @@ export interface Problem {
   code?: string
   detail?: string
   /** Every AppError when the service sent more than one. */
-  errors: { code: string; message: string }[]
+  errors: { code: string; message: string; nodeId?: string }[]
   /** Validation messages per form field, with the field name in camelCase like the request body. */
   fieldErrors: Record<string, string[]>
   /** Seconds from Retry-After (429 rate_limited, 409 reactivation.pending). */
@@ -28,7 +28,7 @@ interface ProblemBody {
   ticket?: string
   provider?: string
   email?: string
-  errors?: Record<string, string[]> | { code: string; message: string }[]
+  errors?: Record<string, string[]> | { code: string; message: string; nodeId?: string }[]
 }
 
 export function toProblem(error: unknown): Problem {

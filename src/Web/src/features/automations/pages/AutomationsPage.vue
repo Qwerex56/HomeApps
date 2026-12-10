@@ -12,7 +12,8 @@ import { errorMessage } from '@/api/errorMessage'
 import { toProblem } from '@/api/problem'
 import { useSessionStore } from '@/features/auth/session'
 import { householdKeys, householdsApi, type Household, type HouseholdPermissions } from '@/features/households/api'
-import { automationKeys, automationsApi, type Automation } from '../api'
+import { automationKeys, automationsApi, type Automation, type AutomationGraph, type AutomationRun } from '../api'
+import { TEMPLATES, templateGraph, type TemplateKey } from '../templates'
 import AutomationCard from '../components/AutomationCard.vue'
 import FlowEditor from '../components/FlowEditor.vue'
 import RunInputsDialog from '../components/RunInputsDialog.vue'
@@ -57,6 +58,12 @@ const people = computed(() =>
 
 /** `undefined`: closed; `null`: a new one. */
 const editing = ref<Automation | null | undefined>(undefined)
+const template = ref<{ name: string; graph: AutomationGraph } | null>(null)
+/** A past run shown on the canvas of the automation being looked at. */
+const shown = ref<AutomationRun | null>(null)
+const dirty = ref(false)
+/** Counts openings, so a reload gets a fresh editor. */
+const opened = ref(0)
 const history = ref<Automation | null>(null)
 const running = ref<Automation | null>(null)
 const canHistory = (automation: Automation) => !guest.value && (automation.canEdit || automation.canRun)
@@ -104,8 +111,53 @@ function remove(automation: Automation) {
   })
 }
 
-async function saved() {
+function open(automation: Automation | null, run: AutomationRun | null = null) {
+  editing.value = automation
+  shown.value = run
+  dirty.value = false
+  opened.value++
+}
+
+function openNew(key?: TemplateKey) {
+  const scope = householdId.value ? 'Household' : 'Account'
+  template.value = key
+    ? { name: t(`automations.template.${key}`), graph: templateGraph(key, scope, me.value, t(`automations.template.${key}`)) }
+    : null
+  open(null)
+}
+
+function close() {
   editing.value = undefined
+  shown.value = null
+}
+
+function askClose() {
+  if (!dirty.value) return close()
+  confirm.require({
+    header: t('automations.discard'),
+    message: t('automations.discardConfirm'),
+    acceptProps: { label: t('automations.discard'), severity: 'danger' },
+    rejectProps: { label: t('common.cancel'), severity: 'secondary', text: true },
+    accept: close,
+  })
+}
+
+async function reload() {
+  const id = editing.value?.id
+  await refresh()
+  const fresh = automations.value?.find((a) => a.id === id)
+  if (fresh) open(fresh)
+  else close()
+}
+
+function showRun(run: AutomationRun) {
+  const automation = history.value!
+  history.value = null
+  open(automation, run)
+}
+
+async function saved() {
+  close()
   await refresh()
 }
 </script>
@@ -115,14 +167,19 @@ async function saved() {
   <div v-else class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-xl font-semibold">{{ t('automations.title') }}</h2>
-      <Button v-if="!guest" :label="t('automations.new')" icon="pi pi-plus" :disabled="!catalog.data.value" @click="editing = null" />
+      <Button v-if="!guest" :label="t('automations.new')" icon="pi pi-plus" :disabled="!catalog.data.value" @click="openNew()" />
     </div>
     <p v-if="household && !guest && !can?.edit" class="text-sm text-muted-color">{{ t('automations.memberHint') }}</p>
     <Message v-if="catalog.error.value" severity="error" :closable="false">{{ errorMessage(toProblem(catalog.error.value)) }}</Message>
 
     <Message v-if="error" severity="error" :closable="false">{{ errorMessage(toProblem(error)) }}</Message>
     <Skeleton v-else-if="isPending" height="5rem" />
-    <p v-else-if="!automations?.length" class="text-muted-color">{{ t('automations.empty') }}</p>
+    <div v-else-if="!automations?.length" class="flex flex-col gap-2">
+      <p class="text-muted-color">{{ t('automations.empty') }}</p>
+      <div v-if="!guest && catalog.data.value" class="flex flex-wrap gap-2">
+        <Button v-for="key in TEMPLATES" :key="key" :label="t(`automations.template.${key}`)" :data-template="key" outlined size="small" @click="openNew(key)" />
+      </div>
+    </div>
     <template v-else>
       <AutomationCard
         v-for="automation in automations"
@@ -135,7 +192,7 @@ async function saved() {
         :deciding="deciding === automation.id"
         @decide="(approve: boolean, reason: string | null) => decide(automation, approve, reason)"
         @toggle="(value: boolean) => toggle(automation.id, value)"
-        @edit="editing = automation"
+        @edit="open(automation)"
         @history="history = automation"
         @remove="remove(automation)"
       />
@@ -145,23 +202,31 @@ async function saved() {
       :visible="editing !== undefined"
       modal
       :header="editing ? t('automations.edit') : t('automations.new')"
-      class="w-full max-w-2xl"
-      @update:visible="editing = undefined"
+      class="!m-0 h-dvh !max-h-dvh w-screen !rounded-none"
+      content-class="h-full"
+      @update:visible="askClose"
     >
       <FlowEditor
         v-if="editing !== undefined && catalog.data.value"
-        :key="editing?.id ?? 'new'"
+        :key="opened"
         :catalog="catalog.data.value"
         :automation="editing"
+        :template="template"
+        :run="shown"
         :household-id="householdId"
         :people="people"
         :me="me"
         :is-admin="canDecide"
         @saved="saved"
-        @cancel="editing = undefined"
+        @cancel="askClose"
+        @dirty="(value: boolean) => (dirty = value)"
+        @sampled="refresh"
+        @execute="running = editing ?? null"
+        @history="history = editing ?? null"
+        @reload="reload"
       />
     </Dialog>
-    <RunHistoryDialog v-if="history" :automation="history" :people="people" @close="history = null" />
+    <RunHistoryDialog v-if="history" :automation="history" :people="people" @close="history = null" @show="showRun" />
     <RunInputsDialog
       v-if="running"
       :key="running.id"
