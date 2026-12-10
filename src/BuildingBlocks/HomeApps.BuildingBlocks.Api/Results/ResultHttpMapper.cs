@@ -91,6 +91,7 @@ public static class ResultHttpMapper
         ErrorKind.Conflict => StatusCodes.Status409Conflict,
         ErrorKind.Locked => StatusCodes.Status423Locked,
         ErrorKind.TooManyRequests => StatusCodes.Status429TooManyRequests,
+        ErrorKind.BadGateway => StatusCodes.Status502BadGateway,
         _ => StatusCodes.Status400BadRequest,
     };
 }

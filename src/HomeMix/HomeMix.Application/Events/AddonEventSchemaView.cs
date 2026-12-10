@@ -13,4 +13,5 @@ public sealed record AddonEventSchemaView(
     Guid TargetId,
     string Type,
     LocalizedText Title,
-    IReadOnlyDictionary<string, AddonEventField> Data);
+    IReadOnlyDictionary<string, AddonEventField> Data,
+    string? SourceVersion = null);

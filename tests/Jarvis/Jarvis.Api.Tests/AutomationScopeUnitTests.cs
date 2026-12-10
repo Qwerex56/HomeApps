@@ -65,7 +65,7 @@ public sealed class AutomationScopeUnitTests : IDisposable
     {
         _world.Tools.Add("device_mac_open", ToolSourceKind.Devices);
         var action = new FlowAction(FlowAction.McpTool, "device_mac_open");
-        var catalog = new GetCatalogHandler(_world.Access, _world.Tools, new FakeTriggerSources(), _world.Ceilings);
+        var catalog = new GetCatalogHandler(_world.Access, _world.Tools, new FakeTriggerSources(), _world.Ceilings, new FakeCatalogSampleRepository());
 
         var offered = (await catalog.Handle(new GetCatalogQuery(_world.Admin, _world.Home), CancellationToken.None)).Value;
         var saved = await Save(_world.Admin, action);

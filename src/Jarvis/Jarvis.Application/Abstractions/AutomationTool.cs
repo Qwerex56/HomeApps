@@ -10,4 +10,5 @@ namespace Jarvis.Application.Abstractions;
 /// <param name="OnComputer">A tool on a person's own computer, which a satellite never reaches.</param>
 public sealed record AutomationTool(
     string Name, string Title, string? Description, JsonElement InputSchema, bool ReadOnly, bool Destructive,
-    string SourceName, ToolSourceKind Kind, Guid? HouseholdId, bool OnComputer = false);
+    string SourceName, ToolSourceKind Kind, Guid? HouseholdId, bool OnComputer = false,
+    JsonElement? OutputSchema = null, string? SourceVersion = null);

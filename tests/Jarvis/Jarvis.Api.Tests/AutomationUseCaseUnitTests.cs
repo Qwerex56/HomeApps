@@ -92,7 +92,7 @@ public sealed class AutomationUseCaseUnitTests : IDisposable
         sources.Devices.Add(new DeviceTriggers(Guid.NewGuid(), "Station", [new EventField("temperature", "T", "number")], ["button"]));
         sources.Addons.Add(new AddonEventType("notes", "Notes", "Household", "added", "Added", []));
         sources.Addons.Add(new AddonEventType("diary", "Diary", "User", "written", "Written", []));
-        var handler = new GetCatalogHandler(_world.Access, _world.Tools, sources, _world.Ceilings);
+        var handler = new GetCatalogHandler(_world.Access, _world.Tools, sources, _world.Ceilings, new FakeCatalogSampleRepository());
 
         var member = (await handler.Handle(new GetCatalogQuery(_world.Member, _world.Home), CancellationToken.None)).Value;
         var admin = (await handler.Handle(new GetCatalogQuery(_world.Admin, _world.Home), CancellationToken.None)).Value;
@@ -156,7 +156,7 @@ public sealed class AutomationUseCaseUnitTests : IDisposable
         _world.Automations.AddTimeZone(AccountTimeZone.Of(_world.Member, "Asia/Tokyo"));
         var handler = new ForgetUserHandler(
             new FakeRunRepository(), new DecideHandlerTests.NoConversations(), new FakePreApprovedToolStore(), new FakeBusEventRepository(),
-            new FakeEventWebhookRepository(), _world.Automations, new FixedTime(AutomationWorld.Now), new NoScopedModels());
+            new FakeEventWebhookRepository(), _world.Automations, new FixedTime(AutomationWorld.Now), new NoScopedModels(), new FakeCatalogSampleRepository());
 
         await handler.Handle(new ForgetUserCommand(_world.Member), CancellationToken.None);
 

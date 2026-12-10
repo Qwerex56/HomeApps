@@ -58,6 +58,8 @@ public static class DependencyInjection
         services.AddHostedService<ScheduledAutomationWorker>();
         services.AddHttpClient(HomeMixCatalogClient.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(3));
         services.AddSingleton<ITriggerSources, HomeMixCatalogClient>();
+        services.AddSingleton<IKnownTriggers, CachedKnownTriggers>();
+        services.AddScoped<ICatalogSampleRepository, CatalogSampleRepository>();
 
         services.AddOptions<OpenAiChatOptions>().BindConfiguration(OpenAiChatOptions.SectionName);
         services.AddDataProtection()

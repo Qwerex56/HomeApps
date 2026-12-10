@@ -6,7 +6,7 @@ using Jarvis.Domain.Automations;
 
 namespace Jarvis.Application.Automations.ListAutomations;
 
-internal sealed class ListAutomationsHandler(IAutomationRepository automations, AutomationAccess access)
+internal sealed class ListAutomationsHandler(IAutomationRepository automations, AutomationAccess access, IKnownTriggers triggers)
     : IQueryHandler<ListAutomationsQuery, IReadOnlyList<AutomationView>>
 {
     public async Task<Result<IReadOnlyList<AutomationView>>> Handle(ListAutomationsQuery query, CancellationToken cancellationToken)
@@ -32,6 +32,15 @@ internal sealed class ListAutomationsHandler(IAutomationRepository automations, 
 
         var last = (await automations.ListLastRunsAsync([.. found.Select(a => a.Id)], cancellationToken))
             .GroupBy(r => r.AutomationId).ToDictionary(g => g.Key, g => g.First());
-        return found.Select(a => AutomationView.Of(a, query.UserId, role, last.GetValueOrDefault(a.Id))).ToList();
+        var views = found.Select(a => AutomationView.Of(a, query.UserId, role, last.GetValueOrDefault(a.Id))).ToList();
+
+        // One read of the sources for the whole list, and none when no flow names a field.
+        if (views.Any(v => v.CanEdit && v.Graph.Trigger is not null && AutomationWarnings.References(v.Graph).Any()))
+        {
+            var known = await triggers.ListAsync(query.HouseholdId, query.UserId, cancellationToken);
+            views = [.. views.Select(v => v.CanEdit ? v with { Warnings = AutomationWarnings.Of(v.Graph, known) } : v)];
+        }
+
+        return views;
     }
 }

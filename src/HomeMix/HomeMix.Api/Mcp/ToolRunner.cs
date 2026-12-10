@@ -23,7 +23,7 @@ internal sealed class ToolRunner(ToolCatalog catalog, ISender sender, ScriptRunn
     public const int MaxListed = 30;
     private const int MaxAnswer = 12000;
 
-    public async Task<Result<string>> CallAsync(
+    public async Task<Result<ToolAnswer>> CallAsync(
         string name, IReadOnlyDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
     {
         var resolved = await catalog.ResolveAsync(name, arguments, cancellationToken);
@@ -38,24 +38,28 @@ internal sealed class ToolRunner(ToolCatalog catalog, ISender sender, ScriptRunn
         {
             var summary = call.Place.Manifest.Summary!;
             return (await sender.Send(new ListDocumentsQuery(id, summary.Scope, summary.Collection), cancellationToken))
-                .Map(docs => Listing($"{call.Place.Manifest.Name.En} in {call.Place.Name}", summary.Collection, docs));
+                .Map(docs => new ToolAnswer(Listing($"{call.Place.Manifest.Name.En} in {call.Place.Name}", summary.Collection, docs)));
         }
 
         var tool = call.Tool;
+        var described = tool.Output is not null;
         switch (tool.Action)
         {
             case ToolAction.List:
                 return (await sender.Send(new ListDocumentsQuery(id, tool.Scope, tool.Collection), cancellationToken))
-                    .Map(docs => tool.Answer is null ? Listing(null, tool.Collection, docs) : Fill(tool.Answer, null, call.Fields));
+                    .Map(docs => new ToolAnswer(
+                        tool.Answer is null ? Listing(null, tool.Collection, docs) : Fill(tool.Answer, null, call.Fields),
+                        described ? ToolOutput.Entries(docs.OrderByDescending(d => d.UpdatedAt).Take(MaxListed)) : null));
             case ToolAction.Get:
                 return (await sender.Send(new GetDocumentQuery(id, tool.Scope, tool.Collection, call.Key!), cancellationToken))
-                    .Map(doc => tool.Answer is null ? Line(doc) : Fill(tool.Answer, doc.Key, Fields(doc.Value)));
+                    .Map(doc => new ToolAnswer(
+                        tool.Answer is null ? Line(doc) : Fill(tool.Answer, doc.Key, Fields(doc.Value)), described ? ToolOutput.Entry(doc) : null));
             case ToolAction.Add:
             {
                 var key = NewKey();
                 var value = JsonSerializer.SerializeToElement(call.Fields);
                 return (await sender.Send(new PutDocumentCommand(id, tool.Scope, tool.Collection, key, value, null), cancellationToken))
-                    .Map(doc => Fill(tool.Answer ?? "Added {key}.", doc.Key, call.Fields));
+                    .Map(doc => new ToolAnswer(Fill(tool.Answer ?? "Added {key}.", doc.Key, call.Fields), described ? ToolOutput.Entry(doc) : null));
             }
 
             case ToolAction.Update:
@@ -74,17 +78,23 @@ internal sealed class ToolRunner(ToolCatalog catalog, ISender sender, ScriptRunn
 
                 var put = new PutDocumentCommand(
                     id, tool.Scope, tool.Collection, call.Key!, JsonSerializer.SerializeToElement(merged), current.Value.Version);
-                return (await sender.Send(put, cancellationToken)).Map(doc => Fill(tool.Answer ?? "Updated {key}.", doc.Key, merged));
+                return (await sender.Send(put, cancellationToken))
+                    .Map(doc => new ToolAnswer(Fill(tool.Answer ?? "Updated {key}.", doc.Key, merged), described ? ToolOutput.Entry(doc) : null));
             }
 
             case ToolAction.Delete:
             {
                 var deleted = await sender.Send(new DeleteDocumentCommand(id, tool.Scope, tool.Collection, call.Key!, null), cancellationToken);
-                return deleted.IsFailed ? deleted : Result.Ok(Fill(tool.Answer ?? "Deleted {key}.", call.Key, call.Fields));
+                return deleted.IsFailed
+                    ? deleted
+                    : Result.Ok(new ToolAnswer(
+                        Fill(tool.Answer ?? "Deleted {key}.", call.Key, call.Fields),
+                        described ? JsonSerializer.SerializeToElement(new { key = call.Key }) : null));
             }
 
             case ToolAction.Script:
-                return (await scripts.RunAsync(call, cancellationToken)).Map(Cut);
+                return (await scripts.RunAsync(call, cancellationToken))
+                    .Map(answer => new ToolAnswer(Cut(answer), described ? ToolOutput.Returned(answer) : null));
 
             default:
                 throw new InvalidOperationException($"Unknown action {tool.Action}.");

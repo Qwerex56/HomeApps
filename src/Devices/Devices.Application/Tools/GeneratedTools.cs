@@ -52,15 +52,16 @@ internal static class GeneratedTools
         }
 
         var household = device.HouseholdId;
+        var descriptor = device.Descriptor is not null && DescriptorParser.Parse(device.Descriptor) is { IsSuccess: true } parsed ? parsed.Value : null;
         var about = About(device);
-        yield return new DeviceTool(reachable.ToolName(State), $"Last known values and health (online, silent, battery) of {about}", null, true, false, household);
+        yield return new DeviceTool(reachable.ToolName(State), $"Last known values and health (online, silent, battery) of {about}", null, true, false, household, OutputSchema: StateSchema(descriptor), SourceVersion: descriptor?.Version);
         if ((online || (device.Descriptor is not null && DescriptorParser.Parse(device.Descriptor) is { IsSuccess: true, Value.Sleepy: true }))
             && !Blocks(device, jarvisCaller) && Controls(device) is { Count: > 0 } controls)
         {
-            yield return new DeviceTool(reachable.ToolName(Set), $"Set one control of {about} Controls: {Listed(controls)}", SetSchema(controls), false, device.JarvisAsks, household);
+            yield return new DeviceTool(reachable.ToolName(Set), $"Set one control of {about} Controls: {Listed(controls)}", SetSchema(controls), false, device.JarvisAsks, household, SourceVersion: descriptor?.Version);
         }
 
-        yield return new DeviceTool(reachable.ToolName(Events), $"Recent events of {about} Household members only.", EventsSchema, true, false, household);
+        yield return new DeviceTool(reachable.ToolName(Events), $"Recent events of {about} Household members only.", EventsSchema, true, false, household, OutputSchema: EventsOutput, SourceVersion: descriptor?.Version);
     }
 
     public static IReadOnlyList<DescriptorControl> Controls(Device device) =>
@@ -87,6 +88,32 @@ internal static class GeneratedTools
         };
         return schema.ToJsonString();
     }
+
+    /// <summary>The state with the device's own values by name, as the descriptor types them.</summary>
+    private static string StateSchema(DeviceDescriptor? descriptor)
+    {
+        var values = new JsonObject();
+        foreach (var (name, schema) in (descriptor?.Controls ?? []).Select(c => (c.Name, c.Value)).Concat((descriptor?.Sensors ?? []).Select(s => (s.Name, s.Value))))
+        {
+            values[name] = JsonNode.Parse(schema);
+        }
+
+        return new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                ["values"] = new JsonObject { ["type"] = "object", ["properties"] = values },
+                ["valuesAt"] = new JsonObject { ["type"] = "string" },
+                ["online"] = new JsonObject { ["type"] = "boolean" },
+                ["silent"] = new JsonObject { ["type"] = "boolean" },
+                ["lowBattery"] = new JsonObject { ["type"] = "boolean" },
+                ["battery"] = new JsonObject { ["type"] = "number" },
+            },
+        }.ToJsonString();
+    }
+
+    private const string EventsOutput = """{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"occurredAt":{"type":"string"},"data":{"type":"object"}}}}}}""";
 
     private const string EventsSchema = """{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many of the newest events; default 20."}}}""";
 

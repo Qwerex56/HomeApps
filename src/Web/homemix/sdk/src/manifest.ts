@@ -34,7 +34,7 @@ export interface AddonTrigger {
 
 export interface AddonEvents {
   /** At most 20 types the add-on announces, with their data. */
-  publishes?: { type: string; title: LocalizedText; data?: Record<string, { type: ToolFieldType; description?: string }> }[]
+  publishes?: { type: string; title: LocalizedText; data?: Record<string, DataField> }[]
   /** At most 20, each "source:type", e.g. devices:device.event.button. */
   listens?: string[]
 }
@@ -79,6 +79,16 @@ export interface HomeMixManifest {
 export type ToolAction = 'add' | 'list' | 'get' | 'update' | 'delete' | 'script'
 export type ToolFieldType = 'string' | 'integer' | 'number' | 'boolean'
 
+/** One field of an event's data or of a tool's output, at most 3 levels deep. */
+export interface DataField {
+  type: ToolFieldType | 'object' | 'array'
+  description?: string
+  /** The fields of an object. */
+  properties?: Record<string, DataField>
+  /** What an array holds. */
+  items?: DataField
+}
+
 export interface AddonTool {
   name: string
   description: string
@@ -91,6 +101,8 @@ export interface AddonTool {
   readOnly?: boolean
   /** Only for add, update and script. */
   fields?: Record<string, { type: ToolFieldType; description?: string; required?: boolean; default?: unknown }>
+  /** What the tool answers with (an entry, or what a script returns), for automations. */
+  output?: Record<string, DataField>
   permission?: string
   /** What JARVIS says after a change; {key} and {field} are filled in. */
   answer?: string
@@ -205,6 +217,24 @@ function checkDevices(widget: NonNullable<HomeMixManifest['widgets']>[number], m
 const eventType = /^[a-z][a-z0-9_.]{0,63}$/
 const listened = /^[a-z][a-z0-9-]{1,30}:[a-z][A-Za-z0-9_.]{0,127}$/
 
+/** Described data: fields by name, objects and arrays at most 3 levels deep. */
+function checkData(data: Record<string, DataField>, at: string, problems: string[], depth = 1) {
+  const check = (spec: DataField | undefined, where: string) => {
+    if (spec?.type === 'object') {
+      if (spec.properties === undefined) return
+      if (depth >= 3) return void problems.push(`${where}: data goes at most 3 levels deep.`)
+      checkData(spec.properties, where, problems, depth + 1)
+    } else if (spec?.type === 'array') {
+      if (spec.items !== undefined) check(spec.items, `${where}.items`)
+    } else if (!spec || !fieldTypes.includes(spec.type))
+      problems.push(`${where} needs a type: string, integer, number, boolean, object or array.`)
+  }
+  for (const [field, spec] of Object.entries(data)) {
+    if (!fieldName.test(field)) problems.push(`${at}.${field} needs a type: string, integer, number, boolean, object or array.`)
+    else check(spec, `${at}.${field}`)
+  }
+}
+
 function checkEvents(m: Partial<HomeMixManifest>, problems: string[]) {
   if (m.events === undefined) return
   if (!m.events || typeof m.events !== 'object' || Array.isArray(m.events)) return void problems.push('events must be an object.')
@@ -225,9 +255,7 @@ function checkEvents(m: Partial<HomeMixManifest>, problems: string[]) {
     text(e.title, `${at}.title`, true, problems)
     if (e.data === undefined) return
     if (!e.data || typeof e.data !== 'object' || Array.isArray(e.data)) return void problems.push(`${at}.data must be an object of fields.`)
-    for (const [field, spec] of Object.entries(e.data))
-      if (!fieldName.test(field) || !fieldTypes.includes(spec?.type))
-        problems.push(`${at}.data.${field} needs a type: string, integer, number or boolean.`)
+    checkData(e.data, `${at}.data`, problems)
   })
   for (const entry of list(m.events.listens, 'listens'))
     if (typeof entry !== 'string' || !listened.test(entry))
@@ -301,6 +329,7 @@ function checkTools(m: Partial<HomeMixManifest>, problems: string[]) {
     if (!script) scope(tool.scope, at)
     if (tool.readOnly !== undefined && !script)
       problems.push(`${at}.readOnly is for script tools; the others say it by their action.`)
+    if (tool.output !== undefined) checkData(tool.output, `${at}.output`, problems)
     const fields = Object.entries(tool.fields ?? {})
     if (fields.length && tool.action !== 'add' && tool.action !== 'update' && !script)
       problems.push(`${at}.fields: only add, update and script tools take fields.`)

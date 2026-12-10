@@ -138,4 +138,7 @@ public sealed record PluginMcp(IReadOnlyList<string> Tools);
 public sealed record PluginEvents(IReadOnlyList<Type> Publishes, IReadOnlyList<Type> Consumes)
 {
     public static PluginEvents None { get; } = new([], []);
+
+    /// <summary>What the published messages carry, for the automations' catalog.</summary>
+    public IReadOnlyList<PluginEventSchema> Schemas { get; init; } = [];
 }

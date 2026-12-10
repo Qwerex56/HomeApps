@@ -38,7 +38,9 @@ public sealed class GatewayToolExecutor(IToolSources sources, SourceConnector co
                     source.Expose(t.Name), t.Title ?? t.Annotations?.Title ?? t.Name, t.Description, t.InputSchema, readOnly,
                     !readOnly && t.Annotations?.DestructiveHint != false, source.Name, source.Kind, HouseholdOf(source, t),
                     source.Kind == ToolSourceKind.Devices && t.Meta?["homeapps/purpose"] is JsonValue p && p.TryGetValue<string>(out var purpose)
-                        && purpose == "computer");
+                        && purpose == "computer",
+                    t.OutputSchema,
+                    t.Meta?["homeapps/sourceVersion"] is JsonValue s && s.TryGetValue<string>(out var version) ? version : client.ServerInfo?.Version);
             })];
         }
         catch (Exception exception) when (exception is McpException or HttpRequestException or IOException
@@ -72,7 +74,7 @@ public sealed class GatewayToolExecutor(IToolSources sources, SourceConnector co
                     Name = own,
                     Arguments = string.IsNullOrWhiteSpace(arguments) ? null : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(arguments),
                 }, cancellationToken);
-                return new ToolOutcome(TextOf(result), result.IsError == true);
+                return new ToolOutcome(TextOf(result), result.IsError == true, result.StructuredContent);
             }
             catch (Exception exception) when (exception is McpException or HttpRequestException)
             {

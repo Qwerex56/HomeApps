@@ -57,7 +57,10 @@ public sealed record PluginManifestDocument(
             manifest.Mcp,
             new PluginEventsDocument(
                 manifest.Events.Publishes.Select(t => t.FullName!).ToList(),
-                manifest.Events.Consumes.Select(t => t.FullName!).ToList()),
+                manifest.Events.Consumes.Select(t => t.FullName!).ToList(),
+                manifest.Events.Schemas.Count == 0
+                    ? null
+                    : manifest.Events.Schemas.Select(s => new PluginEventSchemaDocument(s.Message.FullName!, s.Title, s.Data)).ToList()),
             manifest.Notifications);
     }
 }
@@ -82,4 +85,5 @@ public sealed record PluginUiDocument(
     bool Settings);
 
 /// <summary>Full .NET type names of the messages (e.g. <c>HomeApps.Contracts.Households.MemberLeft</c>).</summary>
-public sealed record PluginEventsDocument(IReadOnlyList<string> Publishes, IReadOnlyList<string> Consumes);
+public sealed record PluginEventsDocument(
+    IReadOnlyList<string> Publishes, IReadOnlyList<string> Consumes, IReadOnlyList<PluginEventSchemaDocument>? Schemas = null);

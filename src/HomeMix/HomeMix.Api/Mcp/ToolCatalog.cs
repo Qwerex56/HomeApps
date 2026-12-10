@@ -43,7 +43,7 @@ public sealed class ToolCatalog(
                 tools.Add(new CatalogTool(
                     Exposed(manifest, SummaryName), $"{manifest.Name.En}: summary",
                     summary.Description ?? $"What is going on in {manifest.Name.En} ({manifest.Name.Pl}): its {summary.Collection}.",
-                    Schema(null, places.Count() > 1), ReadOnly: true, Destructive: false));
+                    Schema(null, places.Count() > 1), ReadOnly: true, Destructive: false, SourceVersion: manifest.Version.ToString()));
             }
 
             foreach (var tool in manifest.Tools)
@@ -54,7 +54,8 @@ public sealed class ToolCatalog(
                     tools.Add(new CatalogTool(
                         Exposed(manifest, tool.Name), $"{manifest.Name.En}: {tool.Name.Replace('_', ' ')}", tool.Description,
                         Schema(tool, allowed.Count > 1), ReadOnly: !tool.Changes,
-                        Destructive: tool.Action == ToolAction.Delete || (tool.Action == ToolAction.Script && tool.Changes)));
+                        Destructive: tool.Action == ToolAction.Delete || (tool.Action == ToolAction.Script && tool.Changes),
+                        OutputSchema: ToolOutput.SchemaOf(tool), SourceVersion: manifest.Version.ToString()));
                 }
             }
         }

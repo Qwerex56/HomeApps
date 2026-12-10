@@ -8,6 +8,9 @@ public sealed record AutomationView(
     string ApprovalStatus, string? ApprovalReason, AutomationGraph Graph, bool AllowMembersToRun, bool AllowGuests,
     bool DisabledByFailures, DateTimeOffset? LastRunAt, string? LastRunStatus, string? LastError, DateTimeOffset UpdatedAt, bool CanRun, bool CanEdit)
 {
+    /// <summary>Filled in by the list, for those who may edit (2.28).</summary>
+    public IReadOnlyList<AutomationWarning> Warnings { get; init; } = [];
+
     /// <summary>
     /// Someone who may only run it gets the trigger (the parameters to ask for) and not the rest of the flow, which may
     /// name webhook addresses and people.

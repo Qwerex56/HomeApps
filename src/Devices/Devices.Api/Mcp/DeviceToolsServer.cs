@@ -21,6 +21,9 @@ internal sealed class DeviceToolsServer(ISender sender)
     /// <summary>The <c>_meta</c> key of a tool on a person's own computer (value <c>computer</c>); JARVIS's gateway keeps it away from household satellites (R1).</summary>
     public const string PurposeMeta = "homeapps/purpose";
 
+    /// <summary>The <c>_meta</c> key with the version of what describes a tool's data; a sample JARVIS took holds for it only.</summary>
+    public const string SourceVersionMeta = "homeapps/sourceVersion";
+
     private static readonly JsonElement NoInput = JsonElement.Parse("""{"type":"object","properties":{}}""");
 
     public async ValueTask<ListToolsResult> ListToolsAsync(CancellationToken cancellationToken)
@@ -33,6 +36,7 @@ internal sealed class DeviceToolsServer(ISender sender)
                 Name = t.Name,
                 Description = t.Description,
                 InputSchema = t.InputSchema is null ? NoInput : JsonElement.Parse(t.InputSchema),
+                OutputSchema = t.OutputSchema is null ? null : JsonElement.Parse(t.OutputSchema),
                 Annotations = new ToolAnnotations
                 {
                     ReadOnlyHint = t.ReadOnly,
@@ -46,7 +50,7 @@ internal sealed class DeviceToolsServer(ISender sender)
 
     private static JsonObject? MetaOf(DeviceTool tool)
     {
-        if (tool.HouseholdId is null && !tool.OnComputer)
+        if (tool.HouseholdId is null && !tool.OnComputer && tool.SourceVersion is null)
         {
             return null;
         }
@@ -62,6 +66,11 @@ internal sealed class DeviceToolsServer(ISender sender)
             meta[PurposeMeta] = "computer";
         }
 
+        if (tool.SourceVersion is not null)
+        {
+            meta[SourceVersionMeta] = tool.SourceVersion;
+        }
+
         return meta;
     }
 
@@ -70,6 +79,31 @@ internal sealed class DeviceToolsServer(ISender sender)
         ArgumentNullException.ThrowIfNull(request);
         JsonElement? input = request.Arguments is { Count: > 0 } arguments ? JsonSerializer.SerializeToElement(arguments) : null;
         var result = await sender.Send(new CallToolCommand(request.Name, input), cancellationToken);
-        return ToolResult.From(result, text => string.IsNullOrWhiteSpace(text) ? "Done." : text);
+        return result.IsSuccess && Described(request.Name) && StructuredOf(result.Value) is { } structured
+            ? ToolResult.Structured(result.Value, structured)
+            : ToolResult.From(result, text => string.IsNullOrWhiteSpace(text) ? "Done." : text);
+    }
+
+    /// <summary>The generated read tools, which answer in JSON and declare its shape.</summary>
+    private static bool Described(string name) =>
+        name == "devices_describe" || name.EndsWith("_state", StringComparison.Ordinal) || name.EndsWith("_events", StringComparison.Ordinal);
+
+    /// <summary>Structured content is an object: a list goes in as <c>items</c>.</summary>
+    private static JsonElement? StructuredOf(string text)
+    {
+        try
+        {
+            var value = JsonElement.Parse(text);
+            return value.ValueKind switch
+            {
+                JsonValueKind.Object => value,
+                JsonValueKind.Array => JsonSerializer.SerializeToElement(new { items = value }),
+                _ => null,
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }

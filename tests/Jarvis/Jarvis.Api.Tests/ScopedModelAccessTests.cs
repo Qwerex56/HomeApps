@@ -157,7 +157,7 @@ public sealed class ScopedModelAccessTests(JarvisFactory factory)
         var cleanup = new RecordingCleanup();
         var handler = new ForgetUserHandler(
             new FakeRunRepository(), new DecideHandlerTests.NoConversations(), new FakePreApprovedToolStore(), new FakeBusEventRepository(),
-            new FakeEventWebhookRepository(), new FakeAutomationRepository(), new FixedTime(Now), cleanup);
+            new FakeEventWebhookRepository(), new FakeAutomationRepository(), new FixedTime(Now), cleanup, new FakeCatalogSampleRepository());
         var person = Guid.NewGuid();
 
         var result = await handler.Handle(new ForgetUserCommand(person), CancellationToken.None);

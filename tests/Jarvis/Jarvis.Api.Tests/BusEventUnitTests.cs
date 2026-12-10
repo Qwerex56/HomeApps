@@ -113,7 +113,7 @@ public sealed class BusEventUnitTests
         Add(EventScope.Household, person);
         Add(EventScope.Account, other);
         Add(EventScope.Household, null);
-        var handler = new ForgetUserHandler(new FakeRunRepository(), new DecideHandlerTests.NoConversations(), new FakePreApprovedToolStore(), events, new FakeEventWebhookRepository(), new FakeAutomationRepository(), new FixedTime(Now), new NoScopedModels());
+        var handler = new ForgetUserHandler(new FakeRunRepository(), new DecideHandlerTests.NoConversations(), new FakePreApprovedToolStore(), events, new FakeEventWebhookRepository(), new FakeAutomationRepository(), new FixedTime(Now), new NoScopedModels(), new FakeCatalogSampleRepository());
 
         await handler.Handle(new ForgetUserCommand(person), CancellationToken.None);
 
