@@ -1,4 +1,6 @@
 using System.Text.Json;
+using FluentResults;
+using HomeApps.BuildingBlocks.Domain.Errors;
 using Jarvis.Application.Automations;
 using Jarvis.Application.Automations.DryRun;
 using Jarvis.Application.Automations.EvaluateGraph;
@@ -52,6 +54,24 @@ public sealed class AutomationDryRunUnitTests : IDisposable
         Assert.True(result.IsFailed);
         Assert.Empty(_world.Tools.Calls);
     }
+
+    [Fact]
+    public async Task The_sixth_dry_run_within_a_minute_is_refused_as_rate_limited()
+    {
+        var graph = AutomationGraph.FromFlow(AutomationWorld.Temperature(), null, new FlowActions([AutomationWorld.Set()], []));
+        var handler = Handler();
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True((await handler.Handle(Command(_world.Admin, graph), CancellationToken.None)).IsSuccess);
+        }
+
+        var refused = await handler.Handle(Command(_world.Admin, graph), CancellationToken.None);
+
+        Assert.Equal("jarvis.rate_limited", Code(refused));
+    }
+
+    private static string Code(Result<AutomationRunResultView> result) => Assert.IsType<AppError>(Assert.Single(result.Errors)).Code;
 
     private DryRunCommand Command(Guid user, AutomationGraph graph) => new(
         user, null, _world.Home, "Household", null, graph, null,
