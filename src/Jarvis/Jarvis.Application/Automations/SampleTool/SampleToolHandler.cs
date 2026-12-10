@@ -68,16 +68,8 @@ internal sealed class SampleToolHandler(
         var schema = SampleSchema.Of(outcome.Structured ?? Parsed(outcome.Text));
         var scope = command.HouseholdId is null ? EventScope.Account : EventScope.Household;
         var owner = command.HouseholdId ?? command.UserId;
-        var sample = await samples.FindAsync(scope, owner, tool.Name, cancellationToken);
-        if (sample is null)
-        {
-            sample = CatalogSample.Take(scope, owner, tool.Name, tool.SourceVersion, schema.GetRawText(), time.GetUtcNow());
-            samples.Add(sample);
-        }
-        else
-        {
-            sample.Retake(tool.SourceVersion, schema.GetRawText(), time.GetUtcNow());
-        }
+        var sample = CatalogSample.Take(scope, owner, tool.Name, tool.SourceVersion, schema.GetRawText(), time.GetUtcNow());
+        await samples.UpsertAsync(sample, cancellationToken);
 
         return new SampleSchemaView(tool.Name, sample.SourceVersion, schema);
     }

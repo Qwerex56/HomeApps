@@ -14,7 +14,12 @@ internal sealed class FakeCatalogSampleRepository : ICatalogSampleRepository
     public Task<CatalogSample?> FindAsync(EventScope scope, Guid ownerId, string toolName, CancellationToken cancellationToken) =>
         Task.FromResult(Samples.FirstOrDefault(s => s.Scope == scope && s.HouseholdId == ownerId && s.ToolName == toolName));
 
-    public void Add(CatalogSample sample) => Samples.Add(sample);
+    public Task UpsertAsync(CatalogSample sample, CancellationToken cancellationToken)
+    {
+        Samples.RemoveAll(s => s.Scope == sample.Scope && s.HouseholdId == sample.HouseholdId && s.ToolName == sample.ToolName);
+        Samples.Add(sample);
+        return Task.CompletedTask;
+    }
 
     public Task ForgetUserAsync(Guid userId, CancellationToken cancellationToken)
     {

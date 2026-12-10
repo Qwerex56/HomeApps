@@ -11,7 +11,8 @@ public interface ICatalogSampleRepository
 
     Task<CatalogSample?> FindAsync(EventScope scope, Guid ownerId, string toolName, CancellationToken cancellationToken);
 
-    void Add(CatalogSample sample);
+    /// <summary>Stores the sample over the one of the same tool and owner, also when two arrive at once.</summary>
+    Task UpsertAsync(CatalogSample sample, CancellationToken cancellationToken);
 
     Task ForgetUserAsync(Guid userId, CancellationToken cancellationToken);
 }

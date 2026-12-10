@@ -29,19 +29,12 @@ public sealed class CatalogSample
 
     public DateTimeOffset SampledAt { get; private set; }
 
-    public static CatalogSample Take(EventScope scope, Guid ownerId, string toolName, string? sourceVersion, string outputSchemaJson, DateTimeOffset now)
-    {
-        var sample = new CatalogSample { Id = Guid.CreateVersion7(), Scope = scope, HouseholdId = ownerId, ToolName = toolName };
-        sample.Retake(sourceVersion, outputSchemaJson, now);
-        return sample;
-    }
-
-    public void Retake(string? sourceVersion, string outputSchemaJson, DateTimeOffset now)
-    {
-        SourceVersion = Version(sourceVersion);
-        OutputSchemaJson = outputSchemaJson;
-        SampledAt = now;
-    }
+    public static CatalogSample Take(EventScope scope, Guid ownerId, string toolName, string? sourceVersion, string outputSchemaJson, DateTimeOffset now) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(), Scope = scope, HouseholdId = ownerId, ToolName = toolName,
+            SourceVersion = Version(sourceVersion), OutputSchemaJson = outputSchemaJson, SampledAt = now,
+        };
 
     /// <summary>Whether the sample still describes this version of the source.</summary>
     public bool Fits(string? sourceVersion) => SourceVersion == Version(sourceVersion);

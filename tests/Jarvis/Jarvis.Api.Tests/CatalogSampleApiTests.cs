@@ -84,6 +84,44 @@ public sealed class CatalogSampleApiTests(JarvisFactory factory) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Concurrent_and_repeated_samples_of_one_tool_all_succeed()
+    {
+        factory.ExtraSource.Tools = [FakeToolSet.Plain("sensor_read", readOnly: true)];
+        var client = Client(_member);
+        var body = new { householdId = _home, tool = "extra_sensor_read" };
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => client.PostAsJsonAsync(Url, body)));
+        var again = await client.PostAsJsonAsync(Url, body);
+
+        Assert.All(responses.Append(again), r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.NotNull(await Stored("extra_sensor_read"));
+    }
+
+    [Fact]
+    public async Task An_outsider_learns_nothing_about_the_household()
+    {
+        factory.ExtraSource.Tools = [FakeToolSet.Plain("sensor_read", readOnly: true)];
+
+        var response = await Client(Guid.NewGuid()).PostAsJsonAsync(Url, new { householdId = _home, tool = "extra_sensor_read" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Contains("households.not_found", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Empty(factory.ExtraSource.Calls);
+    }
+
+    [Fact]
+    public async Task A_source_the_household_does_not_allow_is_forbidden()
+    {
+        factory.Ceilings.Set[_home] = new HouseholdCeiling(false, false, false, false, false);
+
+        var response = await Client(_member).PostAsJsonAsync(Url, new { householdId = _home, tool = "todo_my_tasks" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains("jarvis.forbidden", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Null(await Stored("todo_my_tasks"));
+    }
+
+    [Fact]
     public async Task Arguments_that_are_not_an_object_are_a_validation_error()
     {
         factory.ExtraSource.Tools = [FakeToolSet.Plain("sensor_read", readOnly: true)];
