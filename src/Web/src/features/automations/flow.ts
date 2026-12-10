@@ -2,6 +2,7 @@ import type {
   Automation,
   AutomationGraph,
   CatalogAction,
+  Comparison,
   FlowAction,
   FlowCondition,
   FlowTrigger,
@@ -23,6 +24,20 @@ export function parseValue(text: string): string | number | boolean {
   return trimmed !== '' && Number.isFinite(number) ? number : trimmed
 }
 
+export const COMPARISONS: Comparison[] = ['lt', 'lte', 'gt', 'gte', 'eq', 'neq', 'contains', 'notContains', 'startsWith', 'isEmpty', 'inList']
+
+/** The typed value of a rule; a list written with commas stays text. */
+export function ruleValue(cmp: Comparison, text: string) {
+  return cmp === 'inList' ? text : parseValue(text)
+}
+
+/** The first `prefix_N` no block has yet. */
+export function nextId(prefix: string, used: (string | undefined)[]) {
+  let n = 1
+  while (used.includes(`${prefix}_${n}`)) n++
+  return `${prefix}_${n}`
+}
+
 /** The arguments a tool's own form asks for; the household is chosen apart. */
 export function argumentFields(action: CatalogAction | undefined) {
   return Object.entries(action?.inputSchema.properties ?? {}).filter(([name]) => name !== 'household' && name !== 'householdId')
@@ -36,6 +51,13 @@ export function needsConfirmation(actions: FlowAction[], catalog: CatalogAction[
 }
 
 export function describeAction(action: FlowAction, catalog: CatalogAction[]) {
+  if (action.kind === 'filter') {
+    const rules = (action.filter?.rules ?? []).map((r) => `${r.field} ${r.cmp} ${String(r.value)}`).join(', ')
+    return `filter: ${action.filter?.list ?? ''} (${rules})`
+  }
+  if (action.kind === 'output') {
+    return `output: ${Object.entries(action.output?.values ?? {}).map(([name, value]) => `${name}=${String(value)}`).join(', ')}`
+  }
   if (action.kind === 'webhook') return `webhook: ${action.webhook?.url ?? ''}`
   if (action.kind === 'notify') return `${action.notify?.title ?? ''}`
   const title = catalog.find((c) => c.tool === action.tool)?.title ?? action.tool ?? ''
@@ -108,6 +130,8 @@ const ROW = 120
 function configOf(action: FlowAction): Record<string, unknown> {
   if (action.kind === 'notify') return { ...action.notify }
   if (action.kind === 'webhook') return { ...action.webhook }
+  if (action.kind === 'filter') return { ...action.filter }
+  if (action.kind === 'output') return { ...action.output }
   const config: Record<string, unknown> = { tool: action.tool }
   if (action.args) config.args = action.args
   return config
@@ -115,9 +139,12 @@ function configOf(action: FlowAction): Record<string, unknown> {
 
 function actionOf(node: GraphNode): FlowAction {
   const config = node.config as Record<string, unknown>
-  if (node.type === 'notify') return { kind: 'notify', notify: config as unknown as FlowAction['notify'] }
-  if (node.type === 'webhook') return { kind: 'webhook', webhook: config as unknown as FlowAction['webhook'] }
-  return { kind: 'mcp_tool', tool: config.tool as string, args: (config.args as Record<string, unknown> | undefined) ?? null }
+  const id = node.id
+  if (node.type === 'notify') return { id, kind: 'notify', notify: config as unknown as FlowAction['notify'] }
+  if (node.type === 'webhook') return { id, kind: 'webhook', webhook: config as unknown as FlowAction['webhook'] }
+  if (node.type === 'filter') return { id, kind: 'filter', filter: config as unknown as FlowAction['filter'] }
+  if (node.type === 'output') return { id, kind: 'output', output: config as unknown as FlowAction['output'] }
+  return { id, kind: 'mcp_tool', tool: config.tool as string, args: (config.args as Record<string, unknown> | undefined) ?? null }
 }
 
 /** `trigger → condition? → then / else`, with the ids and places the server gives a migrated flow of the first version. */
@@ -130,9 +157,11 @@ export function graphOf(form: Omit<FlowForm, 'name'>): AutomationGraph {
     edges.push({ id: 'e_condition', from: 'trigger', fromPort: 'out', to: 'condition' })
     parent = 'condition'
   }
+  const used = [...form.actions, ...form.elseActions].map((a) => a.id)
   const branch = (prefix: string, port: GraphEdge['fromPort'], actions: FlowAction[], firstRow: number) =>
     actions.forEach((action, i) => {
-      const id = `${prefix}_${i + 1}`
+      const id = action.id ?? nextId(prefix, used)
+      if (!action.id) used.push(id)
       nodes.push({ id, type: action.kind, position: { x: 80 + 2 * COLUMN, y: 80 + (firstRow + i) * ROW }, config: configOf(action) })
       edges.push({ id: `e_${id}`, from: parent, fromPort: port, to: id })
     })
@@ -159,7 +188,7 @@ export function flowOf(automation: Pick<Automation, 'name' | 'graph'>): FlowForm
     next.forEach(({ edge, node }) => {
       seen.add(node.id)
       if (edge.fromPort === 'false' || otherwise.has(edge.from)) otherwise.add(node.id)
-      if (node.type === 'notify' || node.type === 'webhook' || node.type === 'mcp_tool') {
+      if (['notify', 'webhook', 'mcp_tool', 'filter', 'output'].includes(node.type)) {
         ;(otherwise.has(node.id) ? rest : then).push(actionOf(node))
       }
     })
@@ -178,13 +207,35 @@ export function flowOf(automation: Pick<Automation, 'name' | 'graph'>): FlowForm
   }
 }
 
+/**
+ * Whether the form shows the whole graph. One of another shape (a block below a filter, a second condition) would be
+ * flattened by a save, so the form does not save it.
+ */
+export function isFormShaped(automation: Pick<Automation, 'name' | 'graph'>) {
+  const { nodes, edges } = automation.graph
+  const aliases = new Map<string, string>()
+  const trigger = nodes.find((n) => n.type.startsWith('trigger_'))
+  const condition = nodes.find((n) => n.type === 'condition')
+  if (trigger) aliases.set(trigger.id, 'trigger')
+  if (condition) aliases.set(condition.id, 'condition')
+  const as = (id: string) => aliases.get(id) ?? id
+  const shape = (ids: string[], links: GraphEdge[], name: (id: string) => string) =>
+    JSON.stringify([ids.map(name).sort(), links.map((e) => `${name(e.from)}.${e.fromPort}>${name(e.to)}`).sort()])
+  const again = graphOf(flowOf(automation))
+  return shape(nodes.map((n) => n.id), edges, as) === shape(again.nodes.map((n) => n.id), again.edges, (id) => id)
+}
+
 export function isComplete(form: FlowForm) {
   const done = (a: FlowAction) =>
     a.kind === 'notify'
       ? !!a.notify?.userIds.length && !!a.notify.title.trim()
       : a.kind === 'webhook'
         ? !!a.webhook?.url.trim()
-        : !!a.tool
+        : a.kind === 'filter'
+          ? !!a.filter?.list.trim() && !!a.filter.rules.length && a.filter.rules.every((r) => !!r.field && (r.cmp === 'isEmpty' || r.value !== ''))
+          : a.kind === 'output'
+            ? Object.keys(a.output?.values ?? {}).length > 0 && Object.keys(a.output!.values).every((n) => !!n.trim())
+            : !!a.tool
   return (
     !!form.name.trim() &&
     (form.manual
@@ -194,6 +245,6 @@ export function isComplete(form: FlowForm) {
         : !!form.trigger.eventType) &&
     form.actions.length > 0 &&
     [...form.actions, ...form.elseActions].every(done) &&
-    (!form.condition || form.condition.rules.every((r) => !!r.field && r.value !== ''))
+    (!form.condition || form.condition.rules.every((r) => !!r.field && (r.cmp === 'isEmpty' || r.value !== '')))
   )
 }

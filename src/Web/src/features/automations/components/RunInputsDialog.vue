@@ -57,6 +57,10 @@ onMounted(() => {
       <Message :severity="severity[result.status]" :closable="false" data-test="run-result">
         {{ t(`automations.run.${result.status}`) }}<template v-if="result.error">: {{ result.error }}</template>
       </Message>
+      <div v-if="Object.keys(result.outputs ?? {}).length" class="text-sm" data-test="outputs">
+        <p class="font-semibold">{{ t('automations.outputs') }}</p>
+        <p v-for="(value, name) in result.outputs" :key="name" class="break-words">{{ name }}: {{ typeof value === 'object' ? JSON.stringify(value) : value }}</p>
+      </div>
       <Button v-if="canHistory" :label="t('automations.history')" icon="pi pi-history" text class="self-start" @click="emit('history')" />
     </div>
     <Skeleton v-else-if="!inputs.length && busy" height="3rem" />

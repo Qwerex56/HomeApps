@@ -7,6 +7,8 @@ import MultiSelect from 'primevue/multiselect'
 import Select from 'primevue/select'
 import type { CatalogAction, FlowAction, JsonProperty } from '../api'
 import { argumentFields, MY_ACCOUNT, parseValue } from '../flow'
+import FilterFields from './FilterFields.vue'
+import OutputFields from './OutputFields.vue'
 
 const props = defineProps<{
   modelValue: FlowAction
@@ -14,11 +16,18 @@ const props = defineProps<{
   people: { userId: string; name: string }[]
   me: string
   householdId: string | null
+  /** Only a manual automation answers with an output. */
+  manual?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: FlowAction]; remove: [] }>()
 const { t } = useI18n()
 
-const kinds = computed(() => (['notify', 'mcp_tool', 'webhook'] as const).map((value) => ({ value, label: t(`automations.kind.${value}`) })))
+const kinds = computed(() =>
+  (['notify', 'mcp_tool', 'webhook', 'filter', 'output'] as const)
+    .filter((value) => value !== 'output' || props.manual || props.modelValue.kind === 'output')
+    .map((value) => ({ value, label: t(`automations.kind.${value}`) })),
+)
+const limit = (text: string | undefined, plain: number) => (text?.includes('{{') ? 2000 : plain)
 const selected = computed(() => props.catalog.find((c) => c.tool === props.modelValue.tool))
 const tools = computed(() =>
   props.catalog.map((c) => ({ value: c.tool, label: `${t(`automations.group.${c.group}`)}: ${c.title}` })),
@@ -29,14 +38,23 @@ const places = computed(() => [
 ])
 
 function setKind(kind: FlowAction['kind']) {
-  if (kind === 'notify') emit('update:modelValue', { kind, notify: { userIds: [props.me], title: '', body: '' } })
-  else if (kind === 'webhook') emit('update:modelValue', { kind, webhook: { url: '' } })
-  else emit('update:modelValue', { kind, tool: '', args: {} })
+  const id = props.modelValue.id
+  if (kind === 'notify') emit('update:modelValue', { id, kind, notify: { userIds: [props.me], title: '', body: '' } })
+  else if (kind === 'webhook') emit('update:modelValue', { id, kind, webhook: { url: '' } })
+  else if (kind === 'filter') emit('update:modelValue', { id, kind, filter: { list: '', op: 'and', rules: [{ field: '', cmp: 'eq', value: '' }] } })
+  else if (kind === 'output') emit('update:modelValue', { id, kind, output: { values: {} } })
+  else emit('update:modelValue', { id, kind, tool: '', args: {} })
 }
 
 function setTool(tool: string) {
   const own = props.catalog.find((c) => c.tool === tool)?.account && !props.householdId
-  emit('update:modelValue', { kind: 'mcp_tool', tool, args: own ? { household: MY_ACCOUNT } : {} })
+  emit('update:modelValue', { id: props.modelValue.id, kind: 'mcp_tool', tool, args: own ? { household: MY_ACCOUNT } : {} })
+}
+
+function setWebhook(patch: Partial<NonNullable<FlowAction['webhook']>>) {
+  const webhook = { url: '', ...props.modelValue.webhook, ...patch }
+  if (!webhook.body) delete webhook.body
+  emit('update:modelValue', { ...props.modelValue, webhook })
 }
 
 function setArg(name: string, value: unknown) {
@@ -74,6 +92,9 @@ function setNotify(patch: Partial<NonNullable<FlowAction['notify']>>) {
       />
       <Button icon="pi pi-times" text severity="secondary" :aria-label="t('automations.remove')" @click="emit('remove')" />
     </div>
+    <p v-if="modelValue.id && (modelValue.kind === 'mcp_tool' || modelValue.kind === 'filter')" class="text-xs text-muted-color">
+      {{ t('automations.dataName', { name: `nodes.${modelValue.id}` }) }}
+    </p>
 
     <template v-if="modelValue.kind === 'notify'">
       <MultiSelect
@@ -87,23 +108,42 @@ function setNotify(patch: Partial<NonNullable<FlowAction['notify']>>) {
       <InputText
         :model-value="modelValue.notify?.title"
         :placeholder="t('automations.notifyTitle')"
-        maxlength="100"
+        :maxlength="limit(modelValue.notify?.title, 100)"
         @update:model-value="(title) => setNotify({ title: title ?? '' })"
       />
       <InputText
         :model-value="modelValue.notify?.body"
         :placeholder="t('automations.notifyBody')"
-        maxlength="500"
+        :maxlength="limit(modelValue.notify?.body, 500)"
         @update:model-value="(body) => setNotify({ body: body ?? '' })"
       />
     </template>
 
-    <InputText
-      v-else-if="modelValue.kind === 'webhook'"
-      :model-value="modelValue.webhook?.url"
-      placeholder="https://"
-      :aria-label="t('automations.webhookUrl')"
-      @update:model-value="(url: string | undefined) => emit('update:modelValue', { kind: 'webhook', webhook: { url: url ?? '' } })"
+    <template v-else-if="modelValue.kind === 'webhook'">
+      <InputText
+        :model-value="modelValue.webhook?.url"
+        placeholder="https://"
+        :aria-label="t('automations.webhookUrl')"
+        @update:model-value="(url: string | undefined) => setWebhook({ url: url ?? '' })"
+      />
+      <InputText
+        :model-value="modelValue.webhook?.body ?? ''"
+        :placeholder="t('automations.webhookBody')"
+        maxlength="2000"
+        @update:model-value="(body: string | undefined) => setWebhook({ body })"
+      />
+    </template>
+
+    <FilterFields
+      v-else-if="modelValue.kind === 'filter'"
+      :model-value="modelValue.filter!"
+      @update:model-value="(filter) => emit('update:modelValue', { ...modelValue, filter })"
+    />
+
+    <OutputFields
+      v-else-if="modelValue.kind === 'output'"
+      :model-value="modelValue.output!.values"
+      @update:model-value="(values) => emit('update:modelValue', { ...modelValue, output: { values } })"
     />
 
     <template v-else>
