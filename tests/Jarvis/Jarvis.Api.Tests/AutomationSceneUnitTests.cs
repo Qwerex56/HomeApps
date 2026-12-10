@@ -1,5 +1,9 @@
 using System.Text.Json;
+using Jarvis.Application.Automations;
+using Jarvis.Application.Automations.EvaluateEvent;
+using Jarvis.Application.Automations.RunChild;
 using Jarvis.Application.Automations.RunManual;
+using Jarvis.Application.Automations.RunScheduled;
 using Jarvis.Application.Automations.SaveAutomation;
 using Jarvis.Domain.Automations;
 using Jarvis.Domain.Events;
@@ -29,10 +33,11 @@ public sealed class AutomationSceneUnitTests : IDisposable
     private static AutomationGraph Graph(params GraphNode[] nodes) =>
         new(2, nodes, [.. nodes.Skip(1).Select((n, i) => new GraphEdge($"e{i}", nodes[i].Id, GraphEdge.Out, n.Id))]);
 
-    private Automation Add(Guid author, AutomationKind kind, AutomationGraph graph, bool needsApproval = false)
+    private Automation Add(
+        Guid author, AutomationKind kind, AutomationGraph graph, bool needsApproval = false, bool allowMembers = true, bool authorOnly = false)
     {
         var automation = Automation.Create(EventScope.Household, _world.Home, author, AutomationWorld.Now);
-        automation.DefineGraph(kind.ToString(), kind, graph, true, false, author, needsApproval, true, AutomationWorld.Now);
+        automation.DefineGraph(kind.ToString(), kind, graph, allowMembers, false, author, needsApproval, true, AutomationWorld.Now, authorOnly);
         _world.Automations.Add(automation);
         return automation;
     }
@@ -108,5 +113,112 @@ public sealed class AutomationSceneUnitTests : IDisposable
 
         Assert.Equal(nameof(AutomationRunStatus.Failed), result.Status);
         Assert.DoesNotContain(_world.Automations.Runs, r => r.AutomationId == child.Id);
+    }
+
+    private static AutomationGraph Branches(params (GraphNode Node, string? From)[] nodes) => new(
+        2, [.. nodes.Select(n => n.Node)], [.. nodes.Where(n => n.From is not null).Select(n => new GraphEdge($"e_{n.Node.Id}", n.From!, GraphEdge.Out, n.Node.Id))]);
+
+    private static RunChildCommand Command(Guid child, Guid scene, Guid by) =>
+        new(child, scene, Guid.NewGuid(), new Dictionary<string, JsonElement>(), by, 0, false, TimeSpan.FromMinutes(1));
+
+    [Fact]
+    public async Task A_members_scene_cannot_run_a_child_that_only_admins_may_run()
+    {
+        var child = Add(_world.Admin, AutomationKind.Automation, Graph(Manual(), Node("o", GraphNode.Output, """{"values":{"answer":1}}""")), allowMembers: false);
+        var scene = Add(_world.Member, AutomationKind.Scene, Graph(Manual(), Call(child.Id)));
+
+        var result = await _world.RunChildAsync(Command(child.Id, scene.Id, _world.Member), CancellationToken.None);
+
+        Assert.Equal(nameof(AutomationRunStatus.Failed), result.Status.ToString());
+        Assert.Null(result.RunId);
+        Assert.DoesNotContain(_world.Automations.Runs, r => r.AutomationId == child.Id);
+    }
+
+    [Fact]
+    public async Task A_members_scene_runs_a_child_that_members_may_run()
+    {
+        var child = Add(_world.Admin, AutomationKind.Automation, Graph(Manual(), Node("o", GraphNode.Output, """{"values":{"answer":1}}""")));
+        var scene = Add(_world.Member, AutomationKind.Scene, Graph(Manual(), Call(child.Id)));
+
+        var result = await _world.RunChildAsync(Command(child.Id, scene.Id, _world.Member), CancellationToken.None);
+
+        Assert.Equal(nameof(AutomationRunStatus.Succeeded), result.Status.ToString());
+        Assert.Equal(child.Id, Assert.Single(_world.Automations.Runs, r => r.AutomationId == child.Id).AutomationId);
+    }
+
+    [Fact]
+    public async Task An_author_only_child_is_not_run_by_a_scene_of_someone_else()
+    {
+        var child = Add(_world.Member, AutomationKind.Automation, Graph(Manual(), Node("o", GraphNode.Output, """{"values":{"answer":1}}""")), authorOnly: true);
+        var scene = Add(_world.Admin, AutomationKind.Scene, Graph(Manual(), Call(child.Id)));
+
+        var result = await _world.RunChildAsync(Command(child.Id, scene.Id, _world.Admin), CancellationToken.None);
+
+        Assert.Equal(nameof(AutomationRunStatus.Failed), result.Status.ToString());
+        Assert.DoesNotContain(_world.Automations.Runs, r => r.AutomationId == child.Id);
+    }
+
+    [Fact]
+    public async Task A_scene_cannot_run_a_scene_at_runtime()
+    {
+        var inner = Add(_world.Admin, AutomationKind.Scene, Graph(Manual(), Call(Child().Id)));
+        var outer = Add(_world.Admin, AutomationKind.Scene, Graph(Manual(), Call(inner.Id)));
+
+        var result = await _world.RunChildAsync(Command(inner.Id, outer.Id, _world.Admin), CancellationToken.None);
+
+        Assert.Equal(nameof(AutomationRunStatus.Failed), result.Status.ToString());
+        Assert.Null(result.RunId);
+        Assert.DoesNotContain(_world.Automations.Runs, r => r.AutomationId == inner.Id);
+    }
+
+    [Fact]
+    public async Task An_automation_cannot_be_saved_with_a_call_to_a_scene()
+    {
+        var scene = Add(_world.Admin, AutomationKind.Scene, Graph(Manual(), Call(Child().Id)));
+        var saved = await _world.Saver().Handle(
+            new SaveAutomationCommand(_world.Admin, null, "Household", _world.Home, "Plain", Graph(Manual(), Call(scene.Id)), false, "Automation"),
+            CancellationToken.None);
+        Assert.True(saved.IsFailed);
+    }
+
+    [Fact]
+    public async Task An_event_fires_only_its_own_branch_of_a_scene()
+    {
+        var fromEvent = Child();
+        var fromManual = Child();
+        var scene = Add(_world.Admin, AutomationKind.Scene, Branches(
+            (Node("e", GraphNode.TriggerEvent, JsonSerializer.Serialize(AutomationWorld.Temperature(), FlowDefinition.Json)), null),
+            (Node("t", GraphNode.TriggerManual, """{"scope":"Household"}"""), null),
+            (Call(fromEvent.Id, "ce"), "e"),
+            (Call(fromManual.Id, "cm"), "t")));
+
+        await _world.RunAsync(scene, _world.Signal());
+
+        Assert.Single(_world.Automations.Runs, r => r.AutomationId == fromEvent.Id);
+        Assert.DoesNotContain(_world.Automations.Runs, r => r.AutomationId == fromManual.Id);
+    }
+
+    [Fact]
+    public async Task A_due_schedule_runs_only_its_own_branch_of_a_scene()
+    {
+        var fromSchedule = Child();
+        var fromManual = Child();
+        var scene = Add(_world.Admin, AutomationKind.Scene, Branches(
+            (Node("s", GraphNode.TriggerSchedule, """{"scope":"Household","mode":"daily","time":"08:00"}"""), null),
+            (Node("t", GraphNode.TriggerManual, """{"scope":"Household"}"""), null),
+            (Call(fromSchedule.Id, "cs"), "s"),
+            (Call(fromManual.Id, "cm"), "t")));
+        scene.Reschedule(AutomationSchedules.Zone(null), AutomationWorld.Now.AddDays(-1));
+
+        // The next 08:00 slot (house zone, 07:00 UTC) is due within 15 minutes of it (2.10), so the handler runs just after it.
+        var time = new FixedTime(DateTimeOffset.Parse("2026-12-02T07:05:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var throttle = new AutomationThrottle(_cache, time);
+        var result = await new RunScheduledHandler(
+                _world.Automations, _world.Ceilings, _world.Schedules(time), _world.Runner(throttle, time), throttle, _world, time)
+            .Handle(new RunScheduledCommand(scene.Id), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(_world.Automations.Runs, r => r.AutomationId == fromSchedule.Id);
+        Assert.DoesNotContain(_world.Automations.Runs, r => r.AutomationId == fromManual.Id);
     }
 }
