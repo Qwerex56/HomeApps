@@ -106,12 +106,15 @@ ESP32 nie ma wbudowanego transceivera (dokumentacja TWAI).
 
 - K-CAN w E8x/E9x: **100 kbit/s, low-speed fault-tolerant CAN (ISO 11898-3)**, nie high-speed. Potwierdzone na E87:
   autor z mups.co.zw najpierw ustawił 500 kbit/s (błędy), przy 100 kbit/s czyta; użył MCP2551 i sam pisze, że to zły typ.
-- **Do zapisu: TJA1055T/3** (NXP, fault-tolerant, do 125 kBd, wariant /3 bezpośrednio z mikrokontrolerem 3 V; aktywny
-  produkt). Modułów „na kabelku” prawie nie ma: SOIC-14 na płytce przejściowej + zasilanie 5 V z przetwornicy (decyzja K2).
-- **Do samego słuchania (etap K-1) wystarczy SN65HVD230** (3,3 V, high-speed): różnicowo recesyw FT CAN to ok. −5 V,
-  dominant ok. +2..3 V, więc odbiornik HS je rozróżnia (tak czytał autor z E87). **Nie nadajemy nim na K-CAN**: inne
-  poziomy i terminacja niż FT. To rozumowanie z specyfikacji, nie pomiar: w K-1 najpierw multimetrem/oscyloskopem
-  sprawdzamy napięcia CAN_H/CAN_L przy zapłonie.
+- **Sprostowanie właściciela (2026-12-11): TJA1050 (high-speed) sterował już K-CAN w jego wcześniejszych testach.**
+  Przyjmujemy go jako transceiver główny, także do zapisu. Wyjaśnienie, czemu to działa: odbiornik HS widzi recesyw FT
+  (ok. −5 V różnicowo) jako recesyw, a dominant nadajnika HS (ok. +2 V) moduły FT odbierają jako dominant. Nie jest to
+  zgodne z normą ISO 11898-3 (inna terminacja, gorsza odporność na przerwę jednego przewodu), więc w K-1 i tak mierzymy
+  napięcia CAN_H/CAN_L i liczbę błędów magistrali (TEC/REC z TWAI) przy nadawaniu.
+- **TJA1050 to układ 5 V:** zasilanie 5 V (z USB płytki), wejście TXD przyjmuje 3,3 V z ESP (próg HIGH ok. 2 V, sprawdzić
+  w karcie katalogowej), **wyjście RXD ma 5 V: dzielnik (np. 10k/20k) przed GPIO ESP**, bo ESP32 nie toleruje 5 V.
+- TJA1055T/3 (fault-tolerant, zgodny z normą, 3 V) zostaje jako opcja przy montażu na stałe, jeśli pomiary pokażą błędy.
+  SN65HVD230 (3,3 V, bez dzielnika) to zamiennik TJA1050, gdy będzie pod ręką.
 - **Zdjąć rezystor 120 Ω** z taniego modułu (FT CAN ma terminację rozproszoną w modułach).
 - Wspólna masa auta i płytki obowiązkowo.
 
@@ -234,11 +237,11 @@ i brak powiadomień, tylko `offline`, plus status `parked` wysyłany przed zgaś
 
 | Etap | Co | Gdzie | Zależy od |
 |---|---|---|---|
-| **K-0** | Sprzęt na biurku: 2× SN65HVD230, S3 ↔ C3 przy 100 kbit/s, tryby TWAI (self-test, listen-only, normal), emulator auta na S3 odtwarza log | firmware (K14) | zakupy (K2) |
+| **K-0** | Sprzęt na biurku: 2× TJA1050 (dzielnik na RXD), S3 ↔ C3 przy 100 kbit/s, tryby TWAI (self-test, listen-only, normal), emulator auta na S3 odtwarza log | firmware (K14) | zakupy (K2) |
 | **K-1** | Sniffer listen-only w aucie: pomiar napięć, nagranie, identyfikacja przycisków, stanu, KL15, prędkości; `docs/bmw-e87-kcan.md` | auto + laptop | K-0 |
 | **K-2** | Urządzenie HomeApps tylko do odczytu przez **hotspot** (LG G6, potem iPhone): deskryptor, stan zapłonu i grzania z ręcznych naciśnięć, zdarzenia, automatyzacja na odczyt | firmware + istniejący serwer | K-1 |
 | **K-2s** | Spec `intermittent` (K13) → `/spec-debate` → `/run-feature` w Devices | HomeApps `src/Devices` | równolegle z K-2 |
-| **K-3** | Zapis: TJA1055T/3, whitelista, zgody, pętla zamknięta; najpierw na emulatorze S3, potem w aucie **na postoju z silnikiem** | firmware | K-2, K2 |
+| **K-3** | Zapis: TJA1050, whitelista, zgody, pętla zamknięta; najpierw na emulatorze S3, potem w aucie **na postoju z silnikiem** | firmware | K-2, K2 |
 | **K-4** | Most BLE: transport BLE w komponencie (dzisiejszy stub), tryb połączony przez BLE (K6), aplikacja testowa Android na LG G6 | `firmware/homeapps-device` + aplikacja (K7) | K-3 |
 | **K-5** | Pomiary obu ścieżek (tabela jak E-4): czas od kluczyka do online, opóźnienie `set`, zerwania przez 1 tydzień jazd | docs | K-4 |
 | **K-6** | (opcja) iOS: BLE eksperymentalnie, wnioski | aplikacja | K-5 |
@@ -250,7 +253,7 @@ w firmware tylko sterownik TWAI z ESP-IDF (nowe API `esp_twai_onchip.h` w v6, ID
 
 | Ryzyko | Co robimy |
 |---|---|
-| Zły transceiver uszkadza/zakłóca K-CAN | listen-only do K-3; HS tylko odbiór; TJA1055/3 do zapisu; bez 120 Ω |
+| Zły transceiver uszkadza/zakłóca K-CAN | listen-only do K-3; TJA1050 sprawdzony przez właściciela, ale pomiar napięć i liczników błędów TWAI przed zapisem; bez 120 Ω; TJA1055/3 jako zapas |
 | Wstrzyknięta ramka koliduje z SZM (ta sama ID, inne dane naraz) | wysyłka tylko jednorazowo jak przycisk, nie cyklicznie; pętla zamknięta; bus-off = koniec |
 | Ramki E87 inne niż z listy E90 | sniffing K-1 przed jakimkolwiek zapisem |
 | Licznik/suma kontrolna w ramce przycisku | odtwarzamy dokładnie nagrany ciąg; jeśli licznik zależy od SZM, rozpracowanie w K-1 albo etap staje (K-3 bez gwarancji) |
@@ -274,7 +277,7 @@ decyzja, czy widok ruchu to dodatek HomeMix, czy część Devices.
 | # | Pytanie | Opcje | Rekomendacja |
 |---|---|---|---|
 | K1 | Płytka w aucie | a) **C3 SuperMini**, S3 jako emulator auta; b) S3 w aucie | **a** |
-| K2 | Transceiver | a) **SN65HVD230 do K-0/K-1 (tylko odbiór) + TJA1055T/3 do zapisu**; b) tylko TJA1055T/3 od początku; c) gotowy moduł „K-CAN” jeśli znajdziesz | **a** (HVD230 tani i pewnie już masz; TJA1055 trzeba kupić i przylutować na SOIC) |
+| K2 ✅ | Transceiver | **TJA1050** do odczytu i zapisu (właściciel sprawdził w aucie, 2026-12-11); dzielnik na RXD, bez 120 Ω; TJA1055T/3 tylko jako zapas | rozstrzygnięte |
 | K3 | Zasilanie | a) **ładowarka USB w gnieździe 12 V (KL15/R)** na test; b) przetwornica na stałe od razu | **a**, b przy montażu na stałe |
 | K4 | Twoje auto | Rok, silnik, czy grzanie foteli fabryczne (opcja 494) z przyciskami w konsoli, czy jest pamięć fotela, radio z Quadlockiem? | odpowiedź potrzebna przed K-1 |
 | K5 | Narzędzie do analizy | a) **GVRET + SavvyCAN** przez USB; b) własny CSV + skrypt | **a** |
