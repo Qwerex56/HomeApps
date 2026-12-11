@@ -413,6 +413,10 @@ na SuperMini; weź ustawienia z power laba (szyfrowanie NVS wyłączone) albo z 
 - ESP32-C3 SuperMini (albo inne ESP32-S3/C3/C6), DHT11 (moduł 3-pinowy albo goły czujnik 4-pinowy).
 - Połączenie: DHT11 VCC → 3V3, GND → GND, DATA → **GPIO4**. Goły czujnik potrzebuje rezystora **4,7–10 kΩ** między
   DATA a 3V3; moduły na płytce zwykle go mają.
+- **3,3 V bywa za mało** (sprawdzone 2026-12-11 na module DHT11 z SuperMini: przy 3V3 każdy odczyt kończył się
+  `Timeout at phase 'B'`, przy 5V działa). Przy zasilaniu z 5V uważaj: moduł z rezystorem podciągającym do VCC wystawia
+  na DATA 5 V, a GPIO ESP32-C3 nie są odporne na 5 V. Zmierz DATA w spoczynku; jeśli jest ok. 5 V, usuń rezystor z
+  modułu i daj 10 kΩ z DATA do 3V3 (albo dzielnik / konwerter poziomów).
 - Na C3 omijaj GPIO2, GPIO8, GPIO9 (piny strappingowe, wpływają na bootowanie) oraz GPIO18/19 (USB) **[wniosek z
   dokumentacji Espressif, nie z repo]**.
 
