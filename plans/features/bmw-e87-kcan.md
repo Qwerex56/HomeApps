@@ -30,7 +30,7 @@ zwykły tryb: etap = własna gałąź + PR do właściciela, nigdy merge samemu.
 
 1. **Test całego systemu na prawdziwym, ruchomym urządzeniu:** parowanie, deskryptor, capabilities, MCP, JARVIS,
    potwierdzenia, zdarzenia, automatyzacje, urządzenie, które regularnie znika (auto zgaszone).
-2. **Pierwsza funkcja:** „Jarvis, włącz grzanie fotela (kierowcy, poziom 3)” → fotel grzeje, stan wraca do aplikacji.
+2. **Pierwsza funkcja (v2, patrz 1a): odczyt obrotów + automatyzacja > 3500.** Druga: „Jarvis, włącz grzanie fotela (kierowcy, poziom 3)” → fotel grzeje, stan wraca do aplikacji.
 3. **Porównanie dwóch ścieżek łączności:** (1) most BLE przez telefon, (2) hotspot z telefonu. Opóźnienie komendy,
    czas do „online” po przekręceniu kluczyka, stabilność, wygoda na co dzień (Android LG G6 vs iPhone 13 mini).
 4. **Bezpieczne podejście do magistrali:** najpierw tylko słuchanie, zapis wyłącznie whitelisty i za jawną zgodą.
@@ -55,8 +55,8 @@ do ok. 2500 i porównanie z obrotomierzem.
 **Ile wysyłać na serwer.** Ramka przychodzi wiele razy na sekundę, a link pozwala na 120 ramek/min. Urządzenie:
 - liczy obroty z każdej `0x0AA` (filtr akceptacji TWAI tylko na `0x0AA` i `0x130`, reszta nie budzi CPU),
 - wysyła sensor `rpm` jako `state` najwyżej raz na 2 s i tylko przy zmianie o ≥ 100 obr/min (podgląd w aplikacji, JARVIS),
-- wysyła **zdarzenie `rpm_high` `{rpm, max}`** raz, gdy obroty przekroczą próg, i uzbraja się ponownie dopiero po spadku
-  o 300 obr/min poniżej progu (histereza), z `max` = szczyt z poprzedniego okresu powyżej progu w następnym zdarzeniu `rpm_normal`.
+- wysyła **zdarzenie `rpm_high` `{rpm}`** raz, gdy obroty przekroczą próg; uzbraja się ponownie dopiero po spadku
+  300 obr/min poniżej progu (histereza) i wtedy wysyła `rpm_normal` `{max, seconds}` (szczyt i czas powyżej progu).
 
 **Dlaczego próg także w urządzeniu.** Wyzwalacz automatyzacji porównuje wartość z poprzednią (`changed`, `roseTo`, `fellTo`,
 `FlowDefinition.Edge`), ale nie ma „przekroczenia progu”. Sam sensor `rpm` + warunek `> 3500` uruchamiałby automatyzację
