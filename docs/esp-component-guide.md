@@ -467,7 +467,9 @@ project(dht11_station)
 Jeśli komponent dodałeś w VS Code (rozszerzenie ESP-IDF), wskazując folder `homeapps-device` przy tworzeniu projektu,
 pomiń linię `EXTRA_COMPONENT_DIRS` powyżej: rozszerzenie już to załatwiło. Sprawdź tylko, czy wpisało ścieżkę do folderu
 w repo HomeApps (`EXTRA_COMPONENT_DIRS` w głównym `CMakeLists.txt`), czy skopiowało folder do `components/` projektu.
-W drugim przypadku poprawki komponentu z repo nie trafią do projektu same, trzeba kopiować ponownie. Nazwa komponentu to
+Kopia w `components/` to zalecany sposób (decyzja właściciela 2026-12-11): projekt urządzenia nie zależy od plików
+repo, a komponent aktualizuje się świadomie, podmieniając folder albo, w przyszłości, z ESP Component Registry
+(`idf.py add-dependency` / `idf.py update-dependencies`). Nazwa komponentu to
 nazwa folderu, więc w `REQUIRES` zostaje `homeapps-device`.
 
 `main/CMakeLists.txt`:
