@@ -1,6 +1,6 @@
 # BMW E87: urządzenie K-CAN, JARVIS włącza grzanie foteli
 
-Status: **szkic planu (2026-12-11), bez kodu.** Decyzje K1–K14 na końcu czekają na właściciela.
+Status: **szkic planu (2026-12-11, v2: start od obrotów), bez kodu.** Decyzje K1–K16 na końcu czekają na właściciela.
 Wątek: „Zaplanować sterowanie K-CAN BMW E87”. Przegląd master: 6b9e61e (3.2.0, 2026-12-10).
 
 ## 0. Skąd startujemy
@@ -37,6 +37,40 @@ zwykły tryb: etap = własna gałąź + PR do właściciela, nigdy merge samemu.
 
 **Poza zakresem:** zdalne grzanie przy zgaszonym aucie (patrz 3.3), cokolwiek na PT-CAN/F-CAN/D-CAN, zamki, szyby,
 immobilizer/CAS, kodowanie modułów. To wszystko zostaje na horyzont (sekcja 9) albo nigdy.
+
+## 1a. Pierwsza funkcja: obroty silnika (zmiana właściciela, 2026-12-11)
+
+Właściciel zmienił start: **najpierw tylko odczyt obrotów i zdarzenie na serwer, a na serwerze automatyzacja „obroty > 3500”.**
+Grzanie foteli (zapis na magistralę) przesuwa się na etap K-3. Plusy: pierwszy etap w ogóle nie nadaje na K-CAN
+(listen-only), a i tak testuje całą drogę: urządzenie → Devices → szyna zdarzeń → automatyzacja → akcja.
+
+**Auto:** E87 LCI 2007, silnik N47 (diesel, bieg jałowy ok. 800 obr/min).
+
+**Ramka obrotów (do potwierdzenia w aucie):** `0x0AA` na K-CAN, 8 bajtów, obroty = `(bajt5 << 8 | bajt4) / 4`.
+Źródła: emulacja obrotomierza E90 na K-CAN 100 kbit/s (gist jakka351) i lista E87/E90 K-CAN (llilakoblock, „Engine RPM
+and throttle position”). Przykładowa ramka `5F 59 FF 00 34 0D 80 99` daje `0x0D34 / 4 = 845` obr/min, czyli bieg jałowy.
+Częstotliwość ramki nieznana (zmierzymy; zwykle dziesiątki ms). Potwierdzenie w K-1: jałowy ok. 800, przegazówka na postoju
+do ok. 2500 i porównanie z obrotomierzem.
+
+**Ile wysyłać na serwer.** Ramka przychodzi wiele razy na sekundę, a link pozwala na 120 ramek/min. Urządzenie:
+- liczy obroty z każdej `0x0AA` (filtr akceptacji TWAI tylko na `0x0AA` i `0x130`, reszta nie budzi CPU),
+- wysyła sensor `rpm` jako `state` najwyżej raz na 2 s i tylko przy zmianie o ≥ 100 obr/min (podgląd w aplikacji, JARVIS),
+- wysyła **zdarzenie `rpm_high` `{rpm, max}`** raz, gdy obroty przekroczą próg, i uzbraja się ponownie dopiero po spadku
+  o 300 obr/min poniżej progu (histereza), z `max` = szczyt z poprzedniego okresu powyżej progu w następnym zdarzeniu `rpm_normal`.
+
+**Dlaczego próg także w urządzeniu.** Wyzwalacz automatyzacji porównuje wartość z poprzednią (`changed`, `roseTo`, `fellTo`,
+`FlowDefinition.Edge`), ale nie ma „przekroczenia progu”. Sam sensor `rpm` + warunek `> 3500` uruchamiałby automatyzację
+przy każdej zmianie powyżej 3500 (kilka razy na sekundę jazdy w wysokich obrotach). Dlatego urządzenie zgłasza
+przekroczenie raz, a automatyzacja ma swój warunek `rpm > 3500` (próg w urządzeniu to control `rpm_threshold`,
+domyślnie 3500, zmienialny z aplikacji). Decyzja K15.
+
+**Co robi automatyzacja (K16):** np. powiadomienie „Wysokie obroty: 3720” albo wiadomość w czacie domu. Akcja jest
+dowolna; test dotyczy drogi zdarzenia.
+
+**Sprzęt tego etapu (K2):** C3 SuperMini + **SN65HVD230** na wbudowanym TWAI (2 piny, 3,3 V, bez dzielnika, bez
+dodatkowej biblioteki; zdjąć 120 Ω). MCP2515 działa też, ale to osobny kontroler na SPI (4 piny + INT), moduł zwykle 5 V
+z TJA1050 (wymaga dopasowania poziomów SPI), a ESP-IDF nie ma do niego oficjalnego sterownika, czyli nowa zależność.
+Zostaje jako zapas.
 
 ## 2. Architektura
 
@@ -237,11 +271,11 @@ i brak powiadomień, tylko `offline`, plus status `parked` wysyłany przed zgaś
 
 | Etap | Co | Gdzie | Zależy od |
 |---|---|---|---|
-| **K-0** | Sprzęt na biurku: 2× TJA1050 (dzielnik na RXD), S3 ↔ C3 przy 100 kbit/s, tryby TWAI (self-test, listen-only, normal), emulator auta na S3 odtwarza log | firmware (K14) | zakupy (K2) |
-| **K-1** | Sniffer listen-only w aucie: pomiar napięć, nagranie, identyfikacja przycisków, stanu, KL15, prędkości; `docs/bmw-e87-kcan.md` | auto + laptop | K-0 |
-| **K-2** | Urządzenie HomeApps tylko do odczytu przez **hotspot** (LG G6, potem iPhone): deskryptor, stan zapłonu i grzania z ręcznych naciśnięć, zdarzenia, automatyzacja na odczyt | firmware + istniejący serwer | K-1 |
+| **K-0** | Sprzęt na biurku: 2× SN65HVD230, S3 ↔ C3 przy 100 kbit/s; S3 odtwarza `0x0AA` z rosnącymi obrotami i `0x130`; C3 liczy obroty, histereza, limity wysyłki | firmware (K14) | brak (masz płytki) |
+| **K-1** | Listen-only w aucie: napięcia CAN_H/CAN_L, nagranie, potwierdzenie `0x0AA` (wzór, częstotliwość) i `0x130`; przy okazji nagranie przycisków foteli na później; `docs/bmw-e87-kcan.md` | auto + laptop | K-0 |
+| **K-2** | **Pierwsza funkcja:** urządzenie przez **hotspot** (LG G6, potem iPhone): deskryptor (`rpm`, `ignition`, `rpm_high`/`rpm_normal`, `rpm_threshold`), automatyzacja „rpm_high i rpm > 3500 → powiadomienie” | firmware + istniejący serwer | K-1 |
 | **K-2s** | Spec `intermittent` (K13) → `/spec-debate` → `/run-feature` w Devices | HomeApps `src/Devices` | równolegle z K-2 |
-| **K-3** | Zapis: TJA1050, whitelista, zgody, pętla zamknięta; najpierw na emulatorze S3, potem w aucie **na postoju z silnikiem** | firmware | K-2, K2 |
+| **K-3** | Grzanie foteli, czyli zapis: identyfikacja przycisków (K-1), whitelista, zgody, pętla zamknięta; najpierw na emulatorze S3, potem w aucie **na postoju z silnikiem** | firmware | K-2 |
 | **K-4** | Most BLE: transport BLE w komponencie (dzisiejszy stub), tryb połączony przez BLE (K6), aplikacja testowa Android na LG G6 | `firmware/homeapps-device` + aplikacja (K7) | K-3 |
 | **K-5** | Pomiary obu ścieżek (tabela jak E-4): czas od kluczyka do online, opóźnienie `set`, zerwania przez 1 tydzień jazd | docs | K-4 |
 | **K-6** | (opcja) iOS: BLE eksperymentalnie, wnioski | aplikacja | K-5 |
@@ -276,10 +310,10 @@ decyzja, czy widok ruchu to dodatek HomeMix, czy część Devices.
 
 | # | Pytanie | Opcje | Rekomendacja |
 |---|---|---|---|
-| K1 | Płytka w aucie | a) **C3 SuperMini**, S3 jako emulator auta; b) S3 w aucie | **a** |
-| K2 ✅ | Transceiver | **TJA1050** do odczytu i zapisu (właściciel sprawdził w aucie, 2026-12-11); dzielnik na RXD, bez 120 Ω; TJA1055T/3 tylko jako zapas | rozstrzygnięte |
+| K1 ✅ | Płytka w aucie | **C3 SuperMini** (właściciel, 2026-12-11); S3 jako emulator auta na biurku | rozstrzygnięte |
+| K2 | Transceiver (właściciel: MCP2515 albo SN65HVD230; TJA1050 sprawdzony u Ciebie w aucie) | a) **SN65HVD230 + wbudowany TWAI**; b) moduł MCP2515 (SPI, z TJA1050) | **a**: 2 piny, 3,3 V, listen-only sprzętowo, bez nowej biblioteki |
 | K3 | Zasilanie | a) **ładowarka USB w gnieździe 12 V (KL15/R)** na test; b) przetwornica na stałe od razu | **a**, b przy montażu na stałe |
-| K4 | Twoje auto | Rok, silnik, czy grzanie foteli fabryczne (opcja 494) z przyciskami w konsoli, czy jest pamięć fotela, radio z Quadlockiem? | odpowiedź potrzebna przed K-1 |
+| K4 | Twoje auto | ✅ E87 LCI 2007, N47. Zostaje do K-3: grzanie foteli fabryczne z przyciskami w konsoli? pamięć fotela? radio z Quadlockiem (miejsce wpięcia)? | Quadlock potrzebny już w K-1 |
 | K5 | Narzędzie do analizy | a) **GVRET + SavvyCAN** przez USB; b) własny CSV + skrypt | **a** |
 | K6 | BLE: tryb połączony (WS przez tunel) dla zasilanych urządzeń | a) **tak, rozszerzyć `ble-bridge.md`**; b) tylko report jak w specu | **a** (komenda od razu, bez handshake co raport) |
 | K7 | Aplikacja testowa Android | a) **Kotlin, minimalna** (BLE + TCP, ~1 ekran); b) .NET Android/Avalonia na rdzeniu z planu desktopu (R1); c) MAUI | **a** na test (najmniej ryzyka z BLE na Android 8/9), b gdy rdzeń R-1 będzie gotowy |
@@ -291,7 +325,13 @@ decyzja, czy widok ruchu to dodatek HomeMix, czy część Devices.
 | K13 | Urządzenie „intermittent” bez alarmu ciszy | a) **flaga w deskryptorze + spec**; b) żyć z powiadomieniami; c) wyciszyć powiadomienia ręcznie | **a** |
 | K14 | Gdzie kod firmware auta | a) **`firmware/examples/bmw-e87-kcan` w HomeApps** (jak inne przykłady); b) osobne repo `HomeApps.Car`; c) piszesz sam logikę (D7), ja daję komponent + emulator | **a** na test, horyzont sniffera wtedy osobno |
 
+| K15 | Gdzie próg obrotów | a) **urządzenie zgłasza przekroczenie raz (`rpm_threshold` z aplikacji, histereza 300), automatyzacja ma warunek > 3500**; b) tylko sensor `rpm`, cały próg w automatyzacji (wiele uruchomień); c) nowy wyzwalacz „przekroczenie progu” w automatyzacjach (zmiana serwera, spec) | **a** teraz, c jako mała poprawka AU później |
+| K16 | Co robi automatyzacja przy > 3500 | powiadomienie / wiadomość w czacie / zapis zdarzenia / coś innego | powiadomienie |
+
 ## Źródła
+
+- `0x0AA` obroty na K-CAN 100 kbit/s, wzór `/4` z bajtów 4–5: https://gist.github.com/jakka351/4c8b7daee9bb17f03a04137743e27c45
+- Lista ramek K-CAN E87/E90 (0x0AA, 0x130, 0x1A6, 0x1B4): https://github.com/llilakoblock/bmw-e87-e90-can-bt
 
 - K-CAN E87, 100 kbit/s, Quadlock, OBD milczy, HS vs FT, listen-only: https://mups.co.zw/blog/esp32-can-bus-bmw/
 - Lista ID K-CAN E90 (0x1E7/0x1E8 SZM, 0x130 CAS, 0x1A0, 0x23C/0x23F): https://gist.github.com/MorGuux/1f93228d5dde65fc7f81d78ddf405f99
