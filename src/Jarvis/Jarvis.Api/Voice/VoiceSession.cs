@@ -4,6 +4,8 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using HomeApps.BuildingBlocks.Domain.Errors;
 using Jarvis.Application.Abstractions;
+using Jarvis.Application.Common;
+using Jarvis.Application.Conversations.SendMessage;
 using Jarvis.Application.Voice;
 using Jarvis.Application.Voice.VoiceTurn;
 using MediatR;
@@ -35,6 +37,7 @@ internal sealed partial class VoiceSession(
     private Guid? _householdId;
     private Guid? _speaker;
     private DateTimeOffset _speakerUntil;
+    private readonly List<ContextLine> _speakerContext = [];
     private IReadOnlyList<Guid> _pending = [];
     private bool _recording;
     private CancellationTokenSource? _turn;
@@ -200,8 +203,13 @@ internal sealed partial class VoiceSession(
             var sender = scope.ServiceProvider.GetRequiredService<ISender>();
             var time = scope.ServiceProvider.GetRequiredService<TimeProvider>();
             var speaker = time.GetUtcNow() < _speakerUntil ? _speaker : null;
+            if (speaker is null)
+            {
+                _speakerContext.Clear();
+            }
+
             var result = await sender.Send(new VoiceTurnCommand(
-                userId, _conversationId, satellite ?? _householdId, audio, SampleRate, _pending, text, satellite is not null, speaker), cancellationToken);
+                userId, _conversationId, satellite ?? _householdId, audio, SampleRate, _pending, text, satellite is not null, speaker, [.. _speakerContext]), cancellationToken);
             if (result.IsFailed)
             {
                 var error = result.Errors.OfType<AppError>().FirstOrDefault();
@@ -212,8 +220,23 @@ internal sealed partial class VoiceSession(
             var turn = result.Value;
             _conversationId = turn.ConversationId;
             _pending = turn.Pending;
+            if (turn.Speaker != speaker)
+            {
+                _speakerContext.Clear();
+            }
+
             _speaker = turn.Speaker;
             _speakerUntil = time.GetUtcNow().AddMinutes(options.PersonMinutes);
+            if (turn.Speaker is not null && turn.Answer is { } said)
+            {
+                // The transcript has the PIN masked, so it never reaches the model through the context either.
+                _speakerContext.Add(new ContextLine("Ty", turn.Transcript, time.GetUtcNow()));
+                _speakerContext.Add(new ContextLine("JARVIS", said.Text, said.SentAt));
+                if (_speakerContext.Count > SendMessageCommand.History)
+                {
+                    _speakerContext.RemoveRange(0, _speakerContext.Count - SendMessageCommand.History);
+                }
+            }
             await SendAsync(new { type = "transcript", text = turn.Transcript }, cancellationToken);
             if (turn.Answer is { } answer)
             {

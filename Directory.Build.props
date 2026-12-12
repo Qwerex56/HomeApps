@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>3.2.1</Version>
+    <Version>3.2.2</Version>
     <!-- The kit is also packed for plugins outside this repository (scripts/pack.sh, docs/plugins.md). -->
     <Authors>HomeApps</Authors>
     <IsPackable>false</IsPackable>
