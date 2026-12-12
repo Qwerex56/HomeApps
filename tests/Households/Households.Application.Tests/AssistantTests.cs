@@ -104,6 +104,33 @@ public sealed class AssistantTests
     }
 
     [Fact]
+    public async Task ASatelliteListsOnlyItsOwnHouseholdWithTheAssistantsRole()
+    {
+        using var w = new World();
+        var f = await w.Family();
+        await w.Send(Change(f.Id, level: AssistantAccessLevel.Member));
+        await w.Family("Inny");
+        w.SignInAs(Guid.NewGuid());
+        w.CurrentUser.SatelliteHouseholdId = f.Id;
+
+        var mine = Assert.Single((await w.Send(new GetMyHouseholdsQuery())).Value);
+
+        Assert.Equal((f.Id, HouseholdRole.Member, (int?)null), (mine.Id, mine.MyRole, mine.MemberCount));
+    }
+
+    [Fact]
+    public async Task ASatelliteListsNothingWhenTheAssistantIsOff()
+    {
+        using var w = new World();
+        var f = await w.Family();
+        await w.Send(Change(f.Id, enabled: false));
+        w.SignInAs(Guid.NewGuid());
+        w.CurrentUser.SatelliteHouseholdId = f.Id;
+
+        Assert.Empty((await w.Send(new GetMyHouseholdsQuery())).Value);
+    }
+
+    [Fact]
     public async Task APersonIsNotTheAssistant()
     {
         using var w = new World();
