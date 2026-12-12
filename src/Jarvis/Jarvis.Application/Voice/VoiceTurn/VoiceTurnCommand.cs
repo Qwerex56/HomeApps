@@ -1,4 +1,5 @@
 using HomeApps.BuildingBlocks.Application.Messaging;
+using Jarvis.Application.Common;
 
 namespace Jarvis.Application.Voice.VoiceTurn;
 
@@ -14,6 +15,10 @@ namespace Jarvis.Application.Voice.VoiceTurn;
 /// the device, and "tu Adrian, PIN 1234" makes the turn this person's (jarvis-satellites.md S4).
 /// </param>
 /// <param name="Speaker">The person the satellite's last turns were for, while their few minutes last (S4).</param>
+/// <param name="SpeakerContext">
+/// That person's last exchanges on this satellite, kept only by the voice session (never in the satellite's
+/// conversation), so their follow-ups keep their context.
+/// </param>
 public sealed record VoiceTurnCommand(
     Guid UserId,
     Guid? ConversationId,
@@ -23,4 +28,5 @@ public sealed record VoiceTurnCommand(
     IReadOnlyList<Guid> Pending,
     string? Text = null,
     bool Satellite = false,
-    Guid? Speaker = null) : ICommand<VoiceTurnView>;
+    Guid? Speaker = null,
+    IReadOnlyList<ContextLine>? SpeakerContext = null) : ICommand<VoiceTurnView>;

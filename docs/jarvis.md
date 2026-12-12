@@ -148,7 +148,8 @@ agent and text to speech all happen on the server. Plan: `plans/features/jarvis-
   `POST /internal/devices/speaker` whose PIN it is. The turn then runs as that person (their permissions, their runs,
   `reference` `device/<id>`) and is not kept in the satellite's conversation; the transcript comes back with the PIN
   masked, and the PIN never reaches the model. The next turns stay the person's for `Jarvis:Voice:PersonMinutes` (3)
-  from their last one; "tu Adrian, PIN 1234" alone gets "Słucham, Adrian." with `awaiting`. A wrong PIN gets "Nie
+  from their last one, and the voice session (memory only) sends their last exchanges (20 messages, PIN masked) as
+  context with each of them; "tu Adrian, PIN 1234" alone gets "Słucham, Adrian." with `awaiting`. A wrong PIN gets "Nie
   rozpoznaję tego PIN-u."; five in a row lock the satellite for 15 minutes; a PIN two people share asks for the name.
   `Jarvis:HouseholdsUrl` (default `http://households:8080`). Voice recognition has only its place in the flow
   (`IVoicePrints`, nobody recognised).

@@ -139,6 +139,22 @@ public sealed class SatelliteVoiceTests(JarvisFactory factory)
     }
 
     [Fact]
+    public async Task The_persons_follow_ups_carry_their_earlier_turns_without_the_PIN()
+    {
+        factory.Speakers.Pins["5902"] = (_adrian, "Adrian");
+        factory.Brain.Script = _ => Task.FromResult("Na stacji jest 24 stopnie.");
+        using var socket = await ConnectAsync();
+
+        await SayAsync(socket, "tu Adrian, PIN 5902, ile jest stopni na stacji?");
+        await SayAsync(socket, "a wilgotność?");
+
+        Assert.Contains("ile jest stopni na stacji?", factory.Brain.LastPrompt, StringComparison.Ordinal);
+        Assert.Contains("Na stacji jest 24 stopnie.", factory.Brain.LastPrompt, StringComparison.Ordinal);
+        Assert.Contains("a wilgotność?", factory.Brain.LastPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("5902", factory.Brain.LastPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_wrong_PIN_gets_no_answer_from_the_model()
     {
         using var socket = await ConnectAsync();

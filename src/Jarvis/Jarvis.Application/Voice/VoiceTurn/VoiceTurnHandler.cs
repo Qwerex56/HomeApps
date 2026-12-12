@@ -117,7 +117,7 @@ internal sealed class VoiceTurnHandler(
         }
 
         var answer = await agent.RunAsync(
-            new AskCommand(speaker, request, household, Prompts.VoiceChannel, $"device/{command.UserId}", [], Satellite: true, AnonymousSatellite: false), null, cancellationToken);
+            new AskCommand(speaker, request, household, Prompts.VoiceChannel, $"device/{command.UserId}", command.Speaker == speaker ? command.SpeakerContext ?? [] : [], Satellite: true, AnonymousSatellite: false), null, cancellationToken);
         return Said(command, transcript, answer.Text, answer.Actions, speaker, answer.Model, answer.FallbackNote);
     }
 

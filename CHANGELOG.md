@@ -10,6 +10,9 @@ Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`
   Devices offered it no device tools (JARVIS on a satellite could not read a weather station) and JARVIS answered that
   there was no household. A satellite now gets its own household with the assistant's role, and nothing when the
   assistant is off or the household is archived.
+- **A person's follow-ups on a satellite keep their context:** after "tu Adrian, PIN …" every turn went to the model
+  alone. The voice session now keeps that person's last exchanges (20 messages, PIN masked, in memory only, gone with
+  the person's few minutes or the session) and sends them with the next turn.
 
 ## 3.2.1
 
