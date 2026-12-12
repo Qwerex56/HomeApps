@@ -157,7 +157,7 @@ public sealed class ModelLinkTests(JarvisFactory factory)
 
         var parts = await heard.WaitAsync(TimeSpan.FromSeconds(15));
         Assert.Equal(2, parts.Count);
-        Assert.Equal("Cześć", JsonDocument.Parse(parts[0]).RootElement.GetProperty("choices")[0].GetProperty("delta").GetProperty("content").GetString());
+        Assert.Equal("Cześć", JsonElement.Parse(parts[0]).GetProperty("choices")[0].GetProperty("delta").GetProperty("content").GetString());
         Assert.Equal("[DONE]", parts[1]);
     }
 
@@ -258,7 +258,7 @@ public sealed class ModelLinkTests(JarvisFactory factory)
         await SendAsync(socket, new { type = "done", requestId = id });
 
         var parts = await heard.WaitAsync(TimeSpan.FromSeconds(15));
-        var call = JsonDocument.Parse(parts[0]).RootElement.GetProperty("choices")[0].GetProperty("delta").GetProperty("tool_calls")[0];
+        var call = JsonElement.Parse(parts[0]).GetProperty("choices")[0].GetProperty("delta").GetProperty("tool_calls")[0];
         Assert.Equal("lights_on", call.GetProperty("function").GetProperty("name").GetString());
     }
 
@@ -296,8 +296,8 @@ public sealed class ModelLinkTests(JarvisFactory factory)
 
         var firstParts = await first.WaitAsync(TimeSpan.FromSeconds(15));
         var secondParts = await second.WaitAsync(TimeSpan.FromSeconds(15));
-        Assert.Equal("A", JsonDocument.Parse(firstParts[0]).RootElement.GetProperty("choices")[0].GetProperty("delta").GetProperty("content").GetString());
-        Assert.Equal("B", JsonDocument.Parse(secondParts[0]).RootElement.GetProperty("choices")[0].GetProperty("delta").GetProperty("content").GetString());
+        Assert.Equal("A", JsonElement.Parse(firstParts[0]).GetProperty("choices")[0].GetProperty("delta").GetProperty("content").GetString());
+        Assert.Equal("B", JsonElement.Parse(secondParts[0]).GetProperty("choices")[0].GetProperty("delta").GetProperty("content").GetString());
         Assert.Equal("[DONE]", firstParts[^1]);
         Assert.Equal("[DONE]", secondParts[^1]);
     }

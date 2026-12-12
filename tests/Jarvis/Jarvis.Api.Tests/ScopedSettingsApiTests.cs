@@ -50,7 +50,7 @@ public sealed class ScopedSettingsApiTests(JarvisFactory factory)
         Assert.DoesNotContain("secret", text, StringComparison.Ordinal);
         Assert.Contains("\"apiKeySet\":true", text, StringComparison.Ordinal);
 
-        var seen = JsonDocument.Parse(await As(_member).GetStringAsync(HomeUrl)).RootElement;
+        var seen = JsonElement.Parse(await As(_member).GetStringAsync(HomeUrl));
         Assert.Equal("Household", seen.GetProperty("effectiveMode").GetString());
         Assert.Equal("m", seen.GetProperty("effectiveModel").GetString());
         Assert.Null(seen.GetProperty("baseUrl").GetString());
@@ -139,12 +139,12 @@ public sealed class ScopedSettingsApiTests(JarvisFactory factory)
 
         var approved = await As(_member).PostAsJsonAsync($"/jarvis/api/v1/account/llm-settings/desktop-consents/{_home}", new { approve = true });
         Assert.Contains("\"status\":\"Approved\"", await approved.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-        var effective = JsonDocument.Parse(await As(_member).GetStringAsync(HomeUrl)).RootElement;
+        var effective = JsonElement.Parse(await As(_member).GetStringAsync(HomeUrl));
         Assert.Equal("HouseholdDesktop", effective.GetProperty("effectiveMode").GetString());
 
         Assert.Equal(HttpStatusCode.NoContent, (await As(_member).DeleteAsync($"/jarvis/api/v1/account/llm-settings/desktop-consents/{_home}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await As(_member).DeleteAsync($"/jarvis/api/v1/account/llm-settings/desktop-consents/{_home}")).StatusCode);
-        var after = JsonDocument.Parse(await As(_member).GetStringAsync(HomeUrl)).RootElement;
+        var after = JsonElement.Parse(await As(_member).GetStringAsync(HomeUrl));
         Assert.Equal("Server", after.GetProperty("effectiveMode").GetString());
     }
 
@@ -216,10 +216,10 @@ public sealed class ScopedSettingsApiTests(JarvisFactory factory)
         Seed();
         await As(_owner).PutAsJsonAsync(HomeUrl, new { mode = "MemberDesktop", desktopUserId = _member });
 
-        var pending = JsonDocument.Parse(await (await As(_owner).PostAsync(HomeUrl + "/test", null)).Content.ReadAsStringAsync()).RootElement;
-        var view = JsonDocument.Parse(await As(_owner).GetStringAsync(HomeUrl)).RootElement;
+        var pending = JsonElement.Parse(await (await As(_owner).PostAsync(HomeUrl + "/test", null)).Content.ReadAsStringAsync());
+        var view = JsonElement.Parse(await As(_owner).GetStringAsync(HomeUrl));
         await As(_member).PostAsJsonAsync($"/jarvis/api/v1/account/llm-settings/desktop-consents/{_home}", new { approve = false });
-        var declined = JsonDocument.Parse(await (await As(_owner).PostAsync(HomeUrl + "/test", null)).Content.ReadAsStringAsync()).RootElement;
+        var declined = JsonElement.Parse(await (await As(_owner).PostAsync(HomeUrl + "/test", null)).Content.ReadAsStringAsync());
 
         Assert.False(pending.GetProperty("ok").GetBoolean());
         Assert.Equal("consent required", pending.GetProperty("error").GetString());
@@ -235,7 +235,7 @@ public sealed class ScopedSettingsApiTests(JarvisFactory factory)
         const string Admin = "/jarvis/api/v1/admin/llm-settings";
 
         var bad = await owner.PutAsJsonAsync(Admin, new { allowScopedModels = false, baseUrl = "not a url", model = "m" });
-        var now = JsonDocument.Parse(await owner.GetStringAsync(Admin)).RootElement;
+        var now = JsonElement.Parse(await owner.GetStringAsync(Admin));
 
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
         Assert.True(now.GetProperty("allowScopedModels").GetBoolean());
@@ -269,9 +269,9 @@ public sealed class ScopedSettingsApiTests(JarvisFactory factory)
         const string Admin = "/jarvis/api/v1/admin/llm-settings";
         try
         {
-            var before = JsonDocument.Parse(await owner.GetStringAsync(Admin)).RootElement;
+            var before = JsonElement.Parse(await owner.GetStringAsync(Admin));
             await owner.PutAsJsonAsync(Admin, new { allowScopedModels = false });
-            var after = JsonDocument.Parse(await owner.GetStringAsync(Admin)).RootElement;
+            var after = JsonElement.Parse(await owner.GetStringAsync(Admin));
 
             Assert.Equal(before.GetProperty("baseUrl").GetString(), after.GetProperty("baseUrl").GetString());
             Assert.Equal(before.GetProperty("model").GetString(), after.GetProperty("model").GetString());

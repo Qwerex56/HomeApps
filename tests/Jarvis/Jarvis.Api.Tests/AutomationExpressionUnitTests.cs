@@ -418,7 +418,7 @@ public sealed class AutomationExpressionUnitTests : IDisposable
         Assert.Equal(sent ? AutomationRunStatus.Succeeded : AutomationRunStatus.Failed, Assert.Single(_world.Automations.Runs).Status);
         if (sent)
         {
-            Assert.Equal(value, JsonDocument.Parse(Assert.Single(_world.Webhooks.Posted).Body).RootElement.GetProperty("content").GetString());
+            Assert.Equal(value, JsonElement.Parse(Assert.Single(_world.Webhooks.Posted).Body).GetProperty("content").GetString());
         }
         else
         {
