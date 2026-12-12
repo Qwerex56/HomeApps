@@ -1,6 +1,6 @@
 {
   "name": "@home-apps/plugin-sdk",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "description": "Types and helpers for HomeApps plugin UIs (docs/plugins.md)",
   "private": true,
   "type": "module",
