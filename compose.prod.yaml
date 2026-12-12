@@ -263,7 +263,6 @@ services:
       Jarvis__OpenAi__ApiKey: ${JARVIS_MODEL_API_KEY:-}
       # His ears and voice (docs/jarvis.md "Voice"): a speech engine with the OpenAI audio API, e.g. Speaches on the
       # owner's Mac. Empty URL: /jarvis/voice answers 503 and nothing else changes.
-      Jarvis__Voice__Enabled: ${JARVIS_VOICE_URL:+true}
       Jarvis__Voice__SttUrl: ${JARVIS_VOICE_URL:-}
       Jarvis__Voice__TtsUrl: ${JARVIS_VOICE_URL:-}
       # Optional (docs/jarvis.md): Jarvis__DailyBudgetUsd (default 2 USD a day for the home).

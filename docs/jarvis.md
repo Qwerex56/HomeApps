@@ -162,7 +162,7 @@ agent and text to speech all happen on the server. Plan: `plans/features/jarvis-
 - **Engines:** `Jarvis:Voice:SttUrl` and `TtsUrl` speak the OpenAI audio API (`/v1/audio/transcriptions`,
   `/v1/audio/speech`), so Speaches, a whisper server or a cloud service is only a URL (`ApiKey` for a cloud one).
   Defaults: `SttModel` `deepdml/faster-whisper-large-v3-turbo-ct2`, `TtsModel` `speaches-ai/piper-pl_PL-gosia-medium`,
-  `TtsVoice` `gosia`, `Language` `pl`. `Jarvis:Voice:Enabled` false (the default) answers 503.
+  `TtsVoice` `gosia`, `Language` `pl`. `Jarvis:Voice:Enabled` false (the default) with no engine URLs answers 503; both URLs set switch it on.
 
 ### Speaches on the Mac
 

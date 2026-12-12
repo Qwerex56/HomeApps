@@ -9,6 +9,7 @@ public sealed class VoiceOptions
 {
     public const string SectionName = "Jarvis:Voice";
 
+    /// <summary>Also on when both engine URLs are set (compose.prod.yaml sets only the URLs).</summary>
     public bool Enabled { get; set; }
 
     /// <summary>Base URL of the speech-to-text engine, e.g. <c>http://mac.local:8000</c>.</summary>

@@ -17,7 +17,8 @@ public static class DependencyInjection
         services.AddHomeAppsApplication(typeof(DependencyInjection).Assembly);
         services.TryAddSingleton(TimeProvider.System);
         services.AddOptions<AssistantOptions>().BindConfiguration(AssistantOptions.SectionName);
-        services.AddOptions<VoiceOptions>().BindConfiguration(VoiceOptions.SectionName);
+        services.AddOptions<VoiceOptions>().BindConfiguration(VoiceOptions.SectionName)
+            .PostConfigure(voice => voice.Enabled |= voice.SttUrl.Length > 0 && voice.TtsUrl.Length > 0);
         services.AddScoped<RunAccess>();
         services.AddScoped<Agent>();
         services.AddScoped<OwnConversation>();
