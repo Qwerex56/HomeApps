@@ -5,6 +5,15 @@ Powiązane: `specs/household-jarvis-devices.md` (H-0..H-9 zrobione), `docs/devic
 `firmware/homeapps-device/` (komponent ESP-IDF z H-6), `firmware/examples/weather-station/`.
 Repo: **HomeApps** (reguła: urządzenia i firmware zostają w rdzeniu).
 
+## 0b. Stan na 2026-12-07: test wykonany (PR #100)
+
+- Płytka SuperMini sparowana z lokalnym dev (proxy TLS, TOFU), raporty, zmiana `interval_s` z aplikacji i automatyzacja
+  na temperaturze działają.
+- Decyzja właściciela: testy po 1 h na tryb zamiast nocy. Wyniki i zalecenia: `docs/c3-power-lab.md` (sekcja Metrics).
+  Wszystkie cztery tryby: 0 zgubionych raportów, 0 rozłączeń, 0 „zaginęło”.
+- Otwarte: pomiar prądu, cykl deep sleep 4,0 s > cel 3 s (E9: token w RTC), deep 300/900 s, P7 (router), P8 (hotspot),
+  prod. BLE osobno.
+
 ## 0a. Stan na 2026-12-06 (master 9988c2f, wersja 3.1.1)
 
 Od 1 grudnia nic w firmware ani w Devices poza szyną zdarzeń (3.1.0): `device.went_silent`, `device.paired`,
