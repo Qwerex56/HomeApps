@@ -2,6 +2,20 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Tags are `v<version>`; the tag builds the release and publishes the npm packages.
 
+## 3.2.1
+
+### Fixed
+
+- **JARVIS voice on a server without a speech engine:** `compose.prod.yaml` passed an empty `Jarvis__Voice__Enabled`
+  when `JARVIS_VOICE_URL` was not set, so every `/jarvis/voice` connection failed, also satellites with their own
+  speech (`?speech=local`). Voice is now on when both engine URLs are set, and compose sets only the URLs.
+
+### Docs
+
+- ESP: guide to the `homeapps-device` component with a DHT11 weather station (`docs/esp-component-guide.md`).
+- C3 power lab: results of the one-hour runs and recommendations.
+- Plans: BMW E87 K-CAN (engine RPM event and automation first).
+
 ## 3.2.0
 
 - **Automations 2.0 and scenes:** a graph editor (triggers by event, schedule or manual start with parameters; conditions,

@@ -10,11 +10,11 @@
     "pack": "vite build && homemix pack"
   },
   "dependencies": {
-    "@home-apps/css": "^3.2.0",
-    "@home-apps/sdk": "^3.2.0"
+    "@home-apps/css": "^3.2.1",
+    "@home-apps/sdk": "^3.2.1"
   },
   "devDependencies": {
-    "@home-apps/homemix": "^3.2.0",
+    "@home-apps/homemix": "^3.2.1",
     "vite": "^8.0.0"
   }
 }
